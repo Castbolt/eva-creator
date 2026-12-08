@@ -384,8 +384,8 @@ func _apply_add_episode() -> String:
 	_project.episodes.append(ep)
 	_active_episode_id = ep.id
 	_refresh_episodes()
-	project_mutated.emit()
 	episode_selected.emit(ep.id)
+	project_mutated.emit()
 	return ep.id
 
 
@@ -435,8 +435,8 @@ func _on_delete_episode() -> void:
 			break
 	_active_episode_id = _project.episodes[0].id
 	_refresh_episodes()
-	project_mutated.emit()
 	episode_selected.emit(_active_episode_id)
+	project_mutated.emit()
 
 
 func _on_actor_selected(index: int) -> void:

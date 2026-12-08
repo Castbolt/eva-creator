@@ -2,10 +2,10 @@ class_name LauncherConfig
 extends RefCounted
 ## Static configuration of the launcher. Bump LAUNCHER_VERSION on every launcher change.
 
-const LAUNCHER_VERSION: String = "1.1.0"
+const LAUNCHER_VERSION: String = "1.1.1"
 const USER_AGENT: String = "eva-creator-launcher"
-const RELEASES_API_URL: String = "https://api.github.com/repos/Breakdown08/eva-creator/releases"
-const RELEASES_PAGE_URL: String = "https://github.com/Breakdown08/eva-creator/releases"
+const RELEASES_API_URL: String = "https://api.github.com/repos/Castbolt/eva-creator/releases"
+const RELEASES_PAGE_URL: String = "https://github.com/Castbolt/eva-creator/releases"
 const ACCEPT_API: String = "application/vnd.github+json"
 const ACCEPT_BINARY: String = "application/octet-stream"
 

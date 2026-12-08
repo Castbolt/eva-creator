@@ -13,9 +13,15 @@ func _initialize() -> void:
 	var csv_path: String = args[0]
 	var out_path: String = args[1]
 	var proj_name: String = args[2] if args.size() >= 3 else "Imported Story"
-	var proj: StoryProject = CsvEpisodeImporter.import_from_file(csv_path, proj_name)
-	if proj == null:
-		printerr("Failed to import CSV: %s" % csv_path)
+	var import_res: Dictionary = CsvEpisodeImporter.import_from_file_detailed(csv_path, proj_name)
+	var proj: StoryProject = null
+	if import_res.has("project") and import_res["project"] is StoryProject:
+		proj = import_res["project"]
+	if not EvaJsonUtil.get_bool(import_res, "ok", false) or proj == null:
+		printerr(
+			"Failed to import CSV: %s (%s)"
+			% [csv_path, EvaJsonUtil.get_str(import_res, "error", "unknown error")]
+		)
 		quit(1)
 		return
 

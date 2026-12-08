@@ -9,20 +9,31 @@ Eva Creator lets writers design, validate, and playtest branching dialogue graph
 - **Visual Graph Editor (`GraphEdit`):**
   - 7 core node types: `START`, `SPEECH`, `CHOICE`, `BRANCH`, `SET_VAR`, `COMMAND`, `END` (with optional `next_episode_id` jump).
   - Registries for `Episodes`, `Actors` (with emotions & accent colors), `Variables` (`bool` / `int` / `string`), and `Commands` (with simulator `mock_outputs`).
-  - Automatic layered DAG layout (`Автораскладка`) and deterministic UTF-8 JSON project format (`*.story.json`, `schema_version = 1`).
-  - Node Inspector with live character counters (`N / 200` for `SPEECH`, `N / 60` for `CHOICE`).
+  - Automatic layered DAG layout (`Автораскладка`) with smooth animation and deterministic UTF-8 JSON project format (`*.story.json`, `schema_version = 1`).
+  - Snapshot **Undo/Redo** (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons, up to 100 steps) covering both manual edits and live automation.
+  - Node Inspector with live character counters (`N / 200` for `SPEECH`, `N / 60` for `CHOICE`) and bound voice clip preview playback.
 - **Graph Validator:**
   - Checks for single `START` per episode, unreachable nodes (BFS), dead ends and unconnected `CHOICE`/`BRANCH` ports, empty texts, unknown `actor_id` / `emotion` / `var_id` / `command_id` / `next_episode_id`, invalid JSON payloads, and text length warnings.
   - Clicking an issue in the Errors tab focuses the graph camera directly on the offending node.
 - **Live In-Memory Simulator:**
   - Runs the same deterministic node-tree runtime directly over the live graph (no disk export required).
-  - Displays dialogue feed, interactive choice buttons, clickable `Command` mock-output buttons, live `ScenarioState` variable table, `Step Back` (`Шаг назад`), `Restart`, `RU / EN` language switch, and highlights the currently executing node on `GraphEdit`.
+  - Displays dialogue feed, interactive choice buttons, clickable `Command` mock-output buttons, live `ScenarioState` variable table, `Step Back` (`Шаг назад`), `Restart`, `RU / EN` language switch, voice clip playback (`» Озвучка` / `Стоп` + `Авто-озвучка`), and highlights the currently executing node on `GraphEdit`.
+- **Voice Asset Pipeline (Contract v1):**
+  - Exports structured **`voice_job.json`** manifests (`48 kHz 16-bit mono PCM WAV`, strict ASCII ID validation, Windows reserved filename protection, case-insensitive collision guards, `eva_episode_id` / `eva_node_id` round-trip metadata).
+  - Atomically verifies and imports **`*_voice_pack.zip`** archives via built-in `ZIPReader` + `SHA-256` + RIFF/WAVE header validation (zero partial writes on failure), binding clips directly to `SPEECH` nodes for preview and simulation playback without `.import` sidecars.
+- **Optional Local Voice-to-Graph / Automation API (Local MCP Server, OFF by default):**
+  - 100% offline-capable, zero telemetry, zero cloud calls, zero API keys.
+  - Disabled by default; opt in via the top-toolbar **`MCP: OFF`** toggle (`127.0.0.1:18765`) or CLI `--mcp-port <port>`.
+  - Strict loopback binding (`127.0.0.1` only), `Host`/`Origin` anti-DNS-rebinding checks (`403`), and `1 MiB` payload limit (`413`).
+  - Exposes Streamable HTTP JSON-RPC 2.0 (`GET /health`, `POST /mcp`, protocol `2025-03-26`) with 17 tools for live animated graph construction (incremental node insertion, entrance animation, activity highlight pulse, smooth camera pan, animated auto-layout, validation, and export).
+  - Includes a zero-dependency Python 3 stdlib `stdio` bridge at `tools/eva_mcp_stdio_bridge.py` (`EVA_MCP_PORT=18765` by default).
 - **Deterministic Read-Only `scenario/` Export:**
   - Zero dependencies on Eva Creator — drop the exported `scenario/` directory into any Godot 4.7+ project.
   - Clean git diffs (deterministic sorting, no random timestamps).
   - Compiles cleanly under all 12 GDScript strict typing warnings set to error (`=2`).
-- **CSV Importer:**
+- **Robust CSV Importer:**
   - Imports branching dialogue tables (`id,scene,speaker,emotion,condition,ru,en,notes`) directly into a laid-out `StoryProject`.
+  - Automatically detects `,`, `;`, or `TAB` delimiters and decodes UTF-8, UTF-8 with BOM, or Windows-1251 (CP1251) fallback with structured error diagnostics.
   - Also available headlessly via CLI:
     ```bash
     godot --headless --path . --script res://scripts/importer/cli_import_csv.gd -- input.csv output.story.json
@@ -70,7 +81,7 @@ No Godot installation is required. Your story projects (`*.story.json`) live whe
 
 Download the launcher once, then install and update the editor with one button.
 
-1. From the [latest release](https://github.com/Breakdown08/eva-creator/releases/latest) download `eva-creator-launcher-linux-x86_64.tar.gz`.
+1. From the [latest release](https://github.com/Castbolt/eva-creator/releases/latest) download `eva-creator-launcher-linux-x86_64.tar.gz`.
 2. Extract it anywhere and run `eva-creator-launcher.x86_64` (keep the `.pck` file next to it). If double-click does nothing: right-click → Properties → Permissions → "Allow executing file as program".
 3. Click **«Установить»** (Install), then **«Запустить»** (Launch). Next time click **«Обновить до …»** (Update) when a new version is shown.
 
@@ -86,11 +97,11 @@ Run from any directory; it installs into `~/Apps/eva-creator`, replacing a previ
 
 ```bash
 set -e
-TAG=$(curl -fsSL https://api.github.com/repos/Breakdown08/eva-creator/releases/latest | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')
+TAG=$(curl -fsSL https://api.github.com/repos/Castbolt/eva-creator/releases/latest | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')
 NAME="eva-creator-${TAG}-linux-x86_64"
 TMP=$(mktemp -d) && cd "$TMP"
-curl -fsSLO "https://github.com/Breakdown08/eva-creator/releases/download/${TAG}/${NAME}.tar.gz"
-curl -fsSLO "https://github.com/Breakdown08/eva-creator/releases/download/${TAG}/SHA256SUMS"
+curl -fsSLO "https://github.com/Castbolt/eva-creator/releases/download/${TAG}/${NAME}.tar.gz"
+curl -fsSLO "https://github.com/Castbolt/eva-creator/releases/download/${TAG}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing          # must print: ... OK
 tar -xzf "${NAME}.tar.gz"
 rm -rf ~/Apps/eva-creator && mkdir -p ~/Apps && mv "${NAME}" ~/Apps/eva-creator
@@ -117,7 +128,7 @@ EOF
 ### Version notes
 
 - **v0.1.0 cannot import CSV files** in prebuilt binaries — use v0.1.1 or newer.
-- CSV import expects UTF-8 with comma separators (`id,scene,speaker,emotion,condition,ru,en,notes`). Avoid re-saving the CSV in a spreadsheet app with another encoding or `;` separators. After importing, save the project as `*.story.json` and keep working in it.
+- **v0.3.0+** automatically detects `,` / `;` / `TAB` delimiters and decodes UTF-8, UTF-8 BOM, and Windows-1251 CSV files. After importing, save the project as `*.story.json` and keep working in it.
 
 ## Getting Started
 
@@ -141,6 +152,12 @@ godot --headless --path . --script res://tests/test_generated_scenario_runtime.g
 
 # Visual editor headless smoke test (GraphEdit, live simulator, fallback font glyph check)
 godot --headless --path . --script res://tests/test_editor_scene_smoke.gd
+
+# v0.3.0 suite (Undo/Redo, loopback HTTP/MCP, Voice Job/Pack, WAV loader, CSV robustness)
+godot --headless --path . --script res://tests/test_v030_suite.gd
+
+# Python stdlib stdio bridge syntax check
+python3 -m py_compile tools/eva_mcp_stdio_bridge.py
 ```
 
 Launcher (separate Godot project in `launcher/`, ignored by the main project via `launcher/.gdignore`):

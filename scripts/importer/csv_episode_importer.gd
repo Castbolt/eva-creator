@@ -17,14 +17,55 @@ static func import_from_file(
 	episode_id: String = "episode_01",
 	episode_title: String = "Эпизод 1",
 ) -> StoryProject:
-	if not FileAccess.file_exists(csv_path):
+	var res: Dictionary = import_from_file_detailed(
+		csv_path,
+		project_name,
+		episode_id,
+		episode_title,
+	)
+	if not EvaJsonUtil.get_bool(res, "ok", false):
 		return null
+	if res.has("project") and res["project"] is StoryProject:
+		var proj: StoryProject = res["project"]
+		return proj
+	return null
+
+
+static func import_from_file_detailed(
+	csv_path: String,
+	project_name: String = "Imported Story",
+	episode_id: String = "episode_01",
+	episode_title: String = "Эпизод 1",
+) -> Dictionary:
+	if not FileAccess.file_exists(csv_path):
+		return _fail_result("Файл не найден: %s" % csv_path)
 	var file: FileAccess = FileAccess.open(csv_path, FileAccess.READ)
 	if file == null:
-		return null
-	var text: String = file.get_as_text()
+		return _fail_result("Не удалось открыть файл: %s" % csv_path)
+	var file_len: int = file.get_length()
+	var raw_bytes: PackedByteArray = file.get_buffer(file_len) if file_len > 0 else PackedByteArray()
 	file.close()
-	return import_from_csv_text(text, project_name, episode_id, episode_title)
+	return import_from_csv_bytes_detailed(raw_bytes, project_name, episode_id, episode_title)
+
+
+static func import_from_csv_bytes_detailed(
+	raw_bytes: PackedByteArray,
+	project_name: String = "Imported Story",
+	episode_id: String = "episode_01",
+	episode_title: String = "Эпизод 1",
+) -> Dictionary:
+	if raw_bytes.is_empty():
+		return _fail_result("CSV-файл пуст.")
+	var decoded: Dictionary = EvaCsvUtil.decode_csv_bytes(raw_bytes)
+	var csv_text: String = EvaJsonUtil.get_str(decoded, "text", "")
+	var encoding: String = EvaJsonUtil.get_str(decoded, "encoding", "utf-8")
+	return _import_from_csv_text_detailed(
+		csv_text,
+		encoding,
+		project_name,
+		episode_id,
+		episode_title,
+	)
 
 
 static func import_from_csv_text(
@@ -33,14 +74,52 @@ static func import_from_csv_text(
 	episode_id: String = "episode_01",
 	episode_title: String = "Эпизод 1",
 ) -> StoryProject:
-	var raw_rows: Array[PackedStringArray] = EvaCsvUtil.parse_csv(csv_text)
-	if raw_rows.size() < 2:
+	var res: Dictionary = _import_from_csv_text_detailed(
+		csv_text,
+		"utf-8",
+		project_name,
+		episode_id,
+		episode_title,
+	)
+	if not EvaJsonUtil.get_bool(res, "ok", false):
 		return null
+	if res.has("project") and res["project"] is StoryProject:
+		var proj: StoryProject = res["project"]
+		return proj
+	return null
+
+
+static func _import_from_csv_text_detailed(
+	csv_text: String,
+	encoding: String,
+	project_name: String,
+	episode_id: String,
+	episode_title: String,
+) -> Dictionary:
+	if csv_text.strip_edges().is_empty():
+		return _fail_result("CSV-файл пуст.", encoding, "")
+
+	var delimiter: String = EvaCsvUtil.detect_delimiter(csv_text)
+	var raw_rows: Array[PackedStringArray] = EvaCsvUtil.parse_csv(csv_text, delimiter)
+	if raw_rows.size() < 2:
+		return _fail_result(
+			"В CSV недостаточно строк (требуется заголовок и хотя бы одна строка данных).",
+			encoding,
+			delimiter,
+		)
 
 	var header: PackedStringArray = raw_rows[0]
 	var col_idx: Dictionary = { }
 	for i: int in range(header.size()):
 		col_idx[header[i].strip_edges().to_lower()] = i
+
+	if not col_idx.has("id"):
+		return _fail_result(
+			"В заголовке CSV отсутствует обязательная колонка 'id' (разделитель: %s)."
+			% delimiter_display_name(delimiter),
+			encoding,
+			delimiter,
+		)
 
 	var rows: Array[Dictionary] = []
 	for r: int in range(1, raw_rows.size()):
@@ -62,7 +141,11 @@ static func import_from_csv_text(
 		)
 
 	if rows.is_empty():
-		return null
+		return _fail_result(
+			"В CSV нет ни одной валидной строки с заполненной колонкой 'id'.",
+			encoding,
+			delimiter,
+		)
 
 	var proj: StoryProject = StoryProject.new()
 	proj.project_name = project_name
@@ -75,7 +158,37 @@ static func import_from_csv_text(
 	proj.episodes.append(ep)
 	_build_episode_graph(proj, ep, rows)
 	EvaGraphLayout.auto_layout_episode(ep)
-	return proj
+	return {
+		"ok": true,
+		"project": proj,
+		"error": "",
+		"encoding": encoding,
+		"delimiter": delimiter,
+		"row_count": rows.size(),
+	}
+
+
+static func delimiter_display_name(delimiter: String) -> String:
+	if delimiter == ";":
+		return "';'"
+	if delimiter == "\t":
+		return "TAB"
+	return "','"
+
+
+static func _fail_result(
+	error_msg: String,
+	encoding: String = "",
+	delimiter: String = "",
+) -> Dictionary:
+	return {
+		"ok": false,
+		"project": null,
+		"error": error_msg,
+		"encoding": encoding,
+		"delimiter": delimiter,
+		"row_count": 0,
+	}
 
 
 static func _field(fields: PackedStringArray, col_idx: Dictionary, col_name: String) -> String:

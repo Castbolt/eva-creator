@@ -9,6 +9,7 @@ var _project: StoryProject = null
 var _episode: EpisodeDef = null
 var _node: NodeDef = null
 var _content: VBoxContainer = null
+var _audio_player: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -17,6 +18,10 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 
+	_audio_player = AudioStreamPlayer.new()
+	_audio_player.name = "VoicePreviewPlayer"
+	add_child(_audio_player)
+
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 8)
@@ -24,7 +29,29 @@ func _ready() -> void:
 	_show_empty()
 
 
+func _exit_tree() -> void:
+	stop_voice_preview()
+
+
+func stop_voice_preview() -> void:
+	if _audio_player != null:
+		_audio_player.stop()
+		_audio_player.stream = null
+
+
+func play_voice_preview(wav_path: String) -> bool:
+	stop_voice_preview()
+	var stream: AudioStreamWAV = EvaWavLoader.load_wav_file(wav_path)
+	if stream == null or _audio_player == null:
+		return false
+	_audio_player.stream = stream
+	if AudioServer.get_driver_name() != "Dummy":
+		_audio_player.play()
+	return true
+
+
 func inspect_node(project: StoryProject, episode: EpisodeDef, node_def: NodeDef) -> void:
+	stop_voice_preview()
 	_project = project
 	_episode = episode
 	_node = node_def
@@ -244,6 +271,52 @@ func _build_speech_fields() -> void:
 			node_modified.emit(_node.id),
 	)
 	_content.add_child(notes_edit)
+
+	var voice_sep: HSeparator = HSeparator.new()
+	_content.add_child(voice_sep)
+	_add_label("Озвучка (Voice Pack):")
+	if _node.voice_clips.is_empty():
+		var no_voice: Label = Label.new()
+		no_voice.text = "Клипы не привязаны."
+		no_voice.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		_content.add_child(no_voice)
+	else:
+		var keys_sorted: Array[String] = []
+		for k: String in _node.voice_clips.keys():
+			keys_sorted.append(k)
+		keys_sorted.sort()
+		for loc_key: String in keys_sorted:
+			var clip_path: String = _node.voice_clips[loc_key]
+			var row: HBoxContainer = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+
+			var info_lbl: Label = Label.new()
+			info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_lbl.clip_text = true
+			info_lbl.text = "%s: %s" % [loc_key, clip_path.get_file()]
+			info_lbl.tooltip_text = clip_path
+			info_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_AUDIO)
+			row.add_child(info_lbl)
+
+			var play_btn: Button = Button.new()
+			play_btn.text = "»"
+			play_btn.tooltip_text = "Прослушать (%s)" % loc_key
+			play_btn.focus_mode = Control.FOCUS_NONE
+			var path_cap: String = clip_path
+			var _cplay: int = play_btn.pressed.connect(
+				func() -> void:
+					var _ok: bool = play_voice_preview(path_cap),
+			)
+			row.add_child(play_btn)
+
+			var stop_btn: Button = Button.new()
+			stop_btn.text = "Стоп"
+			stop_btn.tooltip_text = "Остановить"
+			stop_btn.focus_mode = Control.FOCUS_NONE
+			var _cstop: int = stop_btn.pressed.connect(stop_voice_preview)
+			row.add_child(stop_btn)
+
+			_content.add_child(row)
 
 
 func _build_choice_fields() -> void:

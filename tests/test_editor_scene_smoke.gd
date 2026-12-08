@@ -218,6 +218,36 @@ func _run_assertions() -> void:
 		"M-09: adding episodes after middle delete yields unique IDs (%s, %s)" % [ep_c, ep_d],
 	)
 
+	# 12. v0.3.0: Version, MCP OFF by default, Undo/Redo stack active, voice UI glyphs & focus
+	_expect(EditorMain.APP_VERSION == "0.3.0", "v0.3.0: EditorMain.APP_VERSION == 0.3.0")
+	_expect(not _editor.is_mcp_running(), "v0.3.0: MCP server is OFF by default")
+	_expect(_editor.can_undo(), "v0.3.0: history stack recorded editor mutations")
+	_expect(_editor.undo_last_action(), "v0.3.0: undo_last_action succeeded in smoke test")
+	_expect(_editor.can_redo(), "v0.3.0: can_redo enabled after undo")
+	_expect(_editor.redo_last_action(), "v0.3.0: redo_last_action succeeded in smoke test")
+
+	# Bind a mock clip path on a SPEECH node and re-check glyphs + FOCUS_NONE on inspector/sim
+	var cur_ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	var sp_node: NodeDef = cur_ep.get_node_by_id("s1_open_01") if cur_ep != null else null
+	if sp_node != null:
+		sp_node.voice_clips["ru-RU"] = "user://sample_clip.wav"
+		_editor.focus_node(cur_ep.id, sp_node.id)
+		var _sim_ok: bool = sim.start_simulation(cur_ep.id)
+		var voice_missing_glyphs: Array[String] = []
+		_check_glyphs_recursive(_editor, font, voice_missing_glyphs)
+		_expect(
+			voice_missing_glyphs.is_empty(),
+			"v0.3.0: voice UI labels/buttons use valid fallback_font glyphs (missing: %s)"
+			% ", ".join(PackedStringArray(voice_missing_glyphs)),
+		)
+		var voice_bad_focus: Array[String] = []
+		_check_button_focus_recursive(_editor, voice_bad_focus)
+		_expect(
+			voice_bad_focus.is_empty(),
+			"v0.3.0: voice UI buttons use FOCUS_NONE (violators: %s)"
+			% ", ".join(PackedStringArray(voice_bad_focus)),
+		)
+
 
 func _check_button_focus_recursive(node: Node, violators: Array[String]) -> void:
 	if node is FileDialog:

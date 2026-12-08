@@ -31,6 +31,7 @@ var emotion: String = ""
 var text_ru: String = ""
 var text_en: String = ""
 var notes: String = ""
+var voice_clips: Dictionary[String, String] = { }
 
 # CHOICE fields: [{id, text_ru, text_en, condition}]
 var choices: Array[Dictionary] = []
@@ -107,6 +108,38 @@ func get_output_port_label(port_idx: int) -> String:
 			return ""
 
 
+func has_voice_clips() -> bool:
+	return not voice_clips.is_empty()
+
+
+func get_voice_clip_for_language(lang: String) -> String:
+	if voice_clips.is_empty():
+		return ""
+	var low_lang: String = lang.strip_edges().to_lower()
+	if not low_lang.is_empty():
+		for k: String in voice_clips.keys():
+			if k.to_lower() == low_lang:
+				return voice_clips[k]
+		var prefix: String = low_lang.split("-")[0].split("_")[0]
+		if not prefix.is_empty():
+			var keys_sorted: Array[String] = []
+			for k: String in voice_clips.keys():
+				keys_sorted.append(k)
+			keys_sorted.sort()
+			for k: String in keys_sorted:
+				var low_k: String = k.to_lower()
+				if (
+					low_k == prefix or low_k.begins_with(prefix + "-")
+					or low_k.begins_with(prefix + "_")
+				):
+					return voice_clips[k]
+	var fallback_keys: Array[String] = []
+	for k: String in voice_clips.keys():
+		fallback_keys.append(k)
+	fallback_keys.sort()
+	return voice_clips[fallback_keys[0]]
+
+
 func to_dict() -> Dictionary:
 	var d: Dictionary = {
 		"id": id,
@@ -121,6 +154,15 @@ func to_dict() -> Dictionary:
 			d["text_ru"] = text_ru
 			d["text_en"] = text_en
 			d["notes"] = notes
+			if not voice_clips.is_empty():
+				var vc_out: Dictionary = { }
+				var vc_keys: Array[String] = []
+				for k: String in voice_clips.keys():
+					vc_keys.append(k)
+				vc_keys.sort()
+				for k: String in vc_keys:
+					vc_out[k] = voice_clips[k]
+				d["voice_clips"] = vc_out
 		TYPE_CHOICE:
 			var ch_out: Array[Dictionary] = []
 			for ch: Dictionary in choices:
@@ -172,6 +214,12 @@ static func from_dict(data: Dictionary) -> NodeDef:
 	n.text_ru = EvaJsonUtil.get_str(data, "text_ru", "")
 	n.text_en = EvaJsonUtil.get_str(data, "text_en", "")
 	n.notes = EvaJsonUtil.get_str(data, "notes", "")
+	var raw_vc: Dictionary = EvaJsonUtil.get_dict(data, "voice_clips")
+	for k: String in raw_vc.keys():
+		var clean_k: String = k.strip_edges()
+		var clean_v: String = EvaJsonUtil.get_str(raw_vc, k, "").strip_edges()
+		if not clean_k.is_empty() and not clean_v.is_empty():
+			n.voice_clips[clean_k] = clean_v
 
 	var raw_choices: Array[Dictionary] = EvaJsonUtil.get_dict_array(data, "choices")
 	for ch: Dictionary in raw_choices:

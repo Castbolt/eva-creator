@@ -11,8 +11,10 @@ mkdir -p build/linux
 SRC="$PWD/samples/demo_story.csv"
 printf '\xef\xbb\xbf' > "$TMP/bom.csv" && cat "$SRC" >> "$TMP/bom.csv"
 python3 -c "import csv,sys;r=list(csv.reader(open(sys.argv[1],encoding='utf-8')));csv.writer(open(sys.argv[2],'w',encoding='utf-8',newline=''),quoting=csv.QUOTE_ALL,lineterminator='\n').writerows(r)" "$SRC" "$TMP/quoted.csv"
+python3 -c "import csv,sys;r=list(csv.reader(open(sys.argv[1],encoding='utf-8')));csv.writer(open(sys.argv[2],'w',encoding='utf-8',newline=''),delimiter=';',lineterminator='\n').writerows(r)" "$SRC" "$TMP/semicolon.csv"
+python3 -c "import csv,sys;r=list(csv.reader(open(sys.argv[1],encoding='utf-8')));csv.writer(open(sys.argv[2],'w',encoding='cp1251',errors='replace',newline=''),delimiter=';',lineterminator='\n').writerows(r)" "$SRC" "$TMP/cp1251.csv"
 fail=0
-for f in "$SRC" "$TMP/bom.csv" "$TMP/quoted.csv"; do
+for f in "$SRC" "$TMP/bom.csv" "$TMP/quoted.csv" "$TMP/semicolon.csv" "$TMP/cp1251.csv"; do
 	out="$(cd "$TMP" && timeout 120 "$GODOT" --headless --main-pack "$OLDPWD/build/linux/eva-creator.pck" \
 		--script res://scripts/importer/cli_import_csv.gd -- "$f" "$TMP/out.story.json" 2>&1 || true)"
 	if grep -q "errors=0" <<<"$out"; then echo "PASS  $(basename "$f")"; else echo "FAIL  $(basename "$f")"; echo "$out" | tail -3; fail=1; fi

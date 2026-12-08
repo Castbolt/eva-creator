@@ -7,6 +7,8 @@ var _project: StoryProject = null
 var _runner: EvaLiveRunner = null
 var _language: String = "ru"
 var _active_episode_id: String = ""
+var _voice_player: AudioStreamPlayer = null
+var _auto_voice_cb: CheckBox = null
 
 var _status_lbl: Label = null
 var _transcript_scroll: ScrollContainer = null
@@ -33,10 +35,42 @@ func _ready() -> void:
 	var _c5: int = _runner.episode_changed.connect(_on_episode_changed)
 	var _c6: int = _runner.scenario_finished.connect(_on_scenario_finished)
 
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.name = "VoiceAudioPlayer"
+	add_child(_voice_player)
+
 	_build_ui()
 
 
+func _exit_tree() -> void:
+	stop_voice_playback()
+
+
+func play_voice_clip(wav_path: String) -> bool:
+	stop_voice_playback()
+	if wav_path.is_empty() or _voice_player == null:
+		return false
+	var stream: AudioStreamWAV = EvaWavLoader.load_wav_file(wav_path)
+	if stream == null:
+		return false
+	_voice_player.stream = stream
+	if AudioServer.get_driver_name() != "Dummy":
+		_voice_player.play()
+	return true
+
+
+func stop_voice_playback() -> void:
+	if _voice_player != null:
+		_voice_player.stop()
+		_voice_player.stream = null
+
+
+func is_auto_voice_enabled() -> bool:
+	return _auto_voice_cb != null and _auto_voice_cb.button_pressed
+
+
 func bind_project(project: StoryProject) -> void:
+	stop_voice_playback()
 	_project = project
 	_runner.bind_project(_project)
 	_clear_transcript()
@@ -55,6 +89,7 @@ func set_language(lang: String) -> void:
 
 
 func start_simulation(episode_id: String = "") -> bool:
+	stop_voice_playback()
 	if _project == null:
 		return false
 	var target_ep: String = episode_id if not episode_id.is_empty() else _active_episode_id
@@ -101,6 +136,12 @@ func _build_ui() -> void:
 	_btn_back.focus_mode = Control.FOCUS_NONE
 	var _cb: int = _btn_back.pressed.connect(_on_step_back_pressed)
 	ctrl_bar.add_child(_btn_back)
+
+	_auto_voice_cb = CheckBox.new()
+	_auto_voice_cb.text = "Авто-озвучка"
+	_auto_voice_cb.focus_mode = Control.FOCUS_NONE
+	_auto_voice_cb.button_pressed = true
+	ctrl_bar.add_child(_auto_voice_cb)
 
 	add_child(ctrl_bar)
 
@@ -154,6 +195,7 @@ func _build_ui() -> void:
 
 
 func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: String) -> void:
+	stop_voice_playback()
 	var speaker_label: String = actor_id
 	var accent: Color = EvaEditorTheme.BORDER_ACCENT
 	if _project != null:
@@ -170,6 +212,31 @@ func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: 
 	_clear_actions()
 	_btn_next.disabled = false
 
+	var clip_path: String = _resolve_current_speech_clip()
+	if not clip_path.is_empty():
+		var audio_row: HBoxContainer = HBoxContainer.new()
+		audio_row.add_theme_constant_override("separation", 6)
+
+		var play_btn: Button = Button.new()
+		play_btn.text = "» Озвучка"
+		play_btn.focus_mode = Control.FOCUS_NONE
+		var clip_cap: String = clip_path
+		var _cp: int = play_btn.pressed.connect(
+			func() -> void:
+				var _ok: bool = play_voice_clip(clip_cap),
+		)
+		audio_row.add_child(play_btn)
+
+		var stop_btn: Button = Button.new()
+		stop_btn.text = "Стоп"
+		stop_btn.focus_mode = Control.FOCUS_NONE
+		var _cs: int = stop_btn.pressed.connect(stop_voice_playback)
+		audio_row.add_child(stop_btn)
+
+		_actions_box.add_child(audio_row)
+		if is_auto_voice_enabled():
+			var _auto_ok: bool = play_voice_clip(clip_path)
+
 	var next_btn: Button = Button.new()
 	next_btn.text = "Далее »"
 	next_btn.focus_mode = Control.FOCUS_NONE
@@ -183,7 +250,20 @@ func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: 
 	active_node_changed.emit(_runner.state.current_episode_id, _runner.state.current_node_id)
 
 
+func _resolve_current_speech_clip() -> String:
+	if _project == null or _runner == null:
+		return ""
+	var ep: EpisodeDef = _project.get_episode(_runner.state.current_episode_id)
+	if ep == null:
+		return ""
+	var nd: NodeDef = ep.get_node_by_id(_runner.state.current_node_id)
+	if nd == null or nd.node_type != NodeDef.TYPE_SPEECH:
+		return ""
+	return nd.get_voice_clip_for_language(_language)
+
+
 func _on_choices_offered(options: Array[Dictionary]) -> void:
+	stop_voice_playback()
 	_status_lbl.text = "Выбор игрока (%d вар.)" % options.size()
 	_clear_actions()
 	_btn_next.disabled = true
@@ -217,6 +297,7 @@ func _on_choices_offered(options: Array[Dictionary]) -> void:
 
 
 func _on_command_requested(command_id: String, payload: Dictionary) -> void:
+	stop_voice_playback()
 	var payload_str: String = JSON.stringify(payload)
 	_append_card(
 		"Команда: %s" % command_id,
@@ -268,6 +349,7 @@ func _on_episode_changed(episode_id: String) -> void:
 
 
 func _on_scenario_finished() -> void:
+	stop_voice_playback()
 	var err_msg: String = _runner.get_last_error()
 	if err_msg.is_empty():
 		_status_lbl.text = "Сценарий завершён."
@@ -294,6 +376,7 @@ func _on_scenario_finished() -> void:
 
 
 func _on_step_back_pressed() -> void:
+	stop_voice_playback()
 	if not _runner.can_step_back():
 		return
 	_append_card("Откат", "Возврат на предыдущий шаг.", EvaEditorTheme.TEXT_MUTED)
