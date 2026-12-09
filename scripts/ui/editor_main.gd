@@ -37,7 +37,7 @@ var _btn_mcp_toggle: Button = null
 var _outer_split: HSplitContainer = null
 var _inner_split: HSplitContainer = null
 var _left_panel: LeftBrowserPanel = null
-var _graph_edit: GraphEdit = null
+var _graph_edit: EvaGraphEdit = null
 var _right_tabs: TabContainer = null
 var _inspector_panel: NodeInspectorPanel = null
 var _simulator_panel: SimulatorPanel = null
@@ -121,7 +121,7 @@ func set_current_file_path(path: String) -> void:
 	_current_file_path = path
 
 
-func get_graph_edit() -> GraphEdit:
+func get_graph_edit() -> EvaGraphEdit:
 	return _graph_edit
 
 
@@ -808,11 +808,22 @@ func _build_layout() -> void:
 			_add_new_node(NodeDef.TYPE_END),
 	)
 	_add_toolbar_button(add_bar, "Удалить узел", _on_delete_selected_node)
+	var btn_disconnect: Button = _create_toolbar_button(
+		add_bar,
+		"Разорвать связи",
+		_on_disconnect_selected_pressed,
+	)
+	btn_disconnect.tooltip_text = (
+		"Удалить все связи выбранного узла (отменяется Ctrl+Z).\n"
+		+ "Одну связь можно снять, потянув её за входной порт в пустое место."
+	)
 	_add_toolbar_button(add_bar, "Автораскладка", _on_auto_layout_pressed)
 
-	_graph_edit = GraphEdit.new()
+	_graph_edit = EvaGraphEdit.new()
 	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_graph_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# "right" means the input (right) end of a connection, not the right mouse button:
+	# left-dragging a connected input port off into empty space disconnects it.
 	_graph_edit.right_disconnects = true
 	_graph_edit.snapping_enabled = true
 	_graph_edit.snapping_distance = 20
@@ -1363,6 +1374,36 @@ func _on_delete_selected_node() -> void:
 	_inspector_panel.inspect_node(_project, ep, null)
 	_left_panel.refresh_all()
 	push_history_checkpoint("Удалён узел %s" % removed_id)
+
+
+## Removes every connection to or from the selected node. Returns how many were removed.
+func disconnect_selected_node() -> int:
+	if _selected_node_id.is_empty():
+		return 0
+	var ep: EpisodeDef = _get_active_episode()
+	if ep == null:
+		return 0
+	var removed: int = 0
+	for i: int in range(ep.connections.size() - 1, -1, -1):
+		var conn: ConnectionDef = ep.connections[i]
+		if conn.from_node == _selected_node_id or conn.to_node == _selected_node_id:
+			ep.connections.remove_at(i)
+			removed += 1
+	if removed == 0:
+		return 0
+	_reset_live_simulation()
+	_rebuild_graph()
+	_select_graph_node(_selected_node_id)
+	push_history_checkpoint("Разорваны связи %s" % _selected_node_id)
+	return removed
+
+
+func _on_disconnect_selected_pressed() -> void:
+	if _selected_node_id.is_empty():
+		_set_status("Выберите узел, чтобы разорвать его связи")
+		return
+	var removed: int = disconnect_selected_node()
+	_set_status("Разорвано связей: %d (%s)" % [removed, _selected_node_id])
 
 
 func _on_auto_layout_pressed() -> void:

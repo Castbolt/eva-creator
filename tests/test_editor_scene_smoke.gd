@@ -2,6 +2,7 @@ extends SceneTree
 
 var _editor: EditorMain = null
 var _phase: int = 0
+var _wait_frames: int = 0
 var _passed: int = 0
 var _failures: Array[String] = []
 
@@ -25,6 +26,14 @@ func _process(_delta: float) -> bool:
 		if _editor == null or not _editor.is_node_ready():
 			return false
 		_run_assertions()
+		_wait_frames = 3
+		_phase = 5
+		return false
+	if _phase == 5:
+		_wait_frames -= 1
+		if _wait_frames > 0:
+			return false
+		_run_touchpad_navigation_checks()
 		_editor.queue_free()
 		_editor = null
 		_phase = 1
@@ -296,3 +305,278 @@ func _scan_text(text: String, font: Font, missing: Array[String]) -> void:
 			var desc: String = "'%s'(U+%04X)" % [ch, code]
 			if not missing.has(desc):
 				missing.append(desc)
+
+
+func _run_touchpad_navigation_checks() -> void:
+	var graph: EvaGraphEdit = _editor.get_graph_edit()
+	var ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	if graph == null or ep == null:
+		_expect(false, "Touchpad: graph and active episode available")
+		return
+	_expect(
+		graph.panning_scheme == GraphEdit.SCROLL_PANS,
+		"Touchpad: GraphEdit uses SCROLL_PANS (two-finger swipe pans, Ctrl zooms)",
+	)
+	var hand_btn: Button = graph.get_hand_button()
+	var fit_btn: Button = graph.get_fit_button()
+	_expect(
+		hand_btn != null and hand_btn.is_visible_in_tree()
+		and hand_btn.toggle_mode and hand_btn.focus_mode == Control.FOCUS_NONE,
+		"Touchpad: visible 'Hand' toggle in the canvas menu",
+	)
+	_expect(
+		fit_btn != null and fit_btn.is_visible_in_tree()
+		and fit_btn.focus_mode == Control.FOCUS_NONE,
+		"Touchpad: visible 'Fit all' button in the canvas menu",
+	)
+	_expect(graph.show_zoom_buttons and graph.show_menu, "Touchpad: zoom -/100%/+ buttons visible")
+
+	# Fit all: every node lies inside the visible canvas afterwards.
+	graph.zoom = graph.zoom_max
+	fit_btn.pressed.emit()
+	var content: Rect2 = graph.get_content_rect()
+	var on_screen: Rect2 = Rect2(
+		content.position * graph.zoom - graph.scroll_offset,
+		content.size * graph.zoom,
+	)
+	_expect(
+		content.size.x > 0.0 and Rect2(Vector2.ZERO, graph.size).encloses(on_screen),
+		"Touchpad: 'Fit all' shows every node (content %s, canvas %s)" % [on_screen, graph.size],
+	)
+
+	var local_pt: Vector2 = _find_empty_canvas_point(graph)
+	_expect(local_pt.x >= 0.0, "Touchpad: found an empty canvas point for input tests")
+	if local_pt.x < 0.0:
+		return
+	var global_pt: Vector2 = graph.get_global_transform() * local_pt
+	_push_motion(global_pt, Vector2.ZERO, 0)
+
+	var sel_id: String = ep.nodes[0].id
+	_editor.focus_node(ep.id, sel_id)
+	graph.zoom_to_fit()
+	var sel_node: EvaGraphNode = _editor.get_graph_node(sel_id)
+	var node_count: int = _editor.get_graph_node_count()
+	var conn_count: int = graph.get_connection_list().size()
+	var model_pos: Vector2 = ep.nodes[0].position
+	var tol: float = 0.01
+
+	# Mouse wheel / X11 touchpad scroll: vertical, horizontal (buttons 6/7 + factor), Shift swap.
+	var z0: float = graph.zoom
+	var s0: Vector2 = graph.scroll_offset
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_DOWN, 1.0, false, false)
+	_expect(
+		graph.scroll_offset.distance_to(s0 + Vector2(0.0, 32.0)) < tol and graph.zoom == z0,
+		"Touchpad: wheel down pans down 32 px without zoom (got %s)" % (graph.scroll_offset - s0),
+	)
+	s0 = graph.scroll_offset
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_RIGHT, 0.5, false, false)
+	_expect(
+		graph.scroll_offset.distance_to(s0 + Vector2(16.0, 0.0)) < tol,
+		"Touchpad: horizontal wheel (factor 0.5) pans right 16 px (got %s)"
+		% (graph.scroll_offset - s0),
+	)
+	s0 = graph.scroll_offset
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_LEFT, 1.0, false, false)
+	_expect(
+		graph.scroll_offset.distance_to(s0 - Vector2(32.0, 0.0)) < tol,
+		"Touchpad: wheel left pans left 32 px",
+	)
+	s0 = graph.scroll_offset
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_UP, 1.0, false, true)
+	_expect(
+		graph.scroll_offset.distance_to(s0 - Vector2(32.0, 0.0)) < tol and graph.zoom == z0,
+		"Touchpad: Shift + wheel pans horizontally",
+	)
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_UP, 1.0, true, false)
+	var z_in: float = graph.zoom
+	_expect(z_in > z0, "Touchpad: Ctrl + wheel up zooms in (%.3f -> %.3f)" % [z0, z_in])
+	_push_wheel(global_pt, MOUSE_BUTTON_WHEEL_DOWN, 1.0, true, false)
+	_expect(graph.zoom < z_in, "Touchpad: Ctrl + wheel down zooms out")
+
+	# Wayland touchpad: smooth two-finger scroll arrives as InputEventPanGesture.
+	z0 = graph.zoom
+	s0 = graph.scroll_offset
+	var pan: InputEventPanGesture = InputEventPanGesture.new()
+	pan.position = global_pt
+	pan.delta = Vector2(1.5, -0.5)
+	_editor.get_viewport().push_input(pan, true)
+	_expect(
+		graph.scroll_offset.distance_to(s0 + Vector2(48.0, -16.0)) < tol and graph.zoom == z0,
+		"Touchpad: pan gesture pans both axes (got %s)" % (graph.scroll_offset - s0),
+	)
+	var pan_zoom: InputEventPanGesture = InputEventPanGesture.new()
+	pan_zoom.position = global_pt
+	pan_zoom.delta = Vector2(0.0, -2.0)
+	pan_zoom.ctrl_pressed = true
+	_editor.get_viewport().push_input(pan_zoom, true)
+	_expect(graph.zoom > z0, "Touchpad: Ctrl + pan gesture zooms")
+
+	# Pinch: zoom around the cursor (graph point under the cursor stays put).
+	z0 = graph.zoom
+	var anchor_before: Vector2 = (graph.scroll_offset + local_pt) / graph.zoom
+	var pinch: InputEventMagnifyGesture = InputEventMagnifyGesture.new()
+	pinch.position = global_pt
+	pinch.factor = 1.2
+	_editor.get_viewport().push_input(pinch, true)
+	var anchor_after: Vector2 = (graph.scroll_offset + local_pt) / graph.zoom
+	_expect(
+		absf(graph.zoom - z0 * 1.2) < 0.001 and anchor_after.distance_to(anchor_before) < 0.5,
+		"Touchpad: pinch zooms x1.2 around the cursor (zoom %.3f -> %.3f)" % [z0, graph.zoom],
+	)
+
+	# Restore a known view so that every drag stays inside the scroll limits.
+	graph.zoom_to_fit()
+	local_pt = _find_empty_canvas_point(graph)
+	global_pt = graph.get_global_transform() * local_pt
+	_editor.focus_node(ep.id, sel_id)
+	graph.zoom_to_fit()
+
+	# Space + left drag on empty canvas pans and keeps selection and graph intact.
+	var drag: Vector2 = Vector2(-40.0, 25.0)
+	s0 = graph.scroll_offset
+	_push_key(KEY_SPACE, true)
+	_expect(graph.is_space_held(), "Touchpad: Space is tracked as pan modifier")
+	_push_left_drag(global_pt, drag)
+	_push_key(KEY_SPACE, false)
+	_expect(
+		graph.scroll_offset.distance_to(s0 - drag) < tol,
+		"Touchpad: Space + left drag pans the canvas (got %s)" % (graph.scroll_offset - s0),
+	)
+	_expect(
+		sel_node != null and sel_node.selected and not graph.is_hand_dragging(),
+		"Touchpad: Space + drag keeps the node selection",
+	)
+	_expect(
+		_editor.get_graph_node_count() == node_count
+		and graph.get_connection_list().size() == conn_count and ep.nodes[0].position == model_pos,
+		"Touchpad: Space + drag leaves nodes, connections and positions untouched",
+	)
+
+	# Hand toggle: left drag on empty canvas pans without Space.
+	hand_btn.button_pressed = true
+	_expect(graph.is_hand_mode(), "Touchpad: 'Hand' toggle enables hand mode")
+	s0 = graph.scroll_offset
+	_push_left_drag(global_pt, -drag)
+	_expect(
+		graph.scroll_offset.distance_to(s0 + drag) < tol and sel_node.selected,
+		"Touchpad: hand mode left drag pans the canvas and keeps selection",
+	)
+	var node_center: Vector2 = (
+		sel_node.position_offset * graph.zoom - graph.scroll_offset
+		+ sel_node.size * graph.zoom * 0.5
+	)
+	_expect(
+		not graph.is_empty_canvas_point(node_center),
+		"Touchpad: hand mode leaves nodes draggable (node center is not empty canvas)",
+	)
+	hand_btn.button_pressed = false
+	_expect(not graph.is_hand_mode(), "Touchpad: 'Hand' toggle disables hand mode")
+
+	# Default mouse behaviour: left drag on empty canvas is box selection, not panning.
+	s0 = graph.scroll_offset
+	_push_left_drag(global_pt, drag)
+	_expect(
+		graph.scroll_offset.distance_to(s0) < tol and not sel_node.selected,
+		"Touchpad: without Space/Hand left drag on empty canvas still box-selects (no pan)",
+	)
+
+	# Disconnect without the right mouse button: toolbar action on the selected node.
+	var linked_id: String = ""
+	for conn: ConnectionDef in ep.connections:
+		linked_id = conn.from_node
+		break
+	_editor.focus_node(ep.id, linked_id)
+	var before_conns: int = ep.connections.size()
+	var removed: int = _editor.disconnect_selected_node()
+	_expect(
+		removed > 0 and ep.connections.size() == before_conns - removed
+		and graph.get_connection_list().size() == ep.connections.size(),
+		"Touchpad: 'Disconnect' removes the selected node's connections (%d)" % removed,
+	)
+	var _undo_ok: bool = _editor.undo_last_action()
+	var undo_ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	_expect(
+		undo_ep != null and undo_ep.connections.size() == before_conns,
+		"Touchpad: undo restores connections removed by 'Disconnect'",
+	)
+
+
+func _find_empty_canvas_point(graph: EvaGraphEdit) -> Vector2:
+	var menu_rect: Rect2 = Rect2(
+		graph.get_menu_hbox().get_global_rect().position - graph.global_position,
+		graph.get_menu_hbox().get_global_rect().size,
+	).grow(24.0)
+	var minimap_rect: Rect2 = Rect2(
+		graph.size - graph.minimap_size - Vector2(40.0, 40.0),
+		graph.minimap_size + Vector2(40.0, 40.0),
+	)
+	var step: float = 24.0
+	var y: float = 60.0
+	while y < graph.size.y - 40.0:
+		var x: float = 40.0
+		while x < graph.size.x - 40.0:
+			var p: Vector2 = Vector2(x, y)
+			if (
+				not menu_rect.has_point(p) and not minimap_rect.has_point(p)
+				and graph.is_empty_canvas_point(p)
+				and graph.is_empty_canvas_point(p + Vector2(60.0, 40.0))
+			):
+				return p
+			x += step
+		y += step
+	return Vector2(-1.0, -1.0)
+
+
+func _push_motion(global_pos: Vector2, relative: Vector2, mask: int) -> void:
+	var mm: InputEventMouseMotion = InputEventMouseMotion.new()
+	mm.position = global_pos
+	mm.global_position = global_pos
+	mm.relative = relative
+	mm.button_mask = mask
+	_editor.get_viewport().push_input(mm, true)
+
+
+func _push_wheel(
+	global_pos: Vector2,
+	button: MouseButton,
+	factor: float,
+	ctrl: bool,
+	shift: bool,
+) -> void:
+	for pressed: bool in [true, false]:
+		var mb: InputEventMouseButton = InputEventMouseButton.new()
+		mb.position = global_pos
+		mb.global_position = global_pos
+		mb.button_index = button
+		mb.factor = factor
+		mb.ctrl_pressed = ctrl
+		mb.shift_pressed = shift
+		mb.pressed = pressed
+		_editor.get_viewport().push_input(mb, true)
+
+
+func _push_key(keycode: Key, pressed: bool) -> void:
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = keycode
+	key.physical_keycode = keycode
+	key.pressed = pressed
+	_editor.get_viewport().push_input(key, true)
+
+
+func _push_left_drag(start: Vector2, delta: Vector2) -> void:
+	var press: InputEventMouseButton = InputEventMouseButton.new()
+	press.position = start
+	press.global_position = start
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	press.pressed = true
+	_editor.get_viewport().push_input(press, true)
+	var half: Vector2 = delta * 0.5
+	_push_motion(start + half, half, MOUSE_BUTTON_MASK_LEFT)
+	_push_motion(start + delta, half, MOUSE_BUTTON_MASK_LEFT)
+	var release: InputEventMouseButton = InputEventMouseButton.new()
+	release.position = start + delta
+	release.global_position = start + delta
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	_editor.get_viewport().push_input(release, true)
