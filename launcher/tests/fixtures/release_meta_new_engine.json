@@ -7,5 +7,5 @@
   "pck_asset": "eva-creator-v0.4.0.pck",
   "linux_asset": "eva-creator-v0.4.0-linux-x86_64.tar.gz",
   "windows_asset": "eva-creator-v0.4.0-windows-x86_64.zip",
-  "launcher_version": "1.2.0"
+  "launcher_version": "1.3.0"
 }

@@ -75,8 +75,17 @@ func _test_scene(packed: PackedScene) -> void:
 		"unknown version dir kept without a trusted state",
 	)
 	_expect(
-		main.installed_label.text == "Установлено: ничего",
+		main.installed_label.text == "Not installed",
 		"installed label: %s" % main.installed_label.text,
+	)
+	_expect(
+		main.refresh_button.text == "" and main.refresh_button.icon != null
+		and main.refresh_button.tooltip_text == "Check for updates",
+		"v1.2.0: RefreshButton is icon-only with tooltip 'Check for updates'",
+	)
+	_expect(
+		main.launch_button.text == "Launch" and main.launch_button.icon != null,
+		"v1.2.0: LaunchButton has play icon and text 'Launch'",
 	)
 	_expect(main.launch_button.disabled, "launch disabled without install")
 	_expect(main.install_button.disabled, "install disabled before check")
@@ -97,7 +106,7 @@ func _test_scene(packed: PackedScene) -> void:
 	main.apply_releases(releases, false)
 	_expect(main.latest != null and main.latest.tag == "v0.2.0", "stable latest shown")
 	_expect(
-		main.install_button.text == "Установить v0.2.0",
+		main.install_button.text == "Install v0.2.0",
 		"install text: %s" % main.install_button.text,
 	)
 	_expect(not main.install_button.disabled, "install enabled after check")
@@ -107,7 +116,7 @@ func _test_scene(packed: PackedScene) -> void:
 	await process_frame
 	_expect(main.state.channel == LauncherConfig.CHANNEL_DEV, "channel switched to dev")
 	_expect(main.latest != null and main.latest.tag == "v0.3.0-dev.2", "dev latest shown")
-	_expect(main.latest_label.text.contains("тестовая"), "dev release marked")
+	_expect(main.latest_label.text.contains("dev build"), "dev release marked")
 	var saved: LauncherState = LauncherState.load_from(_tmp.path_join(LauncherConfig.STATE_FILE))
 	_expect(saved.channel == LauncherConfig.CHANNEL_DEV, "channel persisted")
 	main.channel_check.button_pressed = false
@@ -119,7 +128,7 @@ func _test_scene(packed: PackedScene) -> void:
 		)
 	)
 	_expect(main.launcher_notice.visible, "newer launcher notice visible")
-	_expect(main.launcher_notice_label.text.contains("1.2.0"), "notice names new launcher version")
+	_expect(main.launcher_notice_label.text.contains("1.3.0"), "notice names new launcher version")
 	main.apply_latest_meta(
 		ReleaseMeta.parse(
 			FileAccess.get_file_as_string(_fixtures.path_join("release_meta_v0.2.0.json"))
@@ -130,25 +139,25 @@ func _test_scene(packed: PackedScene) -> void:
 	var _r1: PackedStringArray = main.state.record_install(_entry("v0.1.1"))
 	var _r2: PackedStringArray = main.state.record_install(_entry("v0.2.0"))
 	main.apply_releases(releases, false)
-	_expect(main.install_button.text == "Переустановить", "reinstall text for current version")
+	_expect(main.install_button.text == "Reinstall", "reinstall text for current version")
 	_expect(
-		main.rollback_button.visible and main.rollback_button.text == "Откатить на v0.1.1",
+		main.rollback_button.visible and main.rollback_button.text == "Roll back to v0.1.1",
 		"rollback button",
 	)
 	_expect(not main.launch_button.disabled, "launch enabled with install")
 	main.rollback()
 	_expect(main.state.current.tag == "v0.1.1", "rollback applied")
-	_expect(main.install_button.text == "Обновить до v0.2.0", "update text after rollback")
-	_expect(main.rollback_button.text == "Вернуться на v0.2.0", "return to newer is labelled")
+	_expect(main.install_button.text == "Update to v0.2.0", "update text after rollback")
+	_expect(main.rollback_button.text == "Return to v0.2.0", "return to newer is labelled")
 
 	var _r3: PackedStringArray = main.state.record_install(_entry("v0.3.0-dev.12"))
 	main.apply_releases(releases, false)
 	_expect(
-		main.install_button.text == "Установлена новейшая версия",
+		main.install_button.text == "Latest version installed",
 		"no downgrade offered: %s" % main.install_button.text,
 	)
 	_expect(main.install_button.disabled, "install disabled when newer is installed")
-	_expect(main.status_label.text == "У вас последняя версия.", "status for newer installed")
+	_expect(main.status_label.text == "You have the latest version.", "status for newer installed")
 	main.channel_check.button_pressed = true
 	await process_frame
 	await process_frame
@@ -176,7 +185,7 @@ func _test_scene(packed: PackedScene) -> void:
 
 	main.launch()
 	_expect(
-		main.status_label.text.contains("не найдены"),
+		main.status_label.text.contains("missing"),
 		"launch reports missing files: %s" % main.status_label.text,
 	)
 	_expect(main.get_tree() != null, "launcher still running after failed launch")
@@ -224,7 +233,7 @@ func _test_shortcut_option(main: LauncherMain) -> void:
 		not FileAccess.file_exists(LauncherShortcut.icon_path(data_dir, 256)),
 		"shortcut: icons removed when unchecked",
 	)
-	_expect(main.status_label.text.contains("удалён"), "shortcut: removal reported")
+	_expect(main.status_label.text.contains("Removed"), "shortcut: removal reported")
 	var state_path: String = _tmp.path_join(LauncherConfig.STATE_FILE)
 	_expect(not LauncherState.load_from(state_path).desktop_shortcut, "shortcut: option saved")
 	_expect(main.sync_shortcut().is_empty(), "shortcut: install keeps it off")
@@ -281,9 +290,9 @@ func _test_corrupted_state(packed: PackedScene) -> void:
 		main.state.current != null and main.state.current.tag == "v0.2.0",
 		"corrupt state: current recovered",
 	)
-	_expect(main.rollback_button.text == "Откатить на v0.1.1", "corrupt state: previous recovered")
+	_expect(main.rollback_button.text == "Roll back to v0.1.1", "corrupt state: previous recovered")
 	_expect(
-		main.status_label.text.contains("восстановлены"),
+		main.status_label.text.contains("rebuilt"),
 		"corrupt state: user told (%s)" % main.status_label.text,
 	)
 	_expect(FileAccess.file_exists(state_path + ".corrupted"), "corrupt state: broken copy kept")

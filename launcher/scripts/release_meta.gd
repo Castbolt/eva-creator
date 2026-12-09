@@ -21,7 +21,7 @@ static func parse(text: String) -> ReleaseMeta:
 	var meta: ReleaseMeta = ReleaseMeta.new()
 	var data: Variant = LauncherJson.parse(text)
 	if typeof(data) != TYPE_DICTIONARY:
-		meta.error = "Файл release-meta.json повреждён."
+		meta.error = "release-meta.json is damaged."
 		return meta
 	var dict: Dictionary = data
 	meta.version = LauncherJson.get_str(dict, "version")
@@ -36,11 +36,11 @@ static func parse(text: String) -> ReleaseMeta:
 	meta.launcher_linux_asset = LauncherJson.get_str(dict, "launcher_linux_asset")
 	meta.launcher_windows_asset = LauncherJson.get_str(dict, "launcher_windows_asset")
 	if meta.version.is_empty() or meta.tag.is_empty() or meta.godot_version.is_empty():
-		meta.error = "В release-meta.json не хватает обязательных полей."
+		meta.error = "release-meta.json is missing required fields."
 	elif meta.schema_version < 1:
-		meta.error = "В release-meta.json неверная версия схемы."
+		meta.error = "release-meta.json has an invalid schema version."
 	elif meta.schema_version > LauncherConfig.SUPPORTED_SCHEMA_VERSION:
-		meta.error = "Этот релиз требует более новый лаунчер. Скачайте его со страницы релизов."
+		meta.error = "This release requires a newer launcher. Download it from the releases page."
 	return meta
 
 

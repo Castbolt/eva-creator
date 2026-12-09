@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_safe_paths()
 	_test_zip_extraction()
 	_test_tar_extraction()
+	_test_v120_english_only()
 	await _test_installer_offline()
 	_expect(_installer_suite_finished, "installer: async suite ran to completion")
 	_expect(LauncherFs.remove_tree(_tmp, "user://"), "temp dir removed")
@@ -607,7 +608,7 @@ func _test_backup_scenario_b() -> void:
 	_expect(DirAccess.dir_exists_absolute(installer.version_dir("v0.2.0")), "B: v0.2.0 kept")
 	_expect(after.current != null and after.current.tag == "v0.3.3", "B: v0.3.3 is current")
 	_expect(after.previous != null and after.previous.tag == "v0.2.0", "B: rollback target exists")
-	_expect(LauncherLogic.rollback_button_text(after) == "Откатить на v0.2.0", "B: rollback label")
+	_expect(LauncherLogic.rollback_button_text(after) == "Roll back to v0.2.0", "B: rollback label")
 	installer.free()
 
 
@@ -1009,7 +1010,7 @@ func _test_atomic_swap() -> void:
 			FileAccess.set_unix_permissions(versions_abs, 493) == OK,
 			"swap: unlock versions dir",
 		)
-		_expect(locked.contains("Закройте редактор"), "swap: locked install reported (%s)" % locked)
+		_expect(locked.contains("Close the editor"), "swap: locked install reported (%s)" % locked)
 		_expect(
 			FileAccess.file_exists(final_dir.path_join("new.txt")),
 			"swap: installed version untouched",
@@ -1085,7 +1086,7 @@ func _test_archive_links() -> void:
 		_fixtures.path_join("symlink.zip"),
 		_tmp.path_join("zip_link_out"),
 	)
-	_expect(zip_error.contains("ссылк"), "archive: zip with symlink rejected (%s)" % zip_error)
+	_expect(zip_error.contains("link"), "archive: zip with symlink rejected (%s)" % zip_error)
 	_expect(
 		not DirAccess.dir_exists_absolute(_tmp.path_join("zip_link_out/eva")),
 		"archive: zip not extracted",
@@ -1117,7 +1118,7 @@ func _test_archive_links() -> void:
 	)
 	_expect(code == 0, "archive: tar with symlink created")
 	var tar_error: String = LauncherFs.extract_archive(archive, _tmp.path_join("tar_link_out"))
-	_expect(tar_error.contains("ссылк"), "archive: tar with symlink rejected (%s)" % tar_error)
+	_expect(tar_error.contains("link"), "archive: tar with symlink rejected (%s)" % tar_error)
 	_expect(
 		not DirAccess.dir_exists_absolute(_tmp.path_join("tar_link_out/eva")),
 		"archive: tar not extracted",
@@ -1175,7 +1176,7 @@ func _test_labels() -> void:
 	)
 	_expect(newer == LauncherLogic.InstallAction.NEWER_INSTALLED, "label: never offer a downgrade")
 	_expect(
-		LauncherLogic.install_button_text(newer, "v0.2.0") == "Установлена новейшая версия",
+		LauncherLogic.install_button_text(newer, "v0.2.0") == "Latest version installed",
 		"label: newest installed text",
 	)
 	var state: LauncherState = LauncherState.new()
@@ -1183,12 +1184,12 @@ func _test_labels() -> void:
 	var _r1: PackedStringArray = state.record_install(_entry("v0.1.1"))
 	var _r2: PackedStringArray = state.record_install(_entry("v0.2.0"))
 	_expect(
-		LauncherLogic.rollback_button_text(state) == "Откатить на v0.1.1",
+		LauncherLogic.rollback_button_text(state) == "Roll back to v0.1.1",
 		"label: roll back to older",
 	)
 	var _rb: bool = state.rollback()
 	_expect(
-		LauncherLogic.rollback_button_text(state) == "Вернуться на v0.2.0",
+		LauncherLogic.rollback_button_text(state) == "Return to v0.2.0",
 		"label: return to newer",
 	)
 
@@ -1306,17 +1307,23 @@ func _test_http_errors() -> void:
 	)
 	var limit_msg: String = LauncherLogic.describe_http_error(limited, 1000.0)
 	_expect(
-		limit_msg.contains("ограничил") and limit_msg.contains("10 мин"),
+		limit_msg.contains("rate-limiting") and limit_msg.contains("10 min"),
 		"http: rate limit with reset (%s)" % limit_msg,
 	)
 	var forbidden: String = LauncherLogic.describe_http_error(
 		_response(HTTPRequest.RESULT_SUCCESS, 403, none),
 		0.0,
 	)
-	_expect(forbidden.contains("403") and not forbidden.contains("ограничил"), "http: plain 403")
-	_expect(LauncherLogic.describe_http_error(_response(HTTPRequest.RESULT_SUCCESS, 429, none), 0.0).contains(
-			"ограничил"
-		), "http: 429")
+	_expect(
+		forbidden.contains("403") and not forbidden.contains("rate-limiting"),
+		"http: plain 403",
+	)
+	_expect(
+		LauncherLogic.describe_http_error(_response(HTTPRequest.RESULT_SUCCESS, 429, none), 0.0).contains(
+			"rate-limiting"
+		),
+		"http: 429",
+	)
 	_expect(LauncherLogic.describe_http_error(_response(HTTPRequest.RESULT_SUCCESS, 404, none), 0.0).contains(
 			"404"
 		), "http: 404")
@@ -1551,3 +1558,28 @@ func _test_installer_offline() -> void:
 	_expect(not unsafe_outcome.ok, "installer: unsafe tag rejected")
 	installer.queue_free()
 	_installer_suite_finished = true
+
+
+func _test_v120_english_only() -> void:
+	_expect(
+		LauncherConfig.LAUNCHER_VERSION == "1.2.0",
+		"v1.2.0: LauncherConfig.LAUNCHER_VERSION == 1.2.0 (got %s)"
+		% LauncherConfig.LAUNCHER_VERSION,
+	)
+	var scripts_dir: String = "res://scripts"
+	var offenders: Array[String] = []
+	var dir: DirAccess = DirAccess.open(scripts_dir)
+	if dir != null:
+		for file_name: String in dir.get_files():
+			if not file_name.ends_with(".gd"):
+				continue
+			var src: String = FileAccess.get_file_as_string(scripts_dir.path_join(file_name))
+			for i: int in range(src.length()):
+				var code: int = src.unicode_at(i)
+				if (code >= 0x0400 and code <= 0x04FF) or (code >= 0x0500 and code <= 0x052F):
+					offenders.append("%s(U+%04X)" % [file_name, code])
+					break
+	_expect(
+		offenders.is_empty(),
+		"v1.2.0: no Cyrillic in launcher/scripts/ (offenders: %s)" % ", ".join(offenders),
+	)
