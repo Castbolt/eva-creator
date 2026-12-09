@@ -11,6 +11,11 @@ Eva Creator lets writers design, validate, and playtest branching dialogue graph
   - Registries for `Episodes`, `Actors` (with emotions & accent colors), `Variables` (`bool` / `int` / `string`), and `Commands` (with simulator `mock_outputs`).
   - Automatic layered DAG layout (`Автораскладка`) with smooth animation and deterministic UTF-8 JSON project format (`*.story.json`, `schema_version = 1`).
   - Snapshot **Undo/Redo** (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons, up to 100 steps) covering both manual edits and live automation.
+  - Touchpad-friendly canvas navigation (no middle or right mouse button needed):
+    - two-finger swipe or mouse wheel pans on both axes (`Shift` swaps axes); `Ctrl` + swipe/wheel zooms around the cursor; pinch zooms where the system delivers pinch gestures;
+    - hold `Space` or toggle **«Рука»** in the canvas menu, then left-drag empty canvas to pan (without them left-drag keeps box selection);
+    - **«Показать всё»** fits every node into view; zoom `−` / `100%` / `+` buttons sit in the same canvas menu;
+    - to remove a single connection, left-drag it off its input port into empty space; **«Разорвать связи»** removes all connections of the selected node (undoable).
   - Node Inspector with live character counters (`N / 200` for `SPEECH`, `N / 60` for `CHOICE`) and bound voice clip preview playback.
 - **Graph Validator:**
   - Checks for single `START` per episode, unreachable nodes (BFS), dead ends and unconnected `CHOICE`/`BRANCH` ports, empty texts, unknown `actor_id` / `emotion` / `var_id` / `command_id` / `next_episode_id`, invalid JSON payloads, and text length warnings.
