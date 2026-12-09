@@ -9,22 +9,22 @@ Eva Creator lets writers design, validate, and playtest branching dialogue graph
 - **Visual Graph Editor (`GraphEdit`):**
   - 7 core node types: `START`, `SPEECH`, `CHOICE`, `BRANCH`, `SET_VAR`, `COMMAND`, `END` (with optional `next_episode_id` jump).
   - Registries for `Episodes`, `Actors` (with emotions & accent colors), `Variables` (`bool` / `int` / `string`), and `Commands` (with simulator `mock_outputs`).
-  - Automatic layered DAG layout (`Автораскладка`) with smooth animation and deterministic UTF-8 JSON project format (`*.story.json`, `schema_version = 1`).
+  - Automatic layered DAG layout (Auto layout) with smooth animation and deterministic UTF-8 JSON project format (`*.story.json`, `schema_version = 1`).
   - Snapshot **Undo/Redo** (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons, up to 100 steps) covering both manual edits and live automation.
   - Touchpad-friendly canvas navigation (no middle or right mouse button needed):
-    - two-finger swipe or mouse wheel pans on both axes (`Shift` swaps axes); `Ctrl` + swipe/wheel zooms around the cursor; pinch zooms where the system delivers pinch gestures;
+    - two-finger swipe or mouse wheel pans on both axes (`Shift` swaps axes); `Ctrl` + swipe/wheel zooms around the cursor; touchpad gestures (smooth two-finger pan and pinch zoom) require a Wayland session;
     - hold `Space` and left-drag anywhere on the canvas to pan — nodes included, a click on a node with `Space` held neither selects nor moves it (works the same whatever has keyboard focus, except while typing in a text field);
-    - toggle **«Рука»** in the canvas menu to pan by left-dragging empty canvas while nodes and ports stay clickable and draggable;
-    - without `Space` / «Рука» left-drag on empty canvas keeps box selection;
-    - **«Показать всё»** fits every node into view; zoom `−` / `100%` / `+` buttons sit in the same canvas menu;
-    - to remove a single connection, left-drag it off its input port into empty space; **«Разорвать связи»** removes all connections of the selected node (undoable).
+    - toggle **Hand mode** in the canvas menu to pan by left-dragging empty canvas while nodes and ports stay clickable and draggable;
+    - without `Space` / Hand mode, left-drag on empty canvas keeps box selection;
+    - **Fit all** fits every node into view; zoom `−` / `100%` / `+` buttons sit in the same canvas menu;
+    - to remove a single connection, left-drag it off its input port into empty space; **Disconnect links** removes all connections of the selected node (undoable).
   - Node Inspector with live character counters (`N / 200` for `SPEECH`, `N / 60` for `CHOICE`) and bound voice clip preview playback.
 - **Graph Validator:**
   - Checks for single `START` per episode, unreachable nodes (BFS), dead ends and unconnected `CHOICE`/`BRANCH` ports, empty texts, unknown `actor_id` / `emotion` / `var_id` / `command_id` / `next_episode_id`, invalid JSON payloads, and text length warnings.
   - Clicking an issue in the Errors tab focuses the graph camera directly on the offending node.
 - **Live In-Memory Simulator:**
   - Runs the same deterministic node-tree runtime directly over the live graph (no disk export required).
-  - Displays dialogue feed, interactive choice buttons, clickable `Command` mock-output buttons, live `ScenarioState` variable table, `Step Back` (`Шаг назад`), `Restart`, `RU / EN` language switch, voice clip playback (`» Озвучка` / `Стоп` + `Авто-озвучка`), and highlights the currently executing node on `GraphEdit`.
+  - Displays dialogue feed, interactive choice buttons, clickable `Command` mock-output buttons, live `ScenarioState` variable table, Step back, Restart, `RU / EN` language switch, voice clip playback (Play voice / Stop + Auto voice), and highlights the currently executing node on `GraphEdit`.
 - **Voice Asset Pipeline (Contract v1):**
   - Exports structured **`voice_job.json`** manifests (`48 kHz 16-bit mono PCM WAV`, strict ASCII ID validation, Windows reserved filename protection, case-insensitive collision guards, `eva_episode_id` / `eva_node_id` round-trip metadata).
   - Atomically verifies and imports **`*_voice_pack.zip`** archives via built-in `ZIPReader` + `SHA-256` + RIFF/WAVE header validation (zero partial writes on failure), binding clips directly to `SPEECH` nodes for preview and simulation playback without `.import` sidecars.
@@ -82,7 +82,7 @@ scenario/
 
 **Supported platform: Linux x86_64 only.** Windows is not supported at the moment (no Windows builds are published).
 
-No Godot installation is required. Your story projects (`*.story.json`) live wherever you saved them and are **not** touched by installing or updating.
+No Godot installation is required. On Linux the editor and the launcher use the Wayland display driver by default and fall back to X11 automatically when Wayland is unavailable; to force X11, start the binary with `--display-driver x11`. Your story projects (`*.story.json`) live wherever you saved them and are **not** touched by installing or updating.
 
 ### Recommended: Eva Creator Launcher (one-click updates, v0.2.0+)
 
@@ -90,11 +90,11 @@ Download the launcher once, then install and update the editor with one button.
 
 1. From the [latest release](https://github.com/Castbolt/eva-creator/releases/latest) download `eva-creator-launcher-linux-x86_64.tar.gz`.
 2. Extract it anywhere and run `eva-creator-launcher.x86_64` (keep the `.pck` file next to it). If double-click does nothing: right-click → Properties → Permissions → "Allow executing file as program".
-3. Click **«Установить»** (Install), then **«Запустить»** (Launch). Next time click **«Обновить до …»** (Update) when a new version is shown.
+3. Click **Install**, then **Launch**. Next time click **Update to …** when a new version is shown.
 
-The launcher checks GitHub Releases, verifies every download with SHA256, keeps the current and one previous version (**«Откатить на …»** rolls back), works offline with the installed version, and can show test builds (*dev* switch). Versions are stored in `~/.local/share/godot/app_userdata/Eva Creator Launcher/`. If a newer launcher is released, it tells you to download it again (the launcher does not update itself).
+The launcher checks GitHub Releases, verifies every download with SHA256, keeps the current and one previous version (**Roll back to …** returns to the previous one), works offline with the installed version, and can show test builds (*dev* switch). Versions are stored in `~/.local/share/godot/app_userdata/Eva Creator Launcher/`. If a newer launcher is released, it tells you to download it again (the launcher does not update itself).
 
-After an install the launcher adds an **Eva Creator** entry with its icon to the application menu (`~/.local/share/applications/eva-creator.desktop`, or under `$XDG_DATA_HOME`). The entry starts the launcher, so updates still go through it. Uncheck **«Создать ярлык в меню приложений»** (Create application menu shortcut) to remove it.
+After an install the launcher adds an **Eva Creator** entry with its icon to the application menu (`~/.local/share/applications/eva-creator.desktop`, or under `$XDG_DATA_HOME`). The entry starts the launcher, so updates still go through it. Uncheck **Create application menu shortcut** to remove it.
 
 The manual instructions below remain as a fallback.
 
@@ -140,8 +140,8 @@ EOF
 ## Getting Started
 
 1. Open the repository in **Godot 4.7.2+** (`GL Compatibility`) and run the main scene (`res://scenes/editor_main.tscn`).
-2. The built-in open-source demo **`samples/demo_story.story.json`** (*«Маяк на мысе» / «Cape Lighthouse»*, 24 branches across all 7 node types) opens automatically. You can also click **«Открыть демо»** on the top toolbar at any time.
-3. Click **«Симулятор»** to play through the story live, or **«Экспорт scenario/»** to generate a ready-to-use `scenario/` folder.
+2. The built-in open-source demo **`samples/demo_story.story.json`** (*Cape Lighthouse*, 24 branches across all 7 node types) opens automatically. You can also click **Open demo** on the top toolbar at any time.
+3. Click **Simulator** to play through the story live, or **Export scenario/** to generate a ready-to-use `scenario/` folder.
 
 ## Running Automated Tests
 
