@@ -32,6 +32,7 @@ gdscript/warnings/return_value_discarded=2
 
 [display]
 
+display_server/driver.linuxbsd="wayland"
 window/size/viewport_width=960
 window/size/viewport_height=640
 window/stretch/mode="canvas_items"
