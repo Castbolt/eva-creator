@@ -31,6 +31,10 @@ static func import_from_file(
 	return null
 
 
+static func _t(msgid: String) -> String:
+	return TranslationServer.translate(msgid)
+
+
 static func import_from_file_detailed(
 	csv_path: String,
 	project_name: String = "Imported Story",
@@ -38,10 +42,10 @@ static func import_from_file_detailed(
 	episode_title: String = "Эпизод 1",
 ) -> Dictionary:
 	if not FileAccess.file_exists(csv_path):
-		return _fail_result("Файл не найден: %s" % csv_path)
+		return _fail_result(_t("File not found: %s") % csv_path)
 	var file: FileAccess = FileAccess.open(csv_path, FileAccess.READ)
 	if file == null:
-		return _fail_result("Не удалось открыть файл: %s" % csv_path)
+		return _fail_result(_t("Could not open file: %s") % csv_path)
 	var file_len: int = file.get_length()
 	var raw_bytes: PackedByteArray = file.get_buffer(file_len) if file_len > 0 else PackedByteArray()
 	file.close()
@@ -55,7 +59,7 @@ static func import_from_csv_bytes_detailed(
 	episode_title: String = "Эпизод 1",
 ) -> Dictionary:
 	if raw_bytes.is_empty():
-		return _fail_result("CSV-файл пуст.")
+		return _fail_result(_t("CSV file is empty."))
 	var decoded: Dictionary = EvaCsvUtil.decode_csv_bytes(raw_bytes)
 	var csv_text: String = EvaJsonUtil.get_str(decoded, "text", "")
 	var encoding: String = EvaJsonUtil.get_str(decoded, "encoding", "utf-8")
@@ -97,13 +101,13 @@ static func _import_from_csv_text_detailed(
 	episode_title: String,
 ) -> Dictionary:
 	if csv_text.strip_edges().is_empty():
-		return _fail_result("CSV-файл пуст.", encoding, "")
+		return _fail_result(_t("CSV file is empty."), encoding, "")
 
 	var delimiter: String = EvaCsvUtil.detect_delimiter(csv_text)
 	var raw_rows: Array[PackedStringArray] = EvaCsvUtil.parse_csv(csv_text, delimiter)
 	if raw_rows.size() < 2:
 		return _fail_result(
-			"В CSV недостаточно строк (требуется заголовок и хотя бы одна строка данных).",
+			_t("CSV has too few rows (a header and at least one data row are required)."),
 			encoding,
 			delimiter,
 		)
@@ -115,7 +119,7 @@ static func _import_from_csv_text_detailed(
 
 	if not col_idx.has("id"):
 		return _fail_result(
-			"В заголовке CSV отсутствует обязательная колонка 'id' (разделитель: %s)."
+			_t("CSV header is missing the required 'id' column (delimiter: %s).")
 			% delimiter_display_name(delimiter),
 			encoding,
 			delimiter,
@@ -142,7 +146,7 @@ static func _import_from_csv_text_detailed(
 
 	if rows.is_empty():
 		return _fail_result(
-			"В CSV нет ни одной валидной строки с заполненной колонкой 'id'.",
+			_t("CSV has no valid rows with a non-empty 'id' column."),
 			encoding,
 			delimiter,
 		)
@@ -174,6 +178,14 @@ static func delimiter_display_name(delimiter: String) -> String:
 	if delimiter == "\t":
 		return "TAB"
 	return "','"
+
+
+## Human-readable error for the status bar (error text is produced by the importer).
+static func localize_error(res: Dictionary, path: String) -> String:
+	var msg: String = EvaJsonUtil.get_str(res, "error", "")
+	if msg.is_empty():
+		return path.get_file()
+	return msg
 
 
 static func _fail_result(

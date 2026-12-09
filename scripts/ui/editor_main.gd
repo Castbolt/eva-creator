@@ -1,12 +1,46 @@
 class_name EditorMain
 extends Control
+## Root of the editor: top bar, three-column workspace, status bar and dialogs.
 
-const APP_VERSION: String = "0.3.1"
+const APP_VERSION: String = "0.4.0"
 const SAMPLE_PROJECT_PATH: String = "res://samples/demo_story.story.json"
 const INSPECTOR_COALESCE_MSEC: int = 800
+## Logical size used when there is no real window (headless tests).
+const HEADLESS_LOGICAL_SIZE: Vector2i = Vector2i(1600, 900)
+## At or below this width the default column widths are the compact ones.
+const COMPACT_WIDTH: float = 1280.0
+const LEFT_WIDTH_COMPACT: int = 232
+const RIGHT_WIDTH_COMPACT: int = 320
+const CANVAS_MIN_WIDTH: int = 360
+const LEFT_MAX_SHARE: float = 0.4
+const RIGHT_MAX_SHARE: float = 0.45
 
+const MENU_NEW: int = 0
+const MENU_OPEN: int = 1
+const MENU_SAVE: int = 3
+const MENU_SAVE_AS: int = 4
+const MENU_QUIT: int = 9
+const MENU_IMPORT_CSV: int = 20
+const MENU_IMPORT_VOICE_PACK: int = 21
+const MENU_EXPORT_SCENARIO: int = 30
+const MENU_EXPORT_VOICE_JOB: int = 31
+const MENU_RECENT_CLEAR: int = 100
+const HELP_DEMO: int = 0
+const HELP_SHORTCUTS: int = 1
+const HELP_ABOUT: int = 2
+
+## Scenario-language picker items: code, msgid of the item label.
+const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["ru", "RU — Russian"], ["en", "EN — English"]]
+## Voice Job locale per scenario language.
+const VOICE_LOCALES: Dictionary[String, String] = { "ru": "ru-RU", "en": "en-US" }
+
+## Settings file; tests point this to a temporary file before the node enters the tree.
+@export var settings_path: String = EvaEditorSettings.DEFAULT_PATH
+
+var _settings: EvaEditorSettings = null
 var _project: StoryProject = null
 var _current_file_path: String = ""
+var _dirty: bool = false
 var _active_episode_id: String = ""
 var _selected_node_id: String = ""
 var _sim_active_episode_id: String = ""
@@ -25,17 +59,35 @@ var _last_inspector_edit_msec: int = 0
 var _mcp_server: EvaMcpHttpServer = null
 var _mcp_router: EvaMcpRouter = null
 var _mcp_port: int = EvaMcpHttpServer.DEFAULT_PORT
+var _mcp_error: String = ""
 
 var _camera_tween: Tween = null
 var _layout_tween: Tween = null
+var _last_mouse_pos: Vector2 = Vector2.ZERO
+var _has_mouse_pos: bool = false
 
-var _status_label: Label = null
-var _lang_opt: OptionButton = null
+var _top_bar: PanelContainer = null
+var _main_menu: MenuButton = null
+var _recent_menu: PopupMenu = null
+var _import_menu: PopupMenu = null
+var _export_menu: PopupMenu = null
+var _btn_new: Button = null
+var _btn_open: Button = null
+var _btn_save: Button = null
 var _btn_undo: Button = null
 var _btn_redo: Button = null
-var _btn_mcp_toggle: Button = null
+var _btn_validate: Button = null
+var _btn_run: Button = null
+var _doc_name: Label = null
+var _doc_dot: Panel = null
+var _doc_file: Label = null
+var _lang_opt: OptionButton = null
+var _btn_settings: Button = null
+var _help_menu: MenuButton = null
+var _status_bar: EvaStatusBar = null
 var _outer_split: HSplitContainer = null
 var _inner_split: HSplitContainer = null
+var _center_column: VBoxContainer = null
 var _left_panel: LeftBrowserPanel = null
 var _graph_edit: EvaGraphEdit = null
 var _right_tabs: TabContainer = null
@@ -48,25 +100,37 @@ var _import_csv_dialog: FileDialog = null
 var _export_dir_dialog: FileDialog = null
 var _export_voice_job_dialog: FileDialog = null
 var _import_voice_pack_dialog: FileDialog = null
+var _settings_dialog: EvaSettingsDialog = null
+var _about_dialog: EvaAboutDialog = null
+var _shortcuts_dialog: EvaShortcutsDialog = null
 
 
 func _ready() -> void:
+	_init_settings()
+	TranslationServer.set_locale(_settings.get_ui_language())
+	if _is_headless():
+		_emulate_headless_viewport()
 	theme = EvaEditorTheme.build_theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_layout()
 	_build_dialogs()
 	_init_mcp_subsystem()
+	_apply_canvas_settings()
 	var _cr: int = resized.connect(_update_responsive_splits)
 	_update_responsive_splits()
+	if not _is_headless():
+		_apply_window_settings()
 
-	if FileAccess.file_exists(SAMPLE_PROJECT_PATH):
-		var _loaded: bool = load_sample_project()
-	else:
-		load_project(StoryProject.create_starter("New Story"), "")
+	_open_startup_project()
+	_left_panel.current_tab = clampi(_settings.get_left_tab(), 0, _left_panel.get_tab_count() - 1)
+	_right_tabs.current_tab = clampi(_settings.get_right_tab(), 0, _right_tabs.get_tab_count() - 1)
 
 	var cli_mcp_port: int = _parse_cli_mcp_port()
 	if cli_mcp_port > 0:
 		var _started: bool = start_mcp_server(cli_mcp_port)
+	elif _settings.get_mcp_autostart():
+		var _auto: bool = start_mcp_server(_settings.get_mcp_port())
+	refresh_texts()
 
 
 func _exit_tree() -> void:
@@ -78,35 +142,95 @@ func _exit_tree() -> void:
 	_layout_tween = null
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		refresh_texts()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and _settings != null and not _is_headless():
+		_store_window_settings()
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_last_mouse_pos = (event as InputEventMouseMotion).position
+		_has_mouse_pos = true
+		return
+	# Ctrl+Y is an extra Redo binding; Ctrl+Z / Ctrl+Shift+Z come from the button shortcuts.
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event as InputEventKey
-	if not key_ev.pressed or key_ev.echo:
+	if not key_ev.pressed or key_ev.echo or key_ev.keycode != KEY_Y:
 		return
-	if not (key_ev.ctrl_pressed or key_ev.meta_pressed):
+	if (
+		not (key_ev.ctrl_pressed or key_ev.meta_pressed)
+		or key_ev.shift_pressed or key_ev.alt_pressed
+	):
 		return
+	if _text_input_focused():
+		return
+	var _ok_y: bool = redo_last_action()
+	get_viewport().set_input_as_handled()
 
-	var vp: Viewport = get_viewport()
-	if vp == null:
-		return
-	var focus_owner: Control = vp.gui_get_focus_owner()
-	if focus_owner is LineEdit or focus_owner is TextEdit:
-		return
 
-	if key_ev.keycode == KEY_Z:
-		if key_ev.shift_pressed:
-			var _ok_r: bool = redo_last_action()
-		else:
-			var _ok_u: bool = undo_last_action()
-		vp.set_input_as_handled()
-	elif key_ev.keycode == KEY_Y:
-		var _ok_y: bool = redo_last_action()
-		vp.set_input_as_handled()
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key_ev: InputEventKey = event as InputEventKey
+	if key_ev == null or not key_ev.pressed or key_ev.echo:
+		return
+	var ctrl: bool = key_ev.ctrl_pressed or key_ev.meta_pressed
+	var handled: bool = true
+	if key_ev.keycode == KEY_F1 and not ctrl:
+		open_shortcuts_dialog()
+	elif ctrl and key_ev.keycode == KEY_COMMA:
+		open_settings_dialog()
+	elif ctrl and key_ev.shift_pressed and key_ev.keycode == KEY_S:
+		_on_save_as_pressed()
+	elif ctrl and not key_ev.shift_pressed and key_ev.keycode == KEY_E:
+		_popup_file_dialog(_export_dir_dialog, EvaEditorSettings.DIR_EXPORT)
+	elif ctrl and not key_ev.shift_pressed and key_ev.keycode == KEY_Q:
+		_quit()
+	elif ctrl and not key_ev.shift_pressed and key_ev.keycode >= KEY_1 and key_ev.keycode <= KEY_5:
+		_left_panel.current_tab = int(key_ev.keycode - KEY_1)
+	elif (
+		ctrl
+		and (
+			key_ev.keycode == KEY_EQUAL or key_ev.keycode == KEY_PLUS
+			or key_ev.keycode == KEY_KP_ADD
+		)
+	):
+		_graph_edit.zoom = minf(_graph_edit.zoom * _graph_edit.zoom_step, _graph_edit.zoom_max)
+	elif ctrl and (key_ev.keycode == KEY_MINUS or key_ev.keycode == KEY_KP_SUBTRACT):
+		_graph_edit.zoom = maxf(_graph_edit.zoom / _graph_edit.zoom_step, _graph_edit.zoom_min)
+	elif ctrl and (key_ev.keycode == KEY_0 or key_ev.keycode == KEY_KP_0):
+		_graph_edit.zoom = 1.0
+	elif (
+		key_ev.shift_pressed and not ctrl and not key_ev.alt_pressed
+		and key_ev.keycode == KEY_A and not _text_input_focused() and _pointer_over_canvas()
+	):
+		_graph_edit.open_add_menu_at_mouse(_get_mouse_viewport_pos())
+	elif (
+		not ctrl and not key_ev.shift_pressed and not key_ev.alt_pressed
+		and not _text_input_focused() and _is_canvas_focused()
+		and key_ev.keycode >= KEY_1 and key_ev.keycode <= KEY_6
+	):
+		var type_idx: int = int(key_ev.keycode - KEY_1)
+		_add_new_node(EvaGraphEdit.ADD_MENU_TYPES[type_idx], false)
+	elif (
+		not ctrl and not key_ev.shift_pressed and not key_ev.alt_pressed
+		and not _text_input_focused() and _right_tabs.current_tab == 1
+		and (key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER)
+	):
+		_simulator_panel.advance_if_waiting()
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
 
 
 func get_project() -> StoryProject:
 	return _project
+
+
+func get_settings() -> EvaEditorSettings:
+	return _settings
 
 
 func get_selected_node_id() -> String:
@@ -123,6 +247,21 @@ func get_current_file_path() -> String:
 
 func set_current_file_path(path: String) -> void:
 	_current_file_path = path
+	_refresh_doc_title()
+
+
+## Called after the project was written to `path` (Save, Save as, MCP save_project).
+func mark_saved(path: String) -> void:
+	_current_file_path = path
+	_dirty = false
+	if not path.is_empty() and not path.begins_with("res://"):
+		_settings.set_last_project(path)
+		_settings.push_recent(path)
+	_refresh_doc_title()
+
+
+func is_dirty() -> bool:
+	return _dirty
 
 
 func get_graph_edit() -> EvaGraphEdit:
@@ -172,20 +311,144 @@ func is_mcp_running() -> bool:
 
 
 func get_mcp_port() -> int:
-	return _mcp_server.get_port() if _mcp_server != null else _mcp_port
+	return _mcp_server.get_port() if is_mcp_running() else _mcp_port
+
+
+func get_top_bar() -> Control:
+	return _top_bar
+
+
+func get_status_bar() -> EvaStatusBar:
+	return _status_bar
+
+
+func get_version_label() -> Label:
+	return _status_bar.get_version_label()
+
+
+func get_main_menu() -> MenuButton:
+	return _main_menu
+
+
+func get_settings_button() -> Button:
+	return _btn_settings
+
+
+func get_help_menu() -> MenuButton:
+	return _help_menu
+
+
+func get_scenario_language_option() -> OptionButton:
+	return _lang_opt
+
+
+func get_settings_dialog() -> EvaSettingsDialog:
+	return _settings_dialog
+
+
+func get_about_dialog() -> EvaAboutDialog:
+	return _about_dialog
+
+
+func get_shortcuts_dialog() -> EvaShortcutsDialog:
+	return _shortcuts_dialog
+
+
+func get_file_dialogs() -> Dictionary[String, FileDialog]:
+	return {
+		"open": _open_dialog,
+		"save": _save_dialog,
+		"csv": _import_csv_dialog,
+		"export": _export_dir_dialog,
+		"voice_job": _export_voice_job_dialog,
+		"voice_pack": _import_voice_pack_dialog,
+	}
 
 
 func get_status_text() -> String:
-	return _status_label.text if _status_label != null else ""
+	return _status_bar.get_message() if _status_bar != null else ""
 
 
 func set_status_message(msg: String) -> void:
 	_set_status(msg)
 
 
+## Lays the editor out for a logical viewport size (tests and screenshots).
 func apply_layout_for_size(viewport_size: Vector2) -> void:
+	if _is_headless():
+		get_tree().root.content_scale_size = Vector2i(viewport_size)
 	size = viewport_size
 	_update_responsive_splits()
+
+
+func open_settings_dialog(section: String = "") -> void:
+	_settings_dialog.sync_from(_settings, roundi(_auto_ui_scale() * 100.0))
+	_update_mcp_ui()
+	_settings_dialog.open_at(section)
+
+
+func open_about_dialog() -> void:
+	_about_dialog.popup_centered()
+
+
+func open_shortcuts_dialog() -> void:
+	_shortcuts_dialog.popup_centered()
+
+
+func get_ui_language() -> String:
+	return _settings.get_ui_language()
+
+
+func set_ui_language(code: String) -> void:
+	_settings.set_ui_language(code)
+	TranslationServer.set_locale(_settings.get_ui_language())
+	refresh_texts()
+
+
+func get_scenario_language() -> String:
+	return _project.editor_scenario_language if _project != null else StoryProject.DEFAULT_SCENARIO_LANGUAGE
+
+
+## Switches the scenario language of the open project: canvas previews, simulator, Voice Job
+## locale. Marks the project unsaved; it is not an Undo step.
+func set_scenario_language(code: String) -> void:
+	if _project == null:
+		return
+	var lang: String = StoryProject.normalize_scenario_language(code)
+	if lang == _project.editor_scenario_language:
+		_sync_language_picker()
+		return
+	_project.editor_scenario_language = lang
+	_apply_scenario_language()
+	_set_dirty(true)
+	_set_status(tr("Scenario language: %s") % lang.to_upper())
+
+
+func get_voice_job_locale() -> String:
+	var lang: String = get_scenario_language()
+	return VOICE_LOCALES[lang] if VOICE_LOCALES.has(lang) else "en-US"
+
+
+## Re-applies every text that is built at runtime (static texts translate by themselves).
+func refresh_texts() -> void:
+	if _btn_settings == null:
+		return
+	_btn_settings.text = tr("Settings")
+	_help_menu.text = tr("Help")
+	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
+		_lang_opt.set_item_text(i, tr(str(SCENARIO_LANGUAGE_ITEMS[i][1])))
+	_lang_opt.tooltip_text = tr(
+		"Scenario language — canvas preview, simulator and Voice Job export"
+	)
+	_update_history_buttons()
+	_sync_language_picker()
+	_refresh_doc_title()
+	_update_mcp_ui()
+	_graph_edit.refresh_texts()
+	_status_bar.refresh_texts()
+	if _project != null:
+		_inspector_panel.refresh()
+		_left_panel.refresh_all()
 
 
 func start_mcp_server(port: int = EvaMcpHttpServer.DEFAULT_PORT) -> bool:
@@ -193,20 +456,23 @@ func start_mcp_server(port: int = EvaMcpHttpServer.DEFAULT_PORT) -> bool:
 		_init_mcp_subsystem()
 	var err: Error = _mcp_server.start(port)
 	if err != OK:
-		_update_mcp_button()
-		_set_status("Не удалось запустить MCP на 127.0.0.1:%d (err=%d)" % [port, err])
+		_mcp_error = tr("Could not start MCP on 127.0.0.1:%d (error %d)") % [port, err]
+		_update_mcp_ui()
+		_set_status(_mcp_error)
 		return false
 	_mcp_port = port
-	_update_mcp_button()
-	_set_status("Локальный MCP запущен: http://127.0.0.1:%d/mcp" % port)
+	_mcp_error = ""
+	_update_mcp_ui()
+	_set_status(tr("Local MCP server running: http://127.0.0.1:%d/mcp") % port)
 	return true
 
 
 func stop_mcp_server() -> void:
 	if _mcp_server != null:
 		_mcp_server.stop()
-	_update_mcp_button()
-	_set_status("Локальный MCP остановлен.")
+	_mcp_error = ""
+	_update_mcp_ui()
+	_set_status(tr("Local MCP server stopped."))
 
 
 func can_undo() -> bool:
@@ -223,6 +489,7 @@ func push_history_checkpoint(label: String) -> void:
 	_last_inspector_edit_node = ""
 	_last_inspector_edit_msec = 0
 	_history.push(_capture_snapshot(label))
+	_set_dirty(true)
 	_update_history_buttons()
 
 
@@ -232,8 +499,9 @@ func undo_last_action() -> bool:
 	var undone_label: String = _history.get_undo_label()
 	var snap: Dictionary = _history.undo()
 	_restore_snapshot(snap)
+	_set_dirty(true)
 	_set_status(
-		"Отменено: %s" % undone_label if not undone_label.is_empty() else "Действие отменено."
+		tr("Undone: %s") % undone_label if not undone_label.is_empty() else tr("Action undone.")
 	)
 	return true
 
@@ -244,8 +512,9 @@ func redo_last_action() -> bool:
 	var redone_label: String = _history.get_redo_label()
 	var snap: Dictionary = _history.redo()
 	_restore_snapshot(snap)
+	_set_dirty(true)
 	_set_status(
-		"Повторено: %s" % redone_label if not redone_label.is_empty() else "Действие повторено."
+		tr("Redone: %s") % redone_label if not redone_label.is_empty() else tr("Action redone.")
 	)
 	return true
 
@@ -253,11 +522,39 @@ func redo_last_action() -> bool:
 func load_sample_project() -> bool:
 	var proj: StoryProject = StoryProject.load_from_file(SAMPLE_PROJECT_PATH)
 	if proj == null:
-		_set_status("Не удалось загрузить пример: %s" % SAMPLE_PROJECT_PATH)
+		_set_status(tr("Could not load the demo: %s") % SAMPLE_PROJECT_PATH)
 		return false
 	load_project(proj, SAMPLE_PROJECT_PATH)
-	_set_status("Открыт пример: %s" % proj.project_name)
+	_settings.set_last_project("")
+	_set_status(tr("Opened demo: %s") % proj.project_name)
 	return true
+
+
+## Opens a *.story.json file from disk and remembers it as the last/recent project.
+func open_project_file(path: String) -> bool:
+	var proj: StoryProject = StoryProject.load_from_file(path)
+	if proj == null:
+		_set_status(tr("Could not read file: %s") % path)
+		return false
+	load_project(proj, path)
+	_settings.set_last_project(path)
+	_settings.push_recent(path)
+	_set_status(tr("Opened: %s") % path)
+	return true
+
+
+## Saves to `path` (adds ".story.json" when missing). Returns OK or the write error.
+func save_project_to(path: String) -> Error:
+	if _project == null:
+		return ERR_UNCONFIGURED
+	var target: String = path if path.ends_with(".story.json") else "%s.story.json" % path
+	var err: Error = _project.save_to_file(target)
+	if err == OK:
+		mark_saved(target)
+		_set_status(tr("Saved: %s") % target)
+	else:
+		_set_status(tr("Save failed: %s") % target)
+	return err
 
 
 func load_project(project: StoryProject, file_path: String) -> void:
@@ -274,14 +571,15 @@ func load_project(project: StoryProject, file_path: String) -> void:
 	_left_panel.bind_project(_project, _active_episode_id)
 	_simulator_panel.set_active_episode(_active_episode_id)
 	_simulator_panel.bind_project(_project)
-	_rebuild_graph()
+	_apply_scenario_language()
 	_inspector_panel.inspect_node(_project, _get_active_episode(), null)
 	var _issues: Array[Dictionary] = run_validation(false)
 	if not _is_restoring_history and _project != null:
 		_last_inspector_edit_node = ""
 		_last_inspector_edit_msec = 0
-		_history.reset(_capture_snapshot("Загрузка проекта"))
+		_history.reset(_capture_snapshot(tr("Load project")))
 		_update_history_buttons()
+	_set_dirty(false)
 
 
 func switch_active_episode(episode_id: String) -> bool:
@@ -303,7 +601,8 @@ func run_validation(switch_tab: bool = true) -> Array[Dictionary]:
 	_left_panel.set_issues(issues)
 	var errs: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_ERROR)
 	var warns: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_WARNING)
-	_set_status("Проверка: ошибок %d, предупреждений %d" % [errs, warns])
+	_status_bar.set_counts(errs, warns)
+	_set_status(tr("Validation: %d errors, %d warnings") % [errs, warns])
 	if switch_tab:
 		_left_panel.show_issues_tab()
 	return issues
@@ -318,13 +617,13 @@ func export_scenario_to(target_dir: String) -> Dictionary:
 		if errs > 0:
 			_left_panel.show_issues_tab()
 			_set_status(
-				"Экспорт завершён с предупреждением (%d ошибок валидации, %d файлов): %s"
+				tr("Exported with %d validation errors (%d files): %s")
 				% [errs, files_arr.size(), target_dir]
 			)
 		else:
-			_set_status("Экспорт завершён (%d файлов): %s" % [files_arr.size(), target_dir])
+			_set_status(tr("Exported %d files: %s") % [files_arr.size(), target_dir])
 	else:
-		_set_status("Ошибка экспорта: %s" % EvaJsonUtil.get_str(res, "error", "неизвестно"))
+		_set_status(tr("Export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown")))
 	return res
 
 
@@ -332,7 +631,7 @@ func export_voice_job_to(output_path: String, options: Dictionary = { }) -> Dict
 	var res: Dictionary = EvaVoiceJobExporter.export_to_file(_project, output_path, options)
 	if EvaJsonUtil.get_bool(res, "ok", false):
 		_set_status(
-			"Voice Job экспортирован (%d ассетов): %s"
+			tr("Voice Job exported (%d assets): %s")
 			% [
 				EvaJsonUtil.get_int(res, "asset_count", 0),
 				EvaJsonUtil.get_str(res, "path", output_path),
@@ -340,7 +639,7 @@ func export_voice_job_to(output_path: String, options: Dictionary = { }) -> Dict
 		)
 	else:
 		_set_status(
-			"Ошибка экспорта Voice Job: %s" % EvaJsonUtil.get_str(res, "error", "неизвестно")
+			tr("Voice Job export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown"))
 		)
 	return res
 
@@ -363,9 +662,9 @@ func import_voice_pack_from(zip_path: String, extract_dir: String = "") -> Dicti
 		var ep: EpisodeDef = _get_active_episode()
 		var nd: NodeDef = ep.get_node_by_id(_selected_node_id) if ep != null else null
 		_inspector_panel.inspect_node(_project, ep, nd)
-		push_history_checkpoint("Импорт Voice Pack")
+		push_history_checkpoint(tr("Import Voice Pack"))
 		_set_status(
-			"Voice Pack импортирован (%s): привязано %d/%d клипов"
+			tr("Voice Pack imported (%s): %d/%d clips bound")
 			% [
 				EvaJsonUtil.get_str(res, "locale", "default"),
 				EvaJsonUtil.get_int(res, "bound_count", 0),
@@ -373,7 +672,7 @@ func import_voice_pack_from(zip_path: String, extract_dir: String = "") -> Dicti
 			]
 		)
 	else:
-		_set_status("Ошибка Voice Pack: %s" % EvaJsonUtil.get_str(res, "error", "неизвестно"))
+		_set_status(tr("Voice Pack failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown")))
 	return res
 
 
@@ -517,7 +816,7 @@ func mcp_on_node_added(
 
 	_left_panel.refresh_all()
 	push_history_checkpoint("MCP: add_node %s" % node_id)
-	_set_status("MCP: добавлен узел %s" % node_id)
+	_set_status(tr("MCP: added node %s") % node_id)
 
 
 func mcp_on_node_updated(episode_id: String, node_id: String) -> void:
@@ -542,7 +841,7 @@ func mcp_on_node_updated(episode_id: String, node_id: String) -> void:
 				smooth_focus_node(node_id)
 	_left_panel.refresh_all()
 	push_history_checkpoint("MCP: update_node %s" % node_id)
-	_set_status("MCP: обновлён узел %s" % node_id)
+	_set_status(tr("MCP: updated node %s") % node_id)
 
 
 func mcp_on_node_deleted(episode_id: String, node_id: String) -> void:
@@ -554,7 +853,7 @@ func mcp_on_node_deleted(episode_id: String, node_id: String) -> void:
 		_inspector_panel.inspect_node(_project, _get_active_episode(), null)
 	_left_panel.refresh_all()
 	push_history_checkpoint("MCP: delete_node %s" % node_id)
-	_set_status("MCP: удалён узел %s" % node_id)
+	_set_status(tr("MCP: deleted node %s") % node_id)
 
 
 func mcp_on_connection_changed(
@@ -587,7 +886,8 @@ func mcp_on_connection_changed(
 	var action_lbl: String = "connect" if added else "disconnect"
 	push_history_checkpoint("MCP: %s %s -> %s" % [action_lbl, from_node, to_node])
 	_set_status(
-		"MCP: связь %s -> %s (%s)" % [from_node, to_node, "добавлена" if added else "удалена"]
+		(tr("MCP: connected %s -> %s") if added else tr("MCP: disconnected %s -> %s"))
+		% [from_node, to_node]
 	)
 
 
@@ -598,412 +898,7 @@ func mcp_on_auto_layout(episode_id: String, animate: bool) -> void:
 		else:
 			_rebuild_graph()
 	push_history_checkpoint("MCP: auto_layout %s" % episode_id)
-	_set_status("MCP: автораскладка %s" % episode_id)
-
-
-func _init_mcp_subsystem() -> void:
-	if _mcp_router == null:
-		_mcp_router = EvaMcpRouter.new(self)
-	if _mcp_server == null:
-		_mcp_server = EvaMcpHttpServer.new()
-		_mcp_server.name = "LocalMcpServer"
-		_mcp_server.set_router(_mcp_router)
-		add_child(_mcp_server)
-	_update_mcp_button()
-
-
-func _parse_cli_mcp_port() -> int:
-	var all_args: Array[String] = []
-	for a: String in OS.get_cmdline_user_args():
-		all_args.append(a)
-	for a: String in OS.get_cmdline_args():
-		all_args.append(a)
-
-	var i: int = 0
-	while i < all_args.size():
-		var arg: String = all_args[i]
-		if arg == "--mcp-port" and i + 1 < all_args.size():
-			var raw: String = all_args[i + 1].strip_edges()
-			if raw.is_valid_int():
-				var p: int = raw.to_int()
-				if p >= 1 and p <= 65535:
-					return p
-			i += 2
-			continue
-		if arg.begins_with("--mcp-port="):
-			var raw: String = arg.substr(11).strip_edges()
-			if raw.is_valid_int():
-				var p: int = raw.to_int()
-				if p >= 1 and p <= 65535:
-					return p
-		i += 1
-	return 0
-
-
-func _build_layout() -> void:
-	var bg: ColorRect = ColorRect.new()
-	bg.color = EvaEditorTheme.BG_DARK
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-
-	var root_vbox: VBoxContainer = VBoxContainer.new()
-	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root_vbox.add_theme_constant_override("separation", 4)
-	add_child(root_vbox)
-
-	# 1. Top Toolbar (wrapping HFlowContainer so it fits 1280x720 cleanly)
-	var top_panel: PanelContainer = PanelContainer.new()
-	var top_bar: HFlowContainer = HFlowContainer.new()
-	top_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_theme_constant_override("h_separation", 6)
-	top_bar.add_theme_constant_override("v_separation", 4)
-	top_panel.add_child(top_bar)
-	root_vbox.add_child(top_panel)
-
-	_add_toolbar_button(top_bar, "Новый", _on_new_project)
-	_add_toolbar_button(
-		top_bar,
-		"Открыть",
-		func() -> void:
-			_open_dialog.popup_centered_ratio(0.6),
-	)
-	_add_toolbar_button(top_bar, "Сохранить", _on_save_pressed)
-	_btn_undo = _create_toolbar_button(top_bar, "« Отм.", _on_undo_pressed)
-	_btn_undo.tooltip_text = "Отменить (Ctrl+Z)"
-	_btn_redo = _create_toolbar_button(top_bar, "Повт. »", _on_redo_pressed)
-	_btn_redo.tooltip_text = "Повторить (Ctrl+Shift+Z / Ctrl+Y)"
-	_update_history_buttons()
-
-	_add_toolbar_button(
-		top_bar,
-		"Открыть демо",
-		func() -> void:
-			var _ok: bool = load_sample_project(),
-	)
-	_add_toolbar_button(
-		top_bar,
-		"Импорт CSV",
-		func() -> void:
-			_import_csv_dialog.popup_centered_ratio(0.6),
-	)
-	_add_toolbar_button(
-		top_bar,
-		"Проверить",
-		func() -> void:
-			var _i: Array[Dictionary] = run_validation(true),
-	)
-	_add_toolbar_button(top_bar, "Симулятор", _on_open_simulator_pressed)
-	_add_toolbar_button(
-		top_bar,
-		"Экспорт scenario/",
-		func() -> void:
-			_export_dir_dialog.popup_centered_ratio(0.6),
-	)
-	_add_toolbar_button(
-		top_bar,
-		"Voice Job »",
-		func() -> void:
-			_export_voice_job_dialog.popup_centered_ratio(0.6),
-	)
-	_add_toolbar_button(
-		top_bar,
-		"« Voice Pack",
-		func() -> void:
-			_import_voice_pack_dialog.popup_centered_ratio(0.6),
-	)
-	_btn_mcp_toggle = _create_toolbar_button(top_bar, "MCP: OFF", _on_mcp_toggle_pressed)
-	_btn_mcp_toggle.tooltip_text = "Включить/выключить локальный MCP-сервер (127.0.0.1)"
-
-	var lang_lbl: Label = Label.new()
-	lang_lbl.text = "Язык:"
-	top_bar.add_child(lang_lbl)
-
-	_lang_opt = OptionButton.new()
-	_lang_opt.focus_mode = Control.FOCUS_NONE
-	_lang_opt.add_item("RU")
-	_lang_opt.add_item("EN")
-	var _clang: int = _lang_opt.item_selected.connect(_on_language_selected)
-	top_bar.add_child(_lang_opt)
-
-	_status_label = Label.new()
-	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status_label.custom_minimum_size = Vector2(180.0, 0.0)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_status_label.clip_text = true
-	_status_label.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	_status_label.text = "Eva Creator v%s" % APP_VERSION
-	top_bar.add_child(_status_label)
-
-	# 2. Main 3-column workspace
-	_outer_split = HSplitContainer.new()
-	_outer_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_outer_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root_vbox.add_child(_outer_split)
-
-	_left_panel = LeftBrowserPanel.new()
-	var _cep: int = _left_panel.episode_selected.connect(_on_episode_selected)
-	var _cren: int = _left_panel.episode_renamed.connect(_on_episode_renamed)
-	var _cmut: int = _left_panel.project_mutated.connect(_on_project_mutated)
-	var _ciss: int = _left_panel.issue_selected.connect(focus_node)
-	var _cmsg: int = _left_panel.status_message.connect(_set_status)
-	_outer_split.add_child(_left_panel)
-
-	_inner_split = HSplitContainer.new()
-	_inner_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_inner_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_outer_split.add_child(_inner_split)
-
-	# Center column: Wrapping quick-add bar + GraphEdit
-	var center_vbox: VBoxContainer = VBoxContainer.new()
-	center_vbox.custom_minimum_size = Vector2(320.0, 0.0)
-	center_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center_vbox.add_theme_constant_override("separation", 4)
-	_inner_split.add_child(center_vbox)
-
-	var add_bar_panel: PanelContainer = PanelContainer.new()
-	var add_bar: HFlowContainer = HFlowContainer.new()
-	add_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_bar.add_theme_constant_override("h_separation", 5)
-	add_bar.add_theme_constant_override("v_separation", 4)
-	add_bar_panel.add_child(add_bar)
-	center_vbox.add_child(add_bar_panel)
-
-	_add_toolbar_button(
-		add_bar,
-		"+ Старт",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_START),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Реплика",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_SPEECH),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Выбор",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_CHOICE),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Ветка",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_BRANCH),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Перем.",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_SET_VAR),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Команда",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_COMMAND),
-	)
-	_add_toolbar_button(
-		add_bar,
-		"+ Конец",
-		func() -> void:
-			_add_new_node(NodeDef.TYPE_END),
-	)
-	_add_toolbar_button(add_bar, "Удалить узел", _on_delete_selected_node)
-	var btn_disconnect: Button = _create_toolbar_button(
-		add_bar,
-		"Разорвать связи",
-		_on_disconnect_selected_pressed,
-	)
-	btn_disconnect.tooltip_text = (
-		"Удалить все связи выбранного узла (отменяется Ctrl+Z).\n"
-		+ "Одну связь можно снять, потянув её за входной порт в пустое место."
-	)
-	_add_toolbar_button(add_bar, "Автораскладка", _on_auto_layout_pressed)
-
-	_graph_edit = EvaGraphEdit.new()
-	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_graph_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# "right" means the input (right) end of a connection, not the right mouse button:
-	# left-dragging a connected input port off into empty space disconnects it.
-	_graph_edit.right_disconnects = true
-	_graph_edit.snapping_enabled = true
-	_graph_edit.snapping_distance = 20
-	_graph_edit.minimap_enabled = true
-	var _cg1: int = _graph_edit.connection_request.connect(_on_connection_request)
-	var _cg2: int = _graph_edit.disconnection_request.connect(_on_disconnection_request)
-	var _cg3: int = _graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
-	var _cg4: int = _graph_edit.node_selected.connect(_on_graph_node_selected)
-	var _cg5: int = _graph_edit.node_deselected.connect(_on_graph_node_deselected)
-	var _cg6: int = _graph_edit.end_node_move.connect(_on_end_node_move)
-	center_vbox.add_child(_graph_edit)
-
-	# Right column: Inspector + Simulator tabs
-	_right_tabs = TabContainer.new()
-	_right_tabs.custom_minimum_size = Vector2(320.0, 0.0)
-	_right_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_inner_split.add_child(_right_tabs)
-
-	_inspector_panel = NodeInspectorPanel.new()
-	var _ci1: int = _inspector_panel.node_modified.connect(_on_node_modified)
-	var _ci2: int = _inspector_panel.node_ports_changed.connect(_on_node_ports_changed)
-	var _ci3: int = _inspector_panel.node_renamed.connect(_on_node_renamed)
-	_right_tabs.add_child(_inspector_panel)
-
-	_simulator_panel = SimulatorPanel.new()
-	var _cs1: int = _simulator_panel.active_node_changed.connect(_on_sim_active_node_changed)
-	_right_tabs.add_child(_simulator_panel)
-
-
-func _update_responsive_splits() -> void:
-	if _outer_split == null or _inner_split == null:
-		return
-	var total_w: float = size.x
-	if total_w <= 1.0:
-		total_w = 1600.0
-	var left_w: int = clampi(roundi(total_w * 0.18), 230, 300)
-	var right_w: int = clampi(roundi(total_w * 0.27), 320, 420)
-	var center_w: int = maxi(320, roundi(total_w) - left_w - right_w - 24)
-	_outer_split.split_offset = left_w - roundi(_left_panel.custom_minimum_size.x)
-	_inner_split.split_offset = center_w - 320
-
-
-func _build_dialogs() -> void:
-	_open_dialog = FileDialog.new()
-	_open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_open_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_open_dialog.filters = PackedStringArray(["*.story.json ; Story Project JSON"])
-	_open_dialog.title = "Открыть проект сценария"
-	var _c1: int = _open_dialog.file_selected.connect(_on_open_file_selected)
-	add_child(_open_dialog)
-
-	_save_dialog = FileDialog.new()
-	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_save_dialog.filters = PackedStringArray(["*.story.json ; Story Project JSON"])
-	_save_dialog.title = "Сохранить проект сценария"
-	var _c2: int = _save_dialog.file_selected.connect(_on_save_file_selected)
-	add_child(_save_dialog)
-
-	_import_csv_dialog = FileDialog.new()
-	_import_csv_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_import_csv_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_import_csv_dialog.filters = PackedStringArray(["*.csv ; CSV Scenario"])
-	_import_csv_dialog.title = "Импорт сценария из CSV"
-	var _c3: int = _import_csv_dialog.file_selected.connect(_on_import_csv_selected)
-	add_child(_import_csv_dialog)
-
-	_export_dir_dialog = FileDialog.new()
-	_export_dir_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	_export_dir_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_export_dir_dialog.title = "Выбрать папку для экспорта scenario/"
-	var _c4: int = _export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
-	add_child(_export_dir_dialog)
-
-	_export_voice_job_dialog = FileDialog.new()
-	_export_voice_job_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_export_voice_job_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_export_voice_job_dialog.filters = PackedStringArray(["*.json ; Voice Job JSON"])
-	_export_voice_job_dialog.title = "Экспорт Voice Job (voice_job.json)"
-	var _c5: int = _export_voice_job_dialog.file_selected.connect(_on_export_voice_job_selected)
-	add_child(_export_voice_job_dialog)
-
-	_import_voice_pack_dialog = FileDialog.new()
-	_import_voice_pack_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_import_voice_pack_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_import_voice_pack_dialog.filters = PackedStringArray(["*.zip ; Voice Pack ZIP"])
-	_import_voice_pack_dialog.title = "Импорт Voice Pack (*_voice_pack.zip)"
-	var _c6: int = _import_voice_pack_dialog.file_selected.connect(_on_import_voice_pack_selected)
-	add_child(_import_voice_pack_dialog)
-
-
-func _add_toolbar_button(parent: Control, label: String, callback: Callable) -> void:
-	var _btn: Button = _create_toolbar_button(parent, label, callback)
-
-
-func _create_toolbar_button(parent: Control, label: String, callback: Callable) -> Button:
-	var btn: Button = Button.new()
-	btn.text = label
-	btn.focus_mode = Control.FOCUS_NONE
-	var _c: int = btn.pressed.connect(callback)
-	parent.add_child(btn)
-	return btn
-
-
-func _update_history_buttons() -> void:
-	if _btn_undo != null:
-		_btn_undo.disabled = not _history.can_undo()
-		var u_lbl: String = _history.get_undo_label()
-		_btn_undo.tooltip_text = (
-			"Отменить: %s (Ctrl+Z)" % u_lbl if not u_lbl.is_empty() else "Отменить (Ctrl+Z)"
-		)
-	if _btn_redo != null:
-		_btn_redo.disabled = not _history.can_redo()
-		var r_lbl: String = _history.get_redo_label()
-		_btn_redo.tooltip_text = (
-			"Повторить: %s (Ctrl+Shift+Z)" % r_lbl
-			if not r_lbl.is_empty()
-			else "Повторить (Ctrl+Shift+Z / Ctrl+Y)"
-		)
-
-
-func _update_mcp_button() -> void:
-	if _btn_mcp_toggle == null:
-		return
-	if is_mcp_running():
-		_btn_mcp_toggle.text = "MCP: ON (:%d)" % get_mcp_port()
-		_btn_mcp_toggle.add_theme_color_override("font_color", EvaEditorTheme.BORDER_MCP_PULSE)
-	else:
-		_btn_mcp_toggle.text = "MCP: OFF"
-		_btn_mcp_toggle.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
-
-
-func _capture_snapshot(label: String) -> Dictionary:
-	return {
-		"project": _project.to_dict() if _project != null else { },
-		"active_episode_id": _active_episode_id,
-		"selected_node_id": _selected_node_id,
-		"label": label,
-	}
-
-
-func _restore_snapshot(snapshot: Dictionary) -> void:
-	var proj_dict: Dictionary = EvaJsonUtil.get_dict(snapshot, "project")
-	if proj_dict.is_empty():
-		return
-	_is_restoring_history = true
-	var restored: StoryProject = StoryProject.from_dict(proj_dict)
-	_project = restored
-	var snap_ep: String = EvaJsonUtil.get_str(snapshot, "active_episode_id", "")
-	if not snap_ep.is_empty() and _project.has_episode(snap_ep):
-		_active_episode_id = snap_ep
-	elif not _project.episodes.is_empty():
-		_active_episode_id = _project.episodes[0].id
-	else:
-		_active_episode_id = ""
-
-	_selected_node_id = EvaJsonUtil.get_str(snapshot, "selected_node_id", "")
-	_sim_active_episode_id = ""
-	_sim_active_node_id = ""
-
-	_left_panel.bind_project(_project, _active_episode_id)
-	_simulator_panel.set_active_episode(_active_episode_id)
-	_simulator_panel.bind_project(_project)
-	_rebuild_graph()
-
-	var ep: EpisodeDef = _get_active_episode()
-	var nd: NodeDef = ep.get_node_by_id(_selected_node_id) if ep != null else null
-	if nd != null and _graph_nodes.has(_selected_node_id):
-		_select_graph_node(_selected_node_id)
-	else:
-		_selected_node_id = ""
-		_inspector_panel.inspect_node(_project, ep, null)
-
-	var _issues: Array[Dictionary] = run_validation(false)
-	_is_restoring_history = false
-	_update_history_buttons()
+	_set_status(tr("MCP: auto layout %s") % episode_id)
 
 
 func _get_active_episode() -> EpisodeDef:
@@ -1030,6 +925,7 @@ func _next_safe_graph_name() -> String:
 func _add_graph_node_visual(nd: NodeDef, ep: EpisodeDef) -> EvaGraphNode:
 	var gname: String = _next_safe_graph_name()
 	var gnode: EvaGraphNode = EvaGraphNode.new()
+	gnode.preview_language = get_scenario_language()
 	gnode.setup_from_def(nd, _project, gname)
 	var is_sim_here: bool = ep.id == _sim_active_episode_id and nd.id == _sim_active_node_id
 	gnode.set_sim_active(is_sim_here)
@@ -1118,7 +1014,7 @@ func _calc_focus_offset(gnode: EvaGraphNode) -> Vector2:
 	return gnode.position_offset * _graph_edit.zoom - (_graph_edit.size * 0.35)
 
 
-func _add_new_node(node_type: String) -> void:
+func _add_new_node(node_type: String, at_mouse: bool = false) -> void:
 	var ep: EpisodeDef = _get_active_episode()
 	if ep == null:
 		return
@@ -1127,6 +1023,10 @@ func _add_new_node(node_type: String) -> void:
 	var pos: Vector2 = (
 		(_graph_edit.scroll_offset + Vector2(220.0, 180.0)) / maxf(_graph_edit.zoom, 0.25)
 	)
+	if at_mouse:
+		pos = _graph_edit.get_add_mouse_graph_pos()
+		if _graph_edit.snapping_enabled and _graph_edit.snapping_distance > 0:
+			pos = pos.snapped(Vector2.ONE * float(_graph_edit.snapping_distance))
 	var nd: NodeDef = NodeDef.create(nid, node_type, pos)
 	match node_type:
 		NodeDef.TYPE_SPEECH:
@@ -1145,7 +1045,7 @@ func _add_new_node(node_type: String) -> void:
 			var first_var: String = (
 				_project.variables[0].id if not _project.variables.is_empty() else "flag"
 			)
-			nd.branches.append({ "label": "Условие 1", "condition": "%s == true" % first_var })
+			nd.branches.append({ "label": "Condition 1", "condition": "%s == true" % first_var })
 		NodeDef.TYPE_SET_VAR:
 			if not _project.variables.is_empty():
 				nd.var_id = _project.variables[0].id
@@ -1162,18 +1062,22 @@ func _add_new_node(node_type: String) -> void:
 	gnode.play_entrance_animation()
 	_select_graph_node(nd.id)
 	_left_panel.refresh_all()
-	push_history_checkpoint("Добавлен узел %s" % nd.id)
-	_set_status("Добавлен узел: %s" % nd.id)
+	push_history_checkpoint(tr("Added node %s") % nd.id)
+	_set_status(tr("Added node: %s") % nd.id)
+
+
+func _on_add_node_requested(node_type: String, at_mouse: bool) -> void:
+	_add_new_node(node_type, at_mouse)
 
 
 func _set_status(msg: String) -> void:
-	if _status_label != null:
-		_status_label.text = msg
+	if _status_bar != null:
+		_status_bar.set_message(msg)
 
 
 func _on_new_project() -> void:
 	load_project(StoryProject.create_starter("New Story"), "")
-	_set_status("Создан новый проект.")
+	_set_status(tr("New project created."))
 
 
 func _on_undo_pressed() -> void:
@@ -1184,54 +1088,43 @@ func _on_redo_pressed() -> void:
 	var _ok: bool = redo_last_action()
 
 
-func _on_mcp_toggle_pressed() -> void:
-	if is_mcp_running():
-		stop_mcp_server()
-	else:
-		var _ok: bool = start_mcp_server(_mcp_port)
-
-
 func _on_save_pressed() -> void:
 	if _project == null:
 		return
 	if _current_file_path.is_empty() or _current_file_path.begins_with("res://"):
-		_save_dialog.popup_centered_ratio(0.6)
+		_on_save_as_pressed()
 		return
-	var err: Error = _project.save_to_file(_current_file_path)
-	if err == OK:
-		_set_status("Сохранено: %s" % _current_file_path)
+	var _err: Error = save_project_to(_current_file_path)
+
+
+func _on_save_as_pressed() -> void:
+	if _project == null:
+		return
+	if not _current_file_path.is_empty() and not _current_file_path.begins_with("res://"):
+		_save_dialog.current_file = _current_file_path.get_file()
 	else:
-		_set_status("Ошибка сохранения (%d)" % err)
+		_save_dialog.current_file = "%s.story.json" % _project.project_name.to_snake_case()
+	_popup_file_dialog(_save_dialog, EvaEditorSettings.DIR_SAVE)
 
 
 func _on_open_file_selected(path: String) -> void:
-	var proj: StoryProject = StoryProject.load_from_file(path)
-	if proj == null:
-		_set_status("Ошибка чтения файла: %s" % path)
-		return
-	load_project(proj, path)
-	_set_status("Открыт проект: %s" % path)
+	_remember_dir(EvaEditorSettings.DIR_OPEN, path, false)
+	var _ok: bool = open_project_file(path)
 
 
 func _on_save_file_selected(path: String) -> void:
-	if _project == null:
-		return
-	var target: String = path if path.ends_with(".story.json") else "%s.story.json" % path
-	var err: Error = _project.save_to_file(target)
-	if err == OK:
-		_current_file_path = target
-		_set_status("Сохранено: %s" % target)
-	else:
-		_set_status("Ошибка сохранения: %s" % target)
+	_remember_dir(EvaEditorSettings.DIR_SAVE, path, false)
+	var _err: Error = save_project_to(path)
 
 
 func _on_import_csv_selected(path: String) -> void:
+	_remember_dir(EvaEditorSettings.DIR_CSV, path, false)
 	var res: Dictionary = CsvEpisodeImporter.import_from_file_detailed(path)
 	var proj: StoryProject = null
 	if res.has("project") and res["project"] is StoryProject:
 		proj = res["project"]
 	if not EvaJsonUtil.get_bool(res, "ok", false) or proj == null:
-		_set_status("Ошибка импорта CSV: %s" % EvaJsonUtil.get_str(res, "error", path))
+		_set_status(tr("CSV import failed: %s") % CsvEpisodeImporter.localize_error(res, path))
 		return
 	load_project(proj, "")
 	var enc: String = EvaJsonUtil.get_str(res, "encoding", "utf-8")
@@ -1240,22 +1133,24 @@ func _on_import_csv_selected(path: String) -> void:
 	)
 	var rows_n: int = EvaJsonUtil.get_int(res, "row_count", 0)
 	_set_status(
-		"Импортирован CSV (%s, разд. %s, строк: %d): %s" % [enc, delim, rows_n, path.get_file()]
+		tr("Imported CSV (%s, delimiter %s, %d rows): %s") % [enc, delim, rows_n, path.get_file()]
 	)
 
 
 func _on_export_dir_selected(dir_path: String) -> void:
+	_remember_dir(EvaEditorSettings.DIR_EXPORT, dir_path, true)
 	var target_dir: String = dir_path.path_join("scenario")
 	var _res: Dictionary = export_scenario_to(target_dir)
 
 
 func _on_export_voice_job_selected(path: String) -> void:
+	_remember_dir(EvaEditorSettings.DIR_VOICE_JOB, path, false)
 	var target: String = path if path.ends_with(".json") else "%s.json" % path
-	var locale: String = "en-US" if (_lang_opt != null and _lang_opt.selected == 1) else "ru-RU"
-	var _res: Dictionary = export_voice_job_to(target, { "locale": locale })
+	var _res: Dictionary = export_voice_job_to(target, { "locale": get_voice_job_locale() })
 
 
 func _on_import_voice_pack_selected(path: String) -> void:
+	_remember_dir(EvaEditorSettings.DIR_VOICE_PACK, path, false)
 	var _res: Dictionary = import_voice_pack_from(path)
 
 
@@ -1264,10 +1159,886 @@ func _on_open_simulator_pressed() -> void:
 	var _ok: bool = _simulator_panel.start_simulation(_active_episode_id)
 
 
-func _on_language_selected(index: int) -> void:
-	var lang: String = "en" if index == 1 else "ru"
+func _init_settings() -> void:
+	var default_path: bool = settings_path == EvaEditorSettings.DEFAULT_PATH
+	# Headless runs (tests, CI) with the default path neither read nor write the real settings.
+	var isolated: bool = _is_headless() and default_path
+	if default_path and not isolated:
+		var copied: int = EvaUserDirMigration.migrate(
+			EvaUserDirMigration.legacy_user_dir(),
+			OS.get_user_data_dir(),
+		)
+		if copied < 0:
+			push_warning("Could not copy the 0.3.x user data to %s" % OS.get_user_data_dir())
+	_settings = EvaEditorSettings.new(settings_path, not isolated)
+	if not isolated:
+		var _ok: bool = _settings.load_file()
+
+
+static func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+## Without a real window the root viewport is tiny; lay the UI out at a desktop size instead.
+func _emulate_headless_viewport() -> void:
+	var root_win: Window = get_tree().root
+	if root_win.content_scale_mode != Window.CONTENT_SCALE_MODE_DISABLED:
+		return
+	root_win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root_win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	root_win.content_scale_size = HEADLESS_LOGICAL_SIZE
+
+
+func _auto_ui_scale() -> float:
+	if _is_headless():
+		return 1.0
+	var win: Window = get_window()
+	return maxf(1.0, DisplayServer.screen_get_scale(win.current_screen))
+
+
+func _effective_ui_scale() -> float:
+	var chosen: float = _settings.get_ui_scale()
+	return _auto_ui_scale() if chosen <= 0.0 else chosen
+
+
+func _apply_ui_scale() -> void:
+	if _is_headless():
+		return
+	get_window().content_scale_factor = _effective_ui_scale()
+
+
+func _apply_window_settings() -> void:
+	_apply_ui_scale()
+	var win: Window = get_window()
+	if _settings.get_window_maximized():
+		win.mode = Window.MODE_MAXIMIZED
+		return
+	win.mode = Window.MODE_WINDOWED
+	win.size = _settings.get_window_size()
+	var pos: Vector2i = _settings.get_window_position()
+	if pos.x >= 0 and pos.y >= 0:
+		win.position = pos
+
+
+func _store_window_settings() -> void:
+	var win: Window = get_window()
+	var maximized: bool = win.mode == Window.MODE_MAXIMIZED or win.mode == Window.MODE_FULLSCREEN
+	_settings.set_window_maximized(maximized)
+	if not maximized:
+		_settings.set_window_rect(win.position, win.size)
+
+
+func _open_startup_project() -> void:
+	var mode: String = _settings.get_startup()
+	if mode == EvaEditorSettings.STARTUP_LAST:
+		var last: String = _settings.get_last_project()
+		if not last.is_empty() and FileAccess.file_exists(last) and open_project_file(last):
+			return
+		mode = EvaEditorSettings.STARTUP_DEMO
+	if mode == EvaEditorSettings.STARTUP_DEMO and FileAccess.file_exists(SAMPLE_PROJECT_PATH):
+		if load_sample_project():
+			return
+	load_project(StoryProject.create_starter("New Story"), "")
+
+
+func _apply_canvas_settings() -> void:
+	_graph_edit.snapping_distance = _settings.get_snap_step()
+	_graph_edit.set_snapping(_settings.get_snap())
+	_graph_edit.set_minimap_intent(_settings.get_minimap())
+
+
+func _init_mcp_subsystem() -> void:
+	if _mcp_router == null:
+		_mcp_router = EvaMcpRouter.new(self)
+	if _mcp_server == null:
+		_mcp_server = EvaMcpHttpServer.new()
+		_mcp_server.name = "LocalMcpServer"
+		_mcp_server.set_router(_mcp_router)
+		add_child(_mcp_server)
+	if _settings != null:
+		_mcp_port = _settings.get_mcp_port()
+	_update_mcp_ui()
+
+
+func _parse_cli_mcp_port() -> int:
+	var all_args: Array[String] = []
+	for a: String in OS.get_cmdline_user_args():
+		all_args.append(a)
+	for a: String in OS.get_cmdline_args():
+		all_args.append(a)
+
+	var i: int = 0
+	while i < all_args.size():
+		var arg: String = all_args[i]
+		if arg == "--mcp-port" and i + 1 < all_args.size():
+			var raw: String = all_args[i + 1].strip_edges()
+			if raw.is_valid_int():
+				var p: int = raw.to_int()
+				if p >= 1 and p <= 65535:
+					return p
+			i += 2
+			continue
+		if arg.begins_with("--mcp-port="):
+			var raw: String = arg.substr(11).strip_edges()
+			if raw.is_valid_int():
+				var p: int = raw.to_int()
+				if p >= 1 and p <= 65535:
+					return p
+		i += 1
+	return 0
+
+
+func _build_layout() -> void:
+	var bg: ColorRect = ColorRect.new()
+	bg.name = "Background"
+	bg.color = EvaEditorTheme.BG_DARK
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.name = "Root"
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_vbox.add_theme_constant_override("separation", 0)
+	add_child(root_vbox)
+
+	_build_top_bar(root_vbox)
+
+	_outer_split = HSplitContainer.new()
+	_outer_split.name = "Workspace"
+	_outer_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_outer_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(_outer_split)
+
+	_left_panel = LeftBrowserPanel.new()
+	_left_panel.custom_minimum_size = Vector2(float(EvaEditorSettings.LEFT_WIDTH_MIN), 0.0)
+	_left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var _cep: int = _left_panel.episode_selected.connect(_on_episode_selected)
+	var _cren: int = _left_panel.episode_renamed.connect(_on_episode_renamed)
+	var _cmut: int = _left_panel.project_mutated.connect(_on_project_mutated)
+	var _ciss: int = _left_panel.issue_selected.connect(focus_node)
+	var _cmsg: int = _left_panel.status_message.connect(_set_status)
+	var _ctab: int = _left_panel.tab_changed.connect(
+		func(tab: int) -> void:
+			_settings.set_left_tab(tab),
+	)
+	_outer_split.add_child(_left_panel)
+
+	_inner_split = HSplitContainer.new()
+	_inner_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inner_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_outer_split.add_child(_inner_split)
+	var _cd1: int = _outer_split.drag_ended.connect(_on_split_drag_ended)
+	var _cd2: int = _inner_split.drag_ended.connect(_on_split_drag_ended)
+
+	_center_column = VBoxContainer.new()
+	_center_column.name = "CanvasColumn"
+	_center_column.custom_minimum_size = Vector2(float(CANVAS_MIN_WIDTH), 0.0)
+	_center_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_center_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inner_split.add_child(_center_column)
+
+	_graph_edit = EvaGraphEdit.new()
+	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_graph_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# "right" means the input (right) end of a connection, not the right mouse button:
+	# left-dragging a connected input port off into empty space disconnects it.
+	_graph_edit.right_disconnects = true
+	_graph_edit.snapping_enabled = true
+	_graph_edit.snapping_distance = 20
+	var _cg1: int = _graph_edit.connection_request.connect(_on_connection_request)
+	var _cg2: int = _graph_edit.disconnection_request.connect(_on_disconnection_request)
+	var _cg3: int = _graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
+	var _cg4: int = _graph_edit.node_selected.connect(_on_graph_node_selected)
+	var _cg5: int = _graph_edit.node_deselected.connect(_on_graph_node_deselected)
+	var _cg6: int = _graph_edit.end_node_move.connect(_on_end_node_move)
+	var _cg7: int = _graph_edit.add_node_requested.connect(_on_add_node_requested)
+	var _cg8: int = _graph_edit.delete_node_requested.connect(_on_delete_selected_node)
+	var _cg9: int = _graph_edit.disconnect_requested.connect(_on_disconnect_selected_pressed)
+	var _cg10: int = _graph_edit.auto_layout_requested.connect(_on_auto_layout_pressed)
+	var _cg11: int = _graph_edit.snap_toggled.connect(
+		func(on: bool) -> void:
+			_settings.set_snap(on),
+	)
+	var _cg12: int = _graph_edit.minimap_toggled.connect(
+		func(on: bool) -> void:
+			_settings.set_minimap(on),
+	)
+	_center_column.add_child(_graph_edit)
+
+	_right_tabs = TabContainer.new()
+	_right_tabs.name = "RightTabs"
+	_right_tabs.custom_minimum_size = Vector2(float(EvaEditorSettings.RIGHT_WIDTH_MIN), 0.0)
+	_right_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_right_tabs.focus_mode = Control.FOCUS_NONE
+	_right_tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
+	_inner_split.add_child(_right_tabs)
+	var _crt: int = _right_tabs.tab_changed.connect(
+		func(tab: int) -> void:
+			_settings.set_right_tab(tab),
+	)
+
+	_inspector_panel = NodeInspectorPanel.new()
+	var _ci1: int = _inspector_panel.node_modified.connect(_on_node_modified)
+	var _ci2: int = _inspector_panel.node_ports_changed.connect(_on_node_ports_changed)
+	var _ci3: int = _inspector_panel.node_renamed.connect(_on_node_renamed)
+	_right_tabs.add_child(_inspector_panel)
+	_right_tabs.set_tab_title(0, "Inspector")
+
+	_simulator_panel = SimulatorPanel.new()
+	_simulator_panel.set_split_ratio(_settings.get_sim_split())
+	var _cs1: int = _simulator_panel.active_node_changed.connect(_on_sim_active_node_changed)
+	var _cs2: int = _simulator_panel.split_ratio_changed.connect(
+		func(ratio: float) -> void:
+			_settings.set_sim_split(ratio),
+	)
+	_right_tabs.add_child(_simulator_panel)
+	_right_tabs.set_tab_title(1, "Simulator")
+
+	_status_bar = EvaStatusBar.new()
+	root_vbox.add_child(_status_bar)
+	var _csi: int = _status_bar.issues_clicked.connect(
+		func() -> void:
+			_left_panel.show_issues_tab(),
+	)
+	var _csm: int = _status_bar.mcp_clicked.connect(
+		func() -> void:
+			open_settings_dialog(EvaSettingsDialog.SECTION_MCP),
+	)
+
+
+func _build_top_bar(root_vbox: VBoxContainer) -> void:
+	_top_bar = PanelContainer.new()
+	_top_bar.name = "TopBar"
+	_top_bar.theme_type_variation = EvaEditorTheme.VAR_TOP_BAR
+	_top_bar.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.TOPBAR_H))
+	root_vbox.add_child(_top_bar)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "HBox"
+	row.add_theme_constant_override("separation", 2)
+	_top_bar.add_child(row)
+
+	_main_menu = MenuButton.new()
+	_main_menu.name = "MainMenuButton"
+	_main_menu.icon = EvaEditorTheme.icon("menu")
+	_main_menu.tooltip_text = "Main menu"
+	_main_menu.theme_type_variation = EvaEditorTheme.VAR_MENU_TOOL_BUTTON
+	_main_menu.focus_mode = Control.FOCUS_NONE
+	_main_menu.flat = true
+	_main_menu.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.ICON_BTN),
+		float(EvaEditorTheme.ICON_BTN),
+	)
+	row.add_child(_main_menu)
+	_build_main_menu()
+	row.add_child(_make_top_separator())
+
+	_btn_new = _make_top_button("NewButton", "file-plus", "New project", _key(KEY_N, true, false))
+	var _c1: int = _btn_new.pressed.connect(_on_new_project)
+	row.add_child(_btn_new)
+	_btn_open = _make_top_button(
+		"OpenButton",
+		"folder-open",
+		"Open project…",
+		_key(KEY_O, true, false),
+	)
+	var _c2: int = _btn_open.pressed.connect(
+		func() -> void:
+			_popup_file_dialog(_open_dialog, EvaEditorSettings.DIR_OPEN),
+	)
+	row.add_child(_btn_open)
+	_btn_save = _make_top_button("SaveButton", "save", "Save project", _key(KEY_S, true, false))
+	var _c3: int = _btn_save.pressed.connect(_on_save_pressed)
+	row.add_child(_btn_save)
+	row.add_child(_make_top_separator())
+
+	_btn_undo = _make_top_button("UndoButton", "undo-2", "Undo", _key(KEY_Z, true, false))
+	var _c4: int = _btn_undo.pressed.connect(_on_undo_pressed)
+	row.add_child(_btn_undo)
+	_btn_redo = _make_top_button("RedoButton", "redo-2", "Redo", _key(KEY_Z, true, true))
+	var _c5: int = _btn_redo.pressed.connect(_on_redo_pressed)
+	row.add_child(_btn_redo)
+	row.add_child(_make_top_separator())
+
+	_btn_validate = _make_top_button(
+		"ValidateButton",
+		"circle-check-big",
+		"Validate scenario",
+		_key(KEY_F7, false, false),
+	)
+	var _c6: int = _btn_validate.pressed.connect(
+		func() -> void:
+			var _i: Array[Dictionary] = run_validation(true),
+	)
+	row.add_child(_btn_validate)
+	_btn_run = _make_top_button(
+		"RunButton",
+		"play",
+		"Run from start in simulator",
+		_key(KEY_F5, false, false),
+	)
+	_btn_run.add_theme_color_override("icon_normal_color", EvaEditorTheme.ICON_RUN)
+	_btn_run.add_theme_color_override("icon_hover_color", EvaEditorTheme.ICON_RUN.lightened(0.25))
+	var _c7: int = _btn_run.pressed.connect(_on_open_simulator_pressed)
+	row.add_child(_btn_run)
+
+	var title_center: CenterContainer = CenterContainer.new()
+	title_center.name = "TitleCenter"
+	title_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_center.clip_contents = true
+	title_center.custom_minimum_size = Vector2(80.0, 0.0)
+	row.add_child(title_center)
+	var doc: HBoxContainer = HBoxContainer.new()
+	doc.name = "DocTitle"
+	doc.add_theme_constant_override("separation", 8)
+	title_center.add_child(doc)
+	_doc_name = Label.new()
+	_doc_name.name = "NameLabel"
+	_doc_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_doc_name.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	_doc_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	doc.add_child(_doc_name)
+	_doc_dot = Panel.new()
+	_doc_dot.name = "DirtyDot"
+	_doc_dot.custom_minimum_size = Vector2(6.0, 6.0)
+	_doc_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_doc_dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	doc.add_child(_doc_dot)
+	_doc_file = Label.new()
+	_doc_file.name = "FileLabel"
+	_doc_file.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_doc_file.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	_doc_file.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	doc.add_child(_doc_file)
+
+	_lang_opt = OptionButton.new()
+	_lang_opt.name = "ScenarioLanguageOption"
+	_lang_opt.icon = EvaEditorTheme.icon("languages")
+	_lang_opt.focus_mode = Control.FOCUS_NONE
+	_lang_opt.fit_to_longest_item = false
+	_lang_opt.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
+	_lang_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
+		_lang_opt.add_item(str(SCENARIO_LANGUAGE_ITEMS[i][1]), i)
+		_lang_opt.set_item_metadata(i, str(SCENARIO_LANGUAGE_ITEMS[i][0]))
+	var _cl: int = _lang_opt.item_selected.connect(_on_scenario_language_selected)
+	row.add_child(_lang_opt)
+	row.add_child(_make_top_separator())
+
+	_btn_settings = Button.new()
+	_btn_settings.name = "SettingsButton"
+	_btn_settings.text = "Settings"
+	_btn_settings.theme_type_variation = EvaEditorTheme.VAR_MENU_TEXT_BUTTON
+	_btn_settings.focus_mode = Control.FOCUS_NONE
+	_btn_settings.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_btn_settings.shortcut = _key(KEY_COMMA, true, false)
+	_btn_settings.shortcut_in_tooltip = true
+	_btn_settings.shortcut_feedback = false
+	_btn_settings.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
+	_btn_settings.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var _cst: int = _btn_settings.pressed.connect(
+		func() -> void:
+			open_settings_dialog(),
+	)
+	row.add_child(_btn_settings)
+
+	_help_menu = MenuButton.new()
+	_help_menu.name = "HelpMenuButton"
+	_help_menu.text = "Help"
+	_help_menu.theme_type_variation = EvaEditorTheme.VAR_MENU_TEXT_BUTTON
+	_help_menu.focus_mode = Control.FOCUS_NONE
+	_help_menu.flat = true
+	_help_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_help_menu.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
+	_help_menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var help_popup: PopupMenu = _help_menu.get_popup()
+	help_popup.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	help_popup.add_icon_item(EvaEditorTheme.icon("book-open"), "Open demo", HELP_DEMO)
+	help_popup.add_icon_item(
+		EvaEditorTheme.icon("keyboard"),
+		"Keyboard and gestures",
+		HELP_SHORTCUTS,
+	)
+	help_popup.set_item_shortcut(
+		help_popup.get_item_index(HELP_SHORTCUTS),
+		_key(KEY_F1, false, false),
+	)
+	help_popup.add_separator()
+	help_popup.add_icon_item(EvaEditorTheme.icon("info"), "About Eva Creator", HELP_ABOUT)
+	var _ch: int = help_popup.id_pressed.connect(_on_help_menu_id)
+	row.add_child(_help_menu)
+
+
+func _build_main_menu() -> void:
+	var popup: PopupMenu = _main_menu.get_popup()
+	popup.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	popup.add_icon_item(EvaEditorTheme.icon("file-plus"), "New project", MENU_NEW)
+	popup.set_item_shortcut(popup.get_item_index(MENU_NEW), _key(KEY_N, true, false))
+	popup.add_icon_item(EvaEditorTheme.icon("folder-open"), "Open…", MENU_OPEN)
+	popup.set_item_shortcut(popup.get_item_index(MENU_OPEN), _key(KEY_O, true, false))
+	_recent_menu = PopupMenu.new()
+	_recent_menu.name = "RecentMenu"
+	_recent_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	var _cr: int = _recent_menu.id_pressed.connect(_on_recent_menu_id)
+	popup.add_submenu_node_item("Open recent", _recent_menu)
+	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("history"))
+	popup.add_icon_item(EvaEditorTheme.icon("save"), "Save", MENU_SAVE)
+	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE), _key(KEY_S, true, false))
+	popup.add_item("Save as…", MENU_SAVE_AS)
+	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE_AS), _key(KEY_S, true, true))
+	popup.add_separator()
+	_import_menu = PopupMenu.new()
+	_import_menu.name = "ImportMenu"
+	_import_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	_import_menu.add_item("CSV scenario…", MENU_IMPORT_CSV)
+	_import_menu.add_item("Voice Pack (.zip)…", MENU_IMPORT_VOICE_PACK)
+	var _ci: int = _import_menu.id_pressed.connect(_on_main_menu_id)
+	popup.add_submenu_node_item("Import", _import_menu)
+	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("file-input"))
+	_export_menu = PopupMenu.new()
+	_export_menu.name = "ExportMenu"
+	_export_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	_export_menu.add_item("scenario/ folder…", MENU_EXPORT_SCENARIO)
+	_export_menu.set_item_shortcut(
+		_export_menu.get_item_index(MENU_EXPORT_SCENARIO),
+		_key(KEY_E, true, false),
+	)
+	_export_menu.add_item("Voice Job…", MENU_EXPORT_VOICE_JOB)
+	var _ce: int = _export_menu.id_pressed.connect(_on_main_menu_id)
+	popup.add_submenu_node_item("Export", _export_menu)
+	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("file-output"))
+	popup.add_separator()
+	popup.add_item("Quit", MENU_QUIT)
+	popup.set_item_shortcut(popup.get_item_index(MENU_QUIT), _key(KEY_Q, true, false))
+	var _cm: int = popup.id_pressed.connect(_on_main_menu_id)
+	var _cp: int = popup.about_to_popup.connect(_rebuild_recent_menu)
+
+
+func _rebuild_recent_menu() -> void:
+	_recent_menu.clear()
+	var paths: PackedStringArray = _settings.prune_recent()
+	for i: int in range(paths.size()):
+		_recent_menu.add_item(paths[i].get_file(), i)
+		_recent_menu.set_item_tooltip(i, paths[i])
+		_recent_menu.set_item_auto_translate_mode(i, Node.AUTO_TRANSLATE_MODE_DISABLED)
+	if paths.is_empty():
+		_recent_menu.add_item("No recent projects", MENU_RECENT_CLEAR + 1)
+		_recent_menu.set_item_disabled(0, true)
+	else:
+		_recent_menu.add_separator()
+		_recent_menu.add_item("Clear recent", MENU_RECENT_CLEAR)
+
+
+func _make_top_button(node_name: String, icon_name: String, tip: String, sc: Shortcut) -> Button:
+	var btn: Button = Button.new()
+	btn.name = node_name
+	btn.icon = EvaEditorTheme.icon(icon_name)
+	btn.tooltip_text = tip
+	btn.theme_type_variation = EvaEditorTheme.VAR_TOOL_BUTTON
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.ICON_BTN),
+		float(EvaEditorTheme.ICON_BTN),
+	)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.shortcut = sc
+	btn.shortcut_in_tooltip = true
+	btn.shortcut_feedback = false
+	return btn
+
+
+func _make_top_separator() -> VSeparator:
+	var sep: VSeparator = VSeparator.new()
+	sep.add_theme_constant_override("separation", 12)
+	return sep
+
+
+static func _key(key: Key, ctrl: bool, shift: bool) -> Shortcut:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = key
+	ev.command_or_control_autoremap = ctrl
+	ev.shift_pressed = shift
+	var sc: Shortcut = Shortcut.new()
+	sc.events = [ev]
+	return sc
+
+
+func _build_dialogs() -> void:
+	_open_dialog = _make_file_dialog(
+		"OpenDialog",
+		FileDialog.FILE_MODE_OPEN_FILE,
+		"Open story project",
+		["*.story.json ; Story Project JSON"],
+	)
+	var _c1: int = _open_dialog.file_selected.connect(_on_open_file_selected)
+	_save_dialog = _make_file_dialog(
+		"SaveDialog",
+		FileDialog.FILE_MODE_SAVE_FILE,
+		"Save story project",
+		["*.story.json ; Story Project JSON"],
+	)
+	var _c2: int = _save_dialog.file_selected.connect(_on_save_file_selected)
+	_import_csv_dialog = _make_file_dialog(
+		"ImportCsvDialog",
+		FileDialog.FILE_MODE_OPEN_FILE,
+		"Import scenario from CSV",
+		["*.csv ; CSV Scenario"],
+	)
+	var _c3: int = _import_csv_dialog.file_selected.connect(_on_import_csv_selected)
+	_export_dir_dialog = _make_file_dialog(
+		"ExportDirDialog",
+		FileDialog.FILE_MODE_OPEN_DIR,
+		"Choose a folder for scenario/ export",
+		[],
+	)
+	var _c4: int = _export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
+	_export_voice_job_dialog = _make_file_dialog(
+		"ExportVoiceJobDialog",
+		FileDialog.FILE_MODE_SAVE_FILE,
+		"Export Voice Job (voice_job.json)",
+		["*.json ; Voice Job JSON"],
+	)
+	var _c5: int = _export_voice_job_dialog.file_selected.connect(_on_export_voice_job_selected)
+	_import_voice_pack_dialog = _make_file_dialog(
+		"ImportVoicePackDialog",
+		FileDialog.FILE_MODE_OPEN_FILE,
+		"Import Voice Pack (*_voice_pack.zip)",
+		["*.zip ; Voice Pack ZIP"],
+	)
+	var _c6: int = _import_voice_pack_dialog.file_selected.connect(_on_import_voice_pack_selected)
+
+	_settings_dialog = EvaSettingsDialog.new()
+	add_child(_settings_dialog)
+	var _s1: int = _settings_dialog.ui_language_changed.connect(set_ui_language)
+	var _s2: int = _settings_dialog.ui_scale_changed.connect(
+		func(value: float) -> void:
+			_settings.set_ui_scale(value)
+			_apply_ui_scale(),
+	)
+	var _s3: int = _settings_dialog.startup_changed.connect(
+		func(mode: String) -> void:
+			_settings.set_startup(mode),
+	)
+	var _s4: int = _settings_dialog.snap_step_changed.connect(
+		func(step: int) -> void:
+			_settings.set_snap_step(step)
+			_graph_edit.snapping_distance = _settings.get_snap_step(),
+	)
+	var _s5: int = _settings_dialog.minimap_changed.connect(
+		func(on: bool) -> void:
+			_settings.set_minimap(on)
+			_graph_edit.set_minimap_intent(on),
+	)
+	var _s6: int = _settings_dialog.mcp_server_toggled.connect(_on_mcp_server_toggled)
+	var _s7: int = _settings_dialog.mcp_port_changed.connect(
+		func(port: int) -> void:
+			_settings.set_mcp_port(port)
+			if not is_mcp_running():
+				_mcp_port = _settings.get_mcp_port()
+			_update_mcp_ui(),
+	)
+	var _s8: int = _settings_dialog.mcp_autostart_changed.connect(
+		func(on: bool) -> void:
+			_settings.set_mcp_autostart(on),
+	)
+
+	_about_dialog = EvaAboutDialog.new()
+	add_child(_about_dialog)
+	var _a1: int = _about_dialog.version_info_copied.connect(
+		func() -> void:
+			_set_status(tr("Version info copied.")),
+	)
+	_shortcuts_dialog = EvaShortcutsDialog.new()
+	add_child(_shortcuts_dialog)
+
+
+func _make_file_dialog(
+	node_name: String,
+	mode: FileDialog.FileMode,
+	title_text: String,
+	filters: Array[String],
+) -> FileDialog:
+	var dlg: FileDialog = FileDialog.new()
+	dlg.name = node_name
+	dlg.file_mode = mode
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.filters = PackedStringArray(filters)
+	dlg.title = title_text
+	add_child(dlg)
+	return dlg
+
+
+## Opens a FileDialog in the folder it used last time (per dialog, stored in settings).
+func _popup_file_dialog(dlg: FileDialog, dir_key: String) -> void:
+	var last_dir: String = _settings.get_dir(dir_key)
+	if not last_dir.is_empty() and DirAccess.dir_exists_absolute(last_dir):
+		dlg.current_dir = last_dir
+	dlg.popup_centered_ratio(0.6)
+
+
+func _remember_dir(dir_key: String, path: String, is_dir: bool) -> void:
+	_settings.set_dir(dir_key, path if is_dir else path.get_base_dir())
+
+
+func _update_responsive_splits() -> void:
+	if _outer_split == null or _inner_split == null:
+		return
+	var total_w: float = size.x
+	if total_w <= 1.0:
+		total_w = float(HEADLESS_LOGICAL_SIZE.x)
+	var compact: bool = total_w <= COMPACT_WIDTH
+	var left_w: int = LEFT_WIDTH_COMPACT if compact else EvaEditorSettings.LEFT_WIDTH_DEFAULT
+	var right_w: int = RIGHT_WIDTH_COMPACT if compact else EvaEditorSettings.RIGHT_WIDTH_DEFAULT
+	if _settings.has_custom_widths():
+		left_w = _settings.get_left_width()
+		right_w = _settings.get_right_width()
+	var s1: int = _outer_split.get_theme_constant("separation")
+	var s2: int = _inner_split.get_theme_constant("separation")
+	var sep: int = s1 + s2
+	left_w = clampi(
+		left_w,
+		EvaEditorSettings.LEFT_WIDTH_MIN,
+		maxi(EvaEditorSettings.LEFT_WIDTH_MIN, floori(total_w * LEFT_MAX_SHARE)),
+	)
+	right_w = clampi(
+		right_w,
+		EvaEditorSettings.RIGHT_WIDTH_MIN,
+		maxi(EvaEditorSettings.RIGHT_WIDTH_MIN, floori(total_w * RIGHT_MAX_SHARE)),
+	)
+	var overflow: int = left_w + right_w + sep + CANVAS_MIN_WIDTH - roundi(total_w)
+	if overflow > 0:
+		var cut_right: int = mini(overflow, right_w - EvaEditorSettings.RIGHT_WIDTH_MIN)
+		right_w -= cut_right
+		left_w -= mini(overflow - cut_right, left_w - EvaEditorSettings.LEFT_WIDTH_MIN)
+	var center_w: int = maxi(CANVAS_MIN_WIDTH, roundi(total_w) - left_w - right_w - sep)
+	var outer_half: int = floori((total_w - float(s1)) * 0.5)
+	var inner_w: float = maxf(
+		float(CANVAS_MIN_WIDTH + EvaEditorSettings.RIGHT_WIDTH_MIN),
+		total_w - float(left_w) - float(s1),
+	)
+	var inner_half: int = floori((inner_w - float(s2)) * 0.5)
+	_outer_split.split_offset = left_w - outer_half
+	_inner_split.split_offset = center_w - inner_half
+
+
+func _on_split_drag_ended() -> void:
+	_settings.set_left_width(roundi(_left_panel.size.x))
+	_settings.set_right_width(roundi(_right_tabs.size.x))
+
+
+func _update_history_buttons() -> void:
+	if _btn_undo != null:
+		_btn_undo.disabled = not _history.can_undo()
+		var u_lbl: String = _history.get_undo_label()
+		_btn_undo.tooltip_text = tr("Undo: %s") % u_lbl if not u_lbl.is_empty() else tr("Undo")
+	if _btn_redo != null:
+		_btn_redo.disabled = not _history.can_redo()
+		var r_lbl: String = _history.get_redo_label()
+		_btn_redo.tooltip_text = tr("Redo: %s") % r_lbl if not r_lbl.is_empty() else tr("Redo")
+
+
+func _update_mcp_ui() -> void:
+	var running: bool = is_mcp_running()
+	var port: int = get_mcp_port()
+	if _status_bar != null:
+		_status_bar.set_mcp_state(running, port)
+	if _settings_dialog != null:
+		_settings_dialog.set_mcp_state(running, port, _mcp_error)
+
+
+func _on_mcp_server_toggled(enabled: bool) -> void:
+	if enabled:
+		var _ok: bool = start_mcp_server(_settings.get_mcp_port())
+	else:
+		stop_mcp_server()
+
+
+func _set_dirty(value: bool) -> void:
+	_dirty = value
+	_refresh_doc_title()
+
+
+func _refresh_doc_title() -> void:
+	if _doc_name == null or _project == null:
+		return
+	_doc_name.text = _project.project_name
+	var file_text: String = tr("Not saved")
+	if _current_file_path.begins_with("res://"):
+		file_text = _current_file_path.get_file()
+	elif not _current_file_path.is_empty():
+		file_text = _current_file_path.get_file()
+	_doc_file.text = file_text
+	_doc_file.tooltip_text = _current_file_path
+	var dot_col: Color = EvaEditorTheme.TEXT_WARN if _dirty else EvaEditorTheme.TEXT_FAINT
+	_doc_dot.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 3, 0, 0),
+	)
+	_doc_dot.tooltip_text = tr("Unsaved changes") if _dirty else tr("All changes saved")
+	if not _is_headless():
+		get_window().title = "%s%s — Eva Creator" % [_project.project_name, " *" if _dirty else ""]
+
+
+func _apply_scenario_language() -> void:
+	var lang: String = get_scenario_language()
 	_simulator_panel.set_language(lang)
-	_set_status("Язык симуляции: %s" % lang.to_upper())
+	_inspector_panel.set_scenario_language(lang)
+	_rebuild_graph_keep_selection()
+	_sync_language_picker()
+
+
+func _rebuild_graph_keep_selection() -> void:
+	var keep: String = _selected_node_id
+	_rebuild_graph()
+	if not keep.is_empty() and _graph_nodes.has(keep):
+		_graph_nodes[keep].selected = true
+
+
+func _sync_language_picker() -> void:
+	if _lang_opt == null:
+		return
+	var lang: String = get_scenario_language()
+	for i: int in range(_lang_opt.item_count):
+		if str(_lang_opt.get_item_metadata(i)) == lang:
+			_lang_opt.select(i)
+	_lang_opt.text = lang.to_upper()
+
+
+func _on_scenario_language_selected(index: int) -> void:
+	set_scenario_language(str(_lang_opt.get_item_metadata(index)))
+	_sync_language_picker()
+
+
+func _capture_snapshot(label: String) -> Dictionary:
+	return {
+		"project": _project.to_dict() if _project != null else { },
+		"active_episode_id": _active_episode_id,
+		"selected_node_id": _selected_node_id,
+		"label": label,
+	}
+
+
+func _restore_snapshot(snapshot: Dictionary) -> void:
+	var proj_dict: Dictionary = EvaJsonUtil.get_dict(snapshot, "project")
+	if proj_dict.is_empty():
+		return
+	_is_restoring_history = true
+	var keep_language: String = get_scenario_language()
+	var restored: StoryProject = StoryProject.from_dict(proj_dict)
+	# Undo/Redo restores content only; the scenario language is view state.
+	restored.editor_scenario_language = keep_language
+	_project = restored
+	var snap_ep: String = EvaJsonUtil.get_str(snapshot, "active_episode_id", "")
+	if not snap_ep.is_empty() and _project.has_episode(snap_ep):
+		_active_episode_id = snap_ep
+	elif not _project.episodes.is_empty():
+		_active_episode_id = _project.episodes[0].id
+	else:
+		_active_episode_id = ""
+
+	_selected_node_id = EvaJsonUtil.get_str(snapshot, "selected_node_id", "")
+	_sim_active_episode_id = ""
+	_sim_active_node_id = ""
+
+	_left_panel.bind_project(_project, _active_episode_id)
+	_simulator_panel.set_active_episode(_active_episode_id)
+	_simulator_panel.bind_project(_project)
+	_rebuild_graph()
+
+	var ep: EpisodeDef = _get_active_episode()
+	var nd: NodeDef = ep.get_node_by_id(_selected_node_id) if ep != null else null
+	if nd != null and _graph_nodes.has(_selected_node_id):
+		_select_graph_node(_selected_node_id)
+	else:
+		_selected_node_id = ""
+		_inspector_panel.inspect_node(_project, ep, null)
+
+	var _issues: Array[Dictionary] = run_validation(false)
+	_is_restoring_history = false
+	_update_history_buttons()
+
+
+func _on_main_menu_id(id: int) -> void:
+	match id:
+		MENU_NEW:
+			_on_new_project()
+		MENU_OPEN:
+			_popup_file_dialog(_open_dialog, EvaEditorSettings.DIR_OPEN)
+		MENU_SAVE:
+			_on_save_pressed()
+		MENU_SAVE_AS:
+			_on_save_as_pressed()
+		MENU_IMPORT_CSV:
+			_popup_file_dialog(_import_csv_dialog, EvaEditorSettings.DIR_CSV)
+		MENU_IMPORT_VOICE_PACK:
+			_popup_file_dialog(_import_voice_pack_dialog, EvaEditorSettings.DIR_VOICE_PACK)
+		MENU_EXPORT_SCENARIO:
+			_popup_file_dialog(_export_dir_dialog, EvaEditorSettings.DIR_EXPORT)
+		MENU_EXPORT_VOICE_JOB:
+			_popup_file_dialog(_export_voice_job_dialog, EvaEditorSettings.DIR_VOICE_JOB)
+		MENU_QUIT:
+			_quit()
+		_:
+			push_warning("Unknown main menu id %d" % id)
+
+
+func _on_recent_menu_id(id: int) -> void:
+	if id == MENU_RECENT_CLEAR:
+		_settings.set_recent(PackedStringArray())
+		return
+	var paths: PackedStringArray = _settings.get_recent()
+	if id >= 0 and id < paths.size():
+		var _ok: bool = open_project_file(paths[id])
+
+
+func _on_help_menu_id(id: int) -> void:
+	match id:
+		HELP_DEMO:
+			var _ok: bool = load_sample_project()
+		HELP_SHORTCUTS:
+			open_shortcuts_dialog()
+		HELP_ABOUT:
+			open_about_dialog()
+		_:
+			push_warning("Unknown help menu id %d" % id)
+
+
+func _quit() -> void:
+	if OS.has_feature("web"):
+		return
+	if not _is_headless():
+		_store_window_settings()
+	get_tree().quit()
+
+
+func _text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+
+func _is_canvas_focused() -> bool:
+	if _graph_edit == null:
+		return false
+	var vp: Viewport = get_viewport()
+	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	return (
+		focus_owner != null
+		and (focus_owner == _graph_edit or _graph_edit.is_ancestor_of(focus_owner))
+	)
+
+
+func _get_mouse_viewport_pos() -> Vector2:
+	if _has_mouse_pos:
+		return _last_mouse_pos
+	return get_viewport().get_mouse_position()
+
+
+func _pointer_over_canvas() -> bool:
+	if _graph_edit == null or not _graph_edit.is_visible_in_tree():
+		return false
+	var mouse: Vector2 = _get_mouse_viewport_pos()
+	return _graph_edit.get_global_rect().has_point(mouse)
 
 
 func _on_episode_selected(episode_id: String) -> void:
@@ -1280,8 +2051,8 @@ func _on_episode_renamed(old_id: String, new_id: String) -> void:
 	if _sim_active_episode_id == old_id:
 		_sim_active_episode_id = new_id
 	_simulator_panel.set_active_episode(_active_episode_id)
-	_pending_mutation_label = "Переименован эпизод %s -> %s" % [old_id, new_id]
-	_set_status("Эпизод переименован: %s -> %s" % [old_id, new_id])
+	_pending_mutation_label = tr("Renamed episode %s -> %s") % [old_id, new_id]
+	_set_status(tr("Episode renamed: %s -> %s") % [old_id, new_id])
 
 
 func _on_project_mutated() -> void:
@@ -1291,7 +2062,7 @@ func _on_project_mutated() -> void:
 	var nd: NodeDef = ep.get_node_by_id(_selected_node_id) if ep != null else null
 	_inspector_panel.inspect_node(_project, ep, nd)
 	var label: String = (
-		_pending_mutation_label if not _pending_mutation_label.is_empty() else "Изменение проекта"
+		_pending_mutation_label if not _pending_mutation_label.is_empty() else tr("Project change")
 	)
 	_pending_mutation_label = ""
 	push_history_checkpoint(label)
@@ -1317,7 +2088,7 @@ func _on_connection_request(
 	if ep.add_connection(from_id, from_port, to_id, to_port):
 		_reset_live_simulation()
 		_sync_port_connections_visual(ep, from_id, from_port)
-		push_history_checkpoint("Соединение %s -> %s" % [from_id, to_id])
+		push_history_checkpoint(tr("Connected %s -> %s") % [from_id, to_id])
 
 
 func _on_disconnection_request(
@@ -1340,7 +2111,7 @@ func _on_disconnection_request(
 	if ep.remove_connection(from_id, from_port, to_id, to_port):
 		_reset_live_simulation()
 		_graph_edit.disconnect_node(from_node, from_port, to_node, to_port)
-		push_history_checkpoint("Удалена связь %s -> %s" % [from_id, to_id])
+		push_history_checkpoint(tr("Removed link %s -> %s") % [from_id, to_id])
 
 
 func _on_delete_nodes_request(nodes: Array[StringName]) -> void:
@@ -1360,7 +2131,7 @@ func _on_delete_nodes_request(nodes: Array[StringName]) -> void:
 	_rebuild_graph()
 	_inspector_panel.inspect_node(_project, ep, null)
 	_left_panel.refresh_all()
-	push_history_checkpoint("Удалены узлы")
+	push_history_checkpoint(tr("Deleted nodes"))
 
 
 func _on_delete_selected_node() -> void:
@@ -1382,7 +2153,8 @@ func delete_selected_node() -> bool:
 	_rebuild_graph()
 	_inspector_panel.inspect_node(_project, ep, null)
 	_left_panel.refresh_all()
-	push_history_checkpoint("Удалён узел %s" % removed_id)
+	push_history_checkpoint(tr("Deleted node %s") % removed_id)
+	_set_status(tr("Deleted %s — Ctrl+Z to undo") % removed_id)
 	return true
 
 
@@ -1404,16 +2176,16 @@ func disconnect_selected_node() -> int:
 	_reset_live_simulation()
 	_rebuild_graph()
 	_select_graph_node(_selected_node_id)
-	push_history_checkpoint("Разорваны связи %s" % _selected_node_id)
+	push_history_checkpoint(tr("Disconnected links of %s") % _selected_node_id)
 	return removed
 
 
 func _on_disconnect_selected_pressed() -> void:
 	if _selected_node_id.is_empty():
-		_set_status("Выберите узел, чтобы разорвать его связи")
+		_set_status(tr("Select a node to disconnect its links"))
 		return
 	var removed: int = disconnect_selected_node()
-	_set_status("Разорвано связей: %d (%s)" % [removed, _selected_node_id])
+	_set_status(tr("Disconnected %d links (%s)") % [removed, _selected_node_id])
 
 
 func _on_auto_layout_pressed() -> void:
@@ -1422,12 +2194,12 @@ func _on_auto_layout_pressed() -> void:
 		return
 	EvaGraphLayout.auto_layout_episode(ep)
 	animate_auto_layout()
-	push_history_checkpoint("Автораскладка %s" % ep.id)
-	_set_status("Автораскладка выполнена для %s" % ep.id)
+	push_history_checkpoint(tr("Auto layout %s") % ep.id)
+	_set_status(tr("Auto layout done for %s") % ep.id)
 
 
 func _on_end_node_move() -> void:
-	push_history_checkpoint("Перемещение узла")
+	push_history_checkpoint(tr("Moved node"))
 
 
 func _on_graph_node_selected(node: Node) -> void:
@@ -1476,11 +2248,12 @@ func _on_node_modified(node_id: String) -> void:
 		not _is_restoring_history and _last_inspector_edit_node == node_id
 		and (now_ms - _last_inspector_edit_msec) < INSPECTOR_COALESCE_MSEC and _history.can_undo()
 	):
-		_history.replace_top(_capture_snapshot("Правка %s" % node_id))
+		_history.replace_top(_capture_snapshot(tr("Edit %s") % node_id))
+		_set_dirty(true)
 		_last_inspector_edit_msec = now_ms
 		_update_history_buttons()
 	else:
-		push_history_checkpoint("Правка %s" % node_id)
+		push_history_checkpoint(tr("Edit %s") % node_id)
 		_last_inspector_edit_node = node_id
 		_last_inspector_edit_msec = now_ms
 
@@ -1490,7 +2263,7 @@ func _on_node_ports_changed(node_id: String) -> void:
 	_rebuild_graph()
 	if _graph_nodes.has(node_id):
 		_graph_nodes[node_id].selected = true
-	push_history_checkpoint("Изменены порты %s" % node_id)
+	push_history_checkpoint(tr("Changed ports of %s") % node_id)
 
 
 func _on_node_renamed(old_id: String, new_id: String) -> void:
@@ -1499,7 +2272,7 @@ func _on_node_renamed(old_id: String, new_id: String) -> void:
 	_reset_live_simulation()
 	_rebuild_graph()
 	_select_graph_node(new_id)
-	push_history_checkpoint("Переименован узел %s -> %s" % [old_id, new_id])
+	push_history_checkpoint(tr("Renamed node %s -> %s") % [old_id, new_id])
 
 
 func _on_sim_active_node_changed(episode_id: String, node_id: String) -> void:

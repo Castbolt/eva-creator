@@ -1,6 +1,13 @@
 class_name EvaGraphNode
 extends GraphNode
+## Canvas card of one scenario node. Previews follow `preview_language` (the scenario
+## language); missing text falls back to the other language in italic muted type.
 
+const CARD_WIDTH: float = 228.0
+const SNIPPET_MAX: int = 90
+
+## Scenario language of the previews ("ru" / "en"); set before setup_from_def().
+var preview_language: String = StoryProject.DEFAULT_SCENARIO_LANGUAGE
 var node_def_id: String = ""
 var _node_type: String = NodeDef.TYPE_SPEECH
 var _sim_active: bool = false
@@ -9,7 +16,7 @@ var _mcp_pulse_weight: float = 0.0
 var _animating_position: bool = false
 var _last_slot_count: int = 0
 var _summary_label: Label = null
-var _audio_badge_label: Label = null
+var _voice_icon: TextureRect = null
 var _port_labels: Array[Label] = []
 var _entrance_tween: Tween = null
 var _pulse_tween: Tween = null
@@ -29,8 +36,10 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	position_offset = nd.position
 	resizable = false
-	custom_minimum_size = Vector2(240.0, 0.0)
+	custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title = _format_title(nd)
+	_ensure_voice_icon()
 
 	_apply_node_style()
 	_rebuild_slots(nd, project)
@@ -40,6 +49,7 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	node_def_id = nd.id
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	title = _format_title(nd)
+	_ensure_voice_icon()
 	var desired_slots: int = maxi(1, nd.get_output_port_count())
 	if nd.node_type != _node_type or desired_slots != _last_slot_count:
 		_node_type = nd.node_type
@@ -48,16 +58,11 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 		return false
 
 	if nd.node_type == NodeDef.TYPE_CHOICE or nd.node_type == NodeDef.TYPE_BRANCH:
-		var out_count: int = nd.get_output_port_count()
 		for i: int in range(_port_labels.size()):
 			var lbl: Label = _port_labels[i]
-			if i < out_count:
-				lbl.text = nd.get_output_port_label(i)
-			else:
-				lbl.text = "(нет вариантов)"
+			_apply_port_label(lbl, nd, i)
 	else:
-		if _summary_label != null:
-			_summary_label.text = _build_summary_text(nd, project)
+		_apply_summary(nd, project)
 		_refresh_audio_badge(nd)
 	return true
 
@@ -141,10 +146,24 @@ func _set_mcp_pulse_weight(weight: float) -> void:
 
 
 func _format_title(nd: NodeDef) -> String:
-	var base: String = "[%s] %s" % [EvaEditorTheme.get_node_type_label(nd.node_type), nd.id]
-	if nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips():
-		return "%s [WAV]" % base
-	return base
+	return "%s   %s" % [EvaEditorTheme.get_node_type_label(nd.node_type), nd.id]
+
+
+func _ensure_voice_icon() -> void:
+	if _voice_icon == null:
+		_voice_icon = TextureRect.new()
+		_voice_icon.name = "VoiceIcon"
+		_voice_icon.texture = EvaEditorTheme.icon("volume-2")
+		_voice_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_voice_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_voice_icon.custom_minimum_size = Vector2(
+			float(EvaEditorTheme.ICON_SIZE_STATUS),
+			float(EvaEditorTheme.ICON_SIZE_STATUS),
+		)
+		_voice_icon.modulate = EvaEditorTheme.TEXT_AUDIO
+		_voice_icon.tooltip_text = "Voice clips bound"
+		get_titlebar_hbox().add_child(_voice_icon)
+	_voice_icon.visible = _has_voice
 
 
 func _apply_node_style() -> void:
@@ -221,7 +240,6 @@ func _apply_node_style() -> void:
 func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 	clear_all_slots()
 	_summary_label = null
-	_audio_badge_label = null
 	_port_labels.clear()
 	for child: Node in get_children():
 		remove_child(child)
@@ -236,16 +254,13 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 		_last_slot_count = row_count
 		for i: int in range(row_count):
 			var row: HBoxContainer = HBoxContainer.new()
-			row.custom_minimum_size = Vector2(220.0, 22.0)
+			row.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 22.0)
 			var lbl: Label = Label.new()
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			lbl.clip_text = true
-			if i < out_count:
-				lbl.text = nd.get_output_port_label(i)
-			else:
-				lbl.text = "(нет вариантов)"
-				lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			_apply_port_label(lbl, nd, i)
 			row.add_child(lbl)
 			add_child(row)
 			_port_labels.append(lbl)
@@ -256,38 +271,86 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 
 	_last_slot_count = 1
 	var body_box: VBoxContainer = VBoxContainer.new()
-	body_box.custom_minimum_size = Vector2(220.0, 26.0)
+	body_box.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 26.0)
 	body_box.add_theme_constant_override("separation", 3)
 
 	_summary_label = Label.new()
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_label.custom_minimum_size = Vector2(220.0, 26.0)
-	_summary_label.text = _build_summary_text(nd, project)
+	_summary_label.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 26.0)
+	_summary_label.max_lines_visible = 5
+	_summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body_box.add_child(_summary_label)
-
-	if nd.node_type == NodeDef.TYPE_SPEECH:
-		_audio_badge_label = Label.new()
-		_audio_badge_label.add_theme_color_override("font_color", EvaEditorTheme.TEXT_AUDIO)
-		body_box.add_child(_audio_badge_label)
-		_refresh_audio_badge(nd)
+	_apply_summary(nd, project)
 
 	add_child(body_box)
 	set_slot(0, has_in, 0, EvaEditorTheme.PORT_COLOR_FLOW, out_count > 0, 0, out_color)
 
 
 func _refresh_audio_badge(nd: NodeDef) -> void:
-	if _audio_badge_label == null:
+	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
+	if _voice_icon == null:
 		return
-	if nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips():
+	_voice_icon.visible = _has_voice
+	if _has_voice:
 		var locales: Array[String] = []
 		for k: String in nd.voice_clips.keys():
 			locales.append(k)
 		locales.sort()
-		_audio_badge_label.text = "WAV: %s" % ", ".join(PackedStringArray(locales))
-		_audio_badge_label.visible = true
+		_voice_icon.tooltip_text = tr("Voice clips: %s") % ", ".join(PackedStringArray(locales))
+
+
+func get_summary_text() -> String:
+	return _summary_label.text if _summary_label != null else ""
+
+
+func get_port_label_texts() -> Array[String]:
+	var out: Array[String] = []
+	for lbl: Label in _port_labels:
+		out.append(lbl.text)
+	return out
+
+
+func _apply_summary(nd: NodeDef, project: StoryProject) -> void:
+	if _summary_label == null:
+		return
+	_summary_label.text = _build_summary_text(nd, project)
+	var fallback: bool = (
+		nd.node_type == NodeDef.TYPE_SPEECH and nd.is_text_fallback(preview_language)
+	)
+	_set_fallback_style(_summary_label, fallback)
+
+
+func _apply_port_label(lbl: Label, nd: NodeDef, i: int) -> void:
+	var fallback: bool = false
+	var out_count: int = nd.get_output_port_count()
+	if i >= out_count:
+		lbl.text = tr("(no options)")
+		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		return
+	if nd.node_type == NodeDef.TYPE_CHOICE:
+		var txt: String = nd.get_choice_text(i, preview_language)
+		if txt.is_empty():
+			txt = EvaJsonUtil.get_str(nd.choices[i], "id", tr("Option %d") % (i + 1))
+		lbl.text = "%d. %s" % [i + 1, txt]
+		fallback = nd.is_choice_text_fallback(i, preview_language)
+	elif nd.node_type == NodeDef.TYPE_BRANCH and i < nd.branches.size():
+		var raw: String = nd.get_output_port_label(i, preview_language)
+		lbl.text = raw if raw != "Branch %d" % (i + 1) else tr("Branch %d") % (i + 1)
+	elif nd.node_type == NodeDef.TYPE_BRANCH:
+		lbl.text = "else"
 	else:
-		_audio_badge_label.text = ""
-		_audio_badge_label.visible = false
+		lbl.text = tr("Next")
+	lbl.tooltip_text = lbl.text
+	_set_fallback_style(lbl, fallback)
+
+
+static func _set_fallback_style(lbl: Label, fallback: bool) -> void:
+	if fallback:
+		lbl.add_theme_font_override("font", EvaEditorTheme.italic_font())
+		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	else:
+		lbl.remove_theme_font_override("font")
+		lbl.remove_theme_color_override("font_color")
 
 
 func _port_color_for_type(node_type: String) -> Color:
@@ -301,7 +364,7 @@ func _port_color_for_type(node_type: String) -> Color:
 func _build_summary_text(nd: NodeDef, project: StoryProject) -> String:
 	match nd.node_type:
 		NodeDef.TYPE_START:
-			return "Точка входа эпизода"
+			return tr("Episode entry point")
 		NodeDef.TYPE_SPEECH:
 			var spk_name: String = nd.actor_id
 			if project != null:
@@ -311,21 +374,21 @@ func _build_summary_text(nd: NodeDef, project: StoryProject) -> String:
 			var header: String = (
 				spk_name if nd.emotion.is_empty() else "%s (%s)" % [spk_name, nd.emotion]
 			)
-			var snippet: String = nd.text_ru.replace("\n", " ")
-			if snippet.length() > 70:
-				snippet = snippet.substr(0, 67) + "..."
+			var snippet: String = nd.get_text(preview_language).replace("\n", " ")
+			if snippet.length() > SNIPPET_MAX:
+				snippet = snippet.substr(0, SNIPPET_MAX - 1) + "…"
 			if snippet.is_empty():
-				snippet = "(пустой текст)"
+				snippet = tr("(empty text)")
 			return "%s:\n%s" % [header, snippet]
 		NodeDef.TYPE_SET_VAR:
 			return "%s %s %s" % [nd.var_id, nd.op, nd.value]
 		NodeDef.TYPE_COMMAND:
-			var wait_tag: String = "ждать ответ" if nd.wait_for_result else "без ожидания"
+			var wait_tag: String = tr("wait for result") if nd.wait_for_result else tr("no wait")
 			return "%s (%s)" % [nd.command_id, wait_tag]
 		NodeDef.TYPE_END:
 			if nd.next_episode_id.is_empty():
-				return "Конец сценария"
-			return "Переход к: %s" % nd.next_episode_id
+				return tr("End of scenario")
+			return tr("Go to: %s") % nd.next_episode_id
 		_:
 			return nd.id
 

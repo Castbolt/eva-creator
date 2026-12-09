@@ -13,7 +13,7 @@ enum InstallAction {
 const BOM_CODE: int = 0xFEFF
 const SHA256_HEX_LENGTH: int = 64
 const RUNNER_BASENAME: String = "eva-creator"
-const OFFLINE_MESSAGE: String = "Нет подключения к интернету или GitHub недоступен. Можно запустить уже установленную версию."
+const OFFLINE_MESSAGE: String = "No internet connection or GitHub is unreachable. You can still launch the installed version."
 
 # --- Releases -------------------------------------------------------------------------------
 
@@ -22,7 +22,7 @@ static func parse_releases(text: String) -> ReleaseList:
 	var list: ReleaseList = ReleaseList.new()
 	var data: Variant = LauncherJson.parse(text)
 	if typeof(data) != TYPE_ARRAY:
-		list.error = "GitHub вернул непонятный ответ. Попробуйте позже."
+		list.error = "GitHub returned an unexpected response. Try again later."
 		return list
 	var items: Array = data
 	for item: Variant in items:
@@ -162,24 +162,24 @@ static func install_action(current: InstalledVersion, latest: ReleaseInfo) -> In
 static func install_button_text(action: InstallAction, latest_tag: String) -> String:
 	match action:
 		InstallAction.INSTALL:
-			return "Установить %s" % latest_tag
+			return "Install %s" % latest_tag
 		InstallAction.UPDATE:
-			return "Обновить до %s" % latest_tag
+			return "Update to %s" % latest_tag
 		InstallAction.REINSTALL:
-			return "Переустановить"
+			return "Reinstall"
 		InstallAction.NEWER_INSTALLED:
-			return "Установлена новейшая версия"
+			return "Latest version installed"
 		_:
-			return "Установить"
+			return "Install"
 
 
-## "Вернуться на" when the other kept version is newer, "Откатить на" when it is older.
+## "Return to" when the other kept version is newer, "Roll back to" when it is older.
 static func rollback_button_text(state: LauncherState) -> String:
 	if not state.can_rollback():
 		return ""
-	var verb: String = "Откатить на"
+	var verb: String = "Roll back to"
 	if compare_versions(state.previous.tag, state.current.tag) > 0:
-		verb = "Вернуться на"
+		verb = "Return to"
 	return "%s %s" % [verb, state.previous.display_name()]
 
 
@@ -320,7 +320,7 @@ static func is_offline_result(result: int) -> bool:
 	]
 
 
-## Human-readable Russian description of a failed request, or "" on success (2xx).
+## Human-readable English description of a failed request, or "" on success (2xx).
 static func describe_http_error(response: HttpResponse, now_unix: float) -> String:
 	if is_offline_result(response.result):
 		return OFFLINE_MESSAGE
@@ -328,34 +328,34 @@ static func describe_http_error(response: HttpResponse, now_unix: float) -> Stri
 		HTTPRequest.RESULT_SUCCESS:
 			pass
 		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
-			return "Не удалось установить защищённое соединение с GitHub. Проверьте дату и время на компьютере."
+			return "Could not establish a secure connection to GitHub. Check the date and time on this computer."
 		HTTPRequest.RESULT_TIMEOUT:
-			return "Сервер слишком долго не отвечает. Проверьте подключение и попробуйте ещё раз."
+			return "The server is taking too long to respond. Check your connection and try again."
 		HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN, HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR:
-			return "Не удалось записать файл на диск. Проверьте, есть ли свободное место."
+			return "Could not write the file to disk. Check that there is free space."
 		HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED:
-			return "GitHub перенаправил запрос слишком много раз. Попробуйте позже."
+			return "GitHub redirected the request too many times. Try again later."
 		_:
-			return "Загрузка прервалась (ошибка сети %d). Попробуйте ещё раз." % response.result
+			return "The download was interrupted (network error %d). Try again." % response.result
 	var code: int = response.code
 	if code >= 200 and code < 300:
 		return ""
 	if code == 429 or (code == 403 and response.header_value("x-ratelimit-remaining") == "0"):
-		var message: String = "GitHub временно ограничил число запросов с вашего адреса."
+		var message: String = "GitHub is temporarily rate-limiting your address."
 		var reset_raw: String = response.header_value("x-ratelimit-reset")
 		if reset_raw.is_valid_int():
 			var minutes: int = maxi(1, ceili((reset_raw.to_int() - now_unix) / 60.0))
-			message += " Попробуйте снова примерно через %d мин." % minutes
+			message += " Try again in about %d min." % minutes
 		else:
-			message += " Попробуйте снова через час."
-		return message + " Установленную версию можно запускать."
+			message += " Try again in an hour."
+		return message + " You can still launch the installed version."
 	if code == 403:
-		return "GitHub отказал в доступе (HTTP 403). Попробуйте позже."
+		return "GitHub denied access (HTTP 403). Try again later."
 	if code == 404:
-		return "Файл релиза не найден на GitHub (HTTP 404)."
+		return "Release file not found on GitHub (HTTP 404)."
 	if code >= 500:
-		return "GitHub временно недоступен (HTTP %d). Попробуйте позже." % code
-	return "Неожиданный ответ сервера (HTTP %d)." % code
+		return "GitHub is temporarily unavailable (HTTP %d). Try again later." % code
+	return "Unexpected server response (HTTP %d)." % code
 
 # --- Launch ---------------------------------------------------------------------------------
 
@@ -366,19 +366,19 @@ static func describe_http_error(response: HttpResponse, now_unix: float) -> Stri
 static func build_launch_command(entry: InstalledVersion, version_dir: String) -> LaunchCommand:
 	var command: LaunchCommand = LaunchCommand.new()
 	if entry == null:
-		command.error = "Редактор ещё не установлен. Нажмите «Установить»."
+		command.error = "The editor is not installed yet. Click Install."
 		return command
 	var target: String = version_dir.path_join(entry.launch_file)
 	if not FileAccess.file_exists(target):
-		command.error = "Файлы версии %s не найдены. Установите её заново." % entry.display_name()
+		command.error = "Files for version %s are missing. Install it again." % entry.display_name()
 		return command
 	if entry.kind == LauncherConfig.KIND_PCK:
 		var pck: String = runner_pck_path(target)
 		if not FileAccess.file_exists(pck):
-			command.error = "Файлы версии %s не найдены. Установите её заново." % entry.display_name()
+			command.error = "Files for version %s are missing. Install it again." % entry.display_name()
 			return command
 	elif entry.kind != LauncherConfig.KIND_FULL:
-		command.error = "Неизвестный тип установки «%s»." % entry.kind
+		command.error = "Unknown installation type \"%s\"." % entry.kind
 		return command
 	command.path = target
 	return command

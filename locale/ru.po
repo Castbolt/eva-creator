@@ -1,0 +1,1004 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+# Chrome, menus, dialogs
+
+msgid "Main menu"
+msgstr "Главное меню"
+
+msgid "New project"
+msgstr "Новый проект"
+
+msgid "Open project…"
+msgstr "Открыть проект…"
+
+msgid "Open…"
+msgstr "Открыть…"
+
+msgid "Open recent"
+msgstr "Недавние"
+
+msgid "No recent projects"
+msgstr "Нет недавних проектов"
+
+msgid "Clear recent"
+msgstr "Очистить список"
+
+msgid "Save project"
+msgstr "Сохранить проект"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Save as…"
+msgstr "Сохранить как…"
+
+msgid "Import"
+msgstr "Импорт"
+
+msgid "CSV scenario…"
+msgstr "Сценарий из CSV…"
+
+msgid "Voice Pack (.zip)…"
+msgstr "Voice Pack (.zip)…"
+
+msgid "Export"
+msgstr "Экспорт"
+
+msgid "scenario/ folder…"
+msgstr "Папка scenario/…"
+
+msgid "Voice Job…"
+msgstr "Voice Job…"
+
+msgid "Quit"
+msgstr "Выход"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Undo: %s"
+msgstr "Отменить: %s"
+
+msgid "Redo"
+msgstr "Повторить"
+
+msgid "Redo: %s"
+msgstr "Повторить: %s"
+
+msgid "Validate scenario"
+msgstr "Проверить сценарий"
+
+msgid "Run from start in simulator"
+msgstr "Запустить симулятор с начала"
+
+msgid "Scenario language"
+msgstr "Язык сценария"
+
+msgid "Scenario language — canvas preview, simulator and Voice Job export"
+msgstr "Язык сценария — превью на холсте, симулятор и экспорт Voice Job"
+
+msgid "Scenario language (change it in the top bar)"
+msgstr "Язык сценария (меняется в верхней панели)"
+
+msgid "RU — Russian"
+msgstr "RU — русский"
+
+msgid "EN — English"
+msgstr "EN — английский"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Settings…"
+msgstr "Настройки…"
+
+msgid "Interface language"
+msgstr "Язык интерфейса"
+
+msgid "Local MCP server"
+msgstr "Локальный MCP-сервер"
+
+msgid "Help"
+msgstr "Справка"
+
+msgid "Open demo"
+msgstr "Открыть демо"
+
+msgid "Keyboard and gestures"
+msgstr "Клавиши и жесты"
+
+msgid "About Eva Creator"
+msgstr "О программе Eva Creator"
+
+msgid "Version %s"
+msgstr "Версия %s"
+
+msgid "Visual scenario editor for branching visual novels."
+msgstr "Визуальный редактор сценариев ветвящихся визуальных новелл."
+
+msgid "MIT License · Icons: Lucide (ISC)"
+msgstr "Лицензия MIT · Иконки: Lucide (ISC)"
+
+msgid "Copy version info"
+msgstr "Скопировать сведения о версии"
+
+msgid "Version info copied."
+msgstr "Сведения о версии скопированы."
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "General"
+msgstr "Общие"
+
+msgid "Menus, buttons and messages. Scenario text is not affected."
+msgstr "Меню, кнопки и сообщения. Текст сценария не меняется."
+
+msgid "Interface scale"
+msgstr "Масштаб интерфейса"
+
+msgid "Auto follows the display scale."
+msgstr "«Авто» берёт масштаб экрана."
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Auto (%d%%)"
+msgstr "Авто (%d%%)"
+
+msgid "On startup"
+msgstr "При запуске"
+
+msgid "Reopen last project"
+msgstr "Открыть последний проект"
+
+msgid "New empty project"
+msgstr "Новый пустой проект"
+
+msgid "Canvas"
+msgstr "Холст"
+
+msgid "Snap step"
+msgstr "Шаг привязки"
+
+msgid "Grid snapping is toggled on the canvas toolbar."
+msgstr "Привязка к сетке включается на панели холста."
+
+msgid "Show minimap on wide canvases"
+msgstr "Мини-карта на широком холсте"
+
+msgid "Auto-hidden when the canvas is under 900 px wide."
+msgstr "Скрывается, если холст уже 900 px."
+
+msgid "MCP"
+msgstr "MCP"
+
+msgid "Start on launch"
+msgstr "Запускать при старте"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Used the next time the server starts."
+msgstr "Применяется при следующем запуске сервера."
+
+msgid "Off"
+msgstr "Выключен"
+
+msgid "off"
+msgstr "выключен"
+
+msgid "running on port %d"
+msgstr "работает на порту %d"
+
+msgid "Running on 127.0.0.1:%d"
+msgstr "Работает на 127.0.0.1:%d"
+
+msgid "Listens on 127.0.0.1 only."
+msgstr "Слушает только 127.0.0.1."
+
+msgid "Saved automatically to user://settings.cfg"
+msgstr "Сохраняется автоматически в user://settings.cfg"
+
+msgid "Open folder"
+msgstr "Открыть папку"
+
+msgid "Open story project"
+msgstr "Открыть проект сценария"
+
+msgid "Save story project"
+msgstr "Сохранить проект сценария"
+
+msgid "Import scenario from CSV"
+msgstr "Импорт сценария из CSV"
+
+msgid "Choose a folder for scenario/ export"
+msgstr "Выберите папку для экспорта scenario/"
+
+msgid "Export Voice Job (voice_job.json)"
+msgstr "Экспорт Voice Job (voice_job.json)"
+
+msgid "Import Voice Pack (*_voice_pack.zip)"
+msgstr "Импорт Voice Pack (*_voice_pack.zip)"
+
+msgid "Not saved"
+msgstr "Не сохранён"
+
+msgid "Unsaved changes"
+msgstr "Есть несохранённые изменения"
+
+msgid "All changes saved"
+msgstr "Все изменения сохранены"
+
+msgid "Eva Creator %s — Help → About"
+msgstr "Eva Creator %s — Справка → О программе"
+
+# Shortcuts dialog
+
+msgid "Add node at the mouse pointer"
+msgstr "Добавить узел под курсором мыши"
+
+msgid "Add Speech / Choice / Branch / Set variable / Command / End (canvas focused)"
+msgstr "Добавить Реплику / Выбор / Ветку / Переменную / Команду / Конец (фокус на холсте)"
+
+msgid "Pan anywhere, nodes included"
+msgstr "Панорамирование где угодно, включая узлы"
+
+msgid "Zoom in / Zoom out / Reset zoom"
+msgstr "Приблизить / Отдалить / Сбросить масштаб"
+
+msgid "Episodes · Actors · Variables · Commands · Issues"
+msgstr "Эпизоды · Акторы · Переменные · Команды · Ошибки"
+
+msgid "Simulator: step back / next line"
+msgstr "Симулятор: шаг назад / следующая реплика"
+
+msgid "Scroll the canvas"
+msgstr "Прокрутка холста"
+
+msgid "Zoom the canvas"
+msgstr "Масштабирование холста"
+
+# Canvas toolbar
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Add node"
+msgstr "Добавить узел"
+
+msgid "Start"
+msgstr "Старт"
+
+msgid "Speech"
+msgstr "Реплика"
+
+msgid "Choice"
+msgstr "Выбор"
+
+msgid "Branch"
+msgstr "Ветка"
+
+msgid "Set variable"
+msgstr "Переменная"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "End"
+msgstr "Конец"
+
+msgid "Delete selected node"
+msgstr "Удалить выбранный узел"
+
+msgid "Disconnect links of selected node"
+msgstr "Разорвать связи выбранного узла"
+
+msgid "Tip: drag a link off its input port to remove just that one."
+msgstr "Совет: одну связь можно снять, потянув её за входной порт в пустое место."
+
+msgid "Auto layout"
+msgstr "Автораскладка"
+
+msgid "Hand tool — drag empty canvas to pan"
+msgstr "Рука — перетаскивание пустого места двигает холст"
+
+msgid "Hold Space to pan anywhere · Two fingers scroll · Ctrl + two fingers or pinch to zoom"
+msgstr "Space — панорама где угодно · Два пальца — прокрутка · Ctrl + два пальца или щипок — масштаб"
+
+msgid "Fit all nodes"
+msgstr "Показать все узлы"
+
+msgid "Zoom in"
+msgstr "Приблизить"
+
+msgid "Zoom out"
+msgstr "Отдалить"
+
+msgid "Reset zoom"
+msgstr "Сбросить масштаб"
+
+msgid "Snap to grid"
+msgstr "Привязка к сетке"
+
+msgid "Show minimap"
+msgstr "Мини-карта"
+
+# Left panel
+
+msgid "Episodes"
+msgstr "Эпизоды"
+
+msgid "Actors"
+msgstr "Акторы"
+
+msgid "Variables"
+msgstr "Переменные"
+
+msgid "Commands"
+msgstr "Команды"
+
+msgid "Issues"
+msgstr "Ошибки"
+
+msgid "Issues (%d)"
+msgstr "Ошибки (%d)"
+
+msgid "Add episode"
+msgstr "Добавить эпизод"
+
+msgid "Add actor"
+msgstr "Добавить актора"
+
+msgid "Add variable"
+msgstr "Добавить переменную"
+
+msgid "Add command"
+msgstr "Добавить команду"
+
+msgid "Delete episode"
+msgstr "Удалить эпизод"
+
+msgid "Delete actor"
+msgstr "Удалить актора"
+
+msgid "Delete variable"
+msgstr "Удалить переменную"
+
+msgid "Delete command"
+msgstr "Удалить команду"
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Episode ID"
+msgstr "ID эпизода"
+
+msgid "Title"
+msgstr "Название"
+
+msgid "Episode %d"
+msgstr "Эпизод %d"
+
+msgid "Actor ID (guest_01)"
+msgstr "ID актора (guest_01)"
+
+msgid "Display name"
+msgstr "Имя актора"
+
+msgid "Emotions, comma-separated"
+msgstr "Эмоции через запятую"
+
+msgid "Color (#7aa2c4)"
+msgstr "Цвет (#7aa2c4)"
+
+msgid "Variable ID"
+msgstr "ID переменной"
+
+msgid "Default value"
+msgstr "Значение по умолчанию"
+
+msgid "Command ID (select_lens)"
+msgstr "ID команды (select_lens)"
+
+msgid "Description"
+msgstr "Описание"
+
+msgid "Mock outputs (JSON array)"
+msgstr "Mock outputs (JSON-массив)"
+
+msgid "Episode ID: only A-Z, a-z, 0-9, _ and - are allowed."
+msgstr "ID эпизода: допустимы только A-Z, a-z, 0-9, _ и -."
+
+msgid "An episode with ID '%s' already exists."
+msgstr "Эпизод с ID '%s' уже существует."
+
+msgid "JSON error in mock outputs (line %d): %s. Existing mocks were kept."
+msgstr "Ошибка JSON в Mock outputs (строка %d): %s. Существующие моки сохранены."
+
+msgid "Mock outputs error: item #%d must be a JSON object."
+msgstr "Ошибка Mock outputs: элемент #%d должен быть JSON-объектом."
+
+msgid "No issues found."
+msgstr "Ошибок не найдено."
+
+msgid "Run Validate (F7) to check the scenario."
+msgstr "Запустите проверку (F7)."
+
+msgid "Errors: %d · Warnings: %d — click to show"
+msgstr "Ошибок: %d · Предупреждений: %d — нажмите, чтобы показать"
+
+# Right panel: Inspector & Simulator
+
+msgid "Inspector"
+msgstr "Инспектор"
+
+msgid "Simulator"
+msgstr "Симулятор"
+
+msgid "Select a node on the canvas to edit it."
+msgstr "Выберите узел на холсте, чтобы редактировать его."
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Rename"
+msgstr "Переименовать"
+
+msgid "Node ID: only A-Z, a-z, 0-9, _ and - are allowed."
+msgstr "ID узла: допустимы только A-Z, a-z, 0-9, _ и -."
+
+msgid "A node with ID '%s' already exists."
+msgstr "Узел с ID '%s' уже существует."
+
+msgid "Episode entry point. Each episode needs exactly one START node."
+msgstr "Точка входа эпизода. В каждом эпизоде должен быть ровно один узел START."
+
+msgid "Actor"
+msgstr "Актор"
+
+msgid "Emotion"
+msgstr "Эмоция"
+
+msgid "None"
+msgstr "Нет"
+
+msgid "Text · RU"
+msgstr "Текст · RU"
+
+msgid "Text · EN"
+msgstr "Текст · EN"
+
+msgid "PREVIEW"
+msgstr "ПРЕВЬЮ"
+
+msgid "Notes"
+msgstr "Заметки"
+
+msgid "Notes for the director or artist"
+msgstr "Заметки для режиссёра или художника"
+
+msgid "Voice"
+msgstr "Озвучка"
+
+msgid "No clips bound."
+msgstr "Клипы не привязаны."
+
+msgid "Voice clips bound"
+msgstr "Привязаны клипы озвучки"
+
+msgid "Voice clips: %s"
+msgstr "Клипы озвучки: %s"
+
+msgid "Play clip (%s)"
+msgstr "Прослушать (%s)"
+
+msgid "Stop"
+msgstr "Стоп"
+
+msgid "Option %d"
+msgstr "Вариант %d"
+
+msgid "Option ID"
+msgstr "ID варианта"
+
+msgid "Remove option"
+msgstr "Удалить вариант"
+
+msgid "Add option"
+msgstr "Добавить вариант"
+
+msgid "Show condition (optional)"
+msgstr "Условие показа (необязательно)"
+
+msgid "Branch %d"
+msgstr "Ветка %d"
+
+msgid "Branch label"
+msgstr "Подпись ветки"
+
+msgid "Condition (e.g. beacon_lens == amber)"
+msgstr "Условие (например, beacon_lens == amber)"
+
+msgid "Remove branch"
+msgstr "Удалить ветку"
+
+msgid "Add branch"
+msgstr "Добавить ветку"
+
+msgid "Port %d"
+msgstr "Порт %d"
+
+msgid "Port %d: else (no condition matched)"
+msgstr "Порт %d: else (ни одно условие не сработало)"
+
+msgid "Variable"
+msgstr "Переменная"
+
+msgid "Operator"
+msgstr "Оператор"
+
+msgid "Value"
+msgstr "Значение"
+
+msgid "Payload (JSON)"
+msgstr "Payload (JSON)"
+
+msgid "Wait for the game's result (wait_for_result)"
+msgstr "Ждать ответа от игры (wait_for_result)"
+
+msgid "Next episode"
+msgstr "Следующий эпизод"
+
+msgid "(End of scenario)"
+msgstr "(Конец сценария)"
+
+msgid "(missing: %s)"
+msgstr "(отсутствует: %s)"
+
+msgid "Episode entry point"
+msgstr "Точка входа эпизода"
+
+msgid "Next"
+msgstr "Далее"
+
+msgid "(empty text)"
+msgstr "(пустой текст)"
+
+msgid "End of scenario"
+msgstr "Конец сценария"
+
+msgid "Go to: %s"
+msgstr "Переход к: %s"
+
+msgid "wait for result"
+msgstr "ждать ответ"
+
+msgid "no wait"
+msgstr "без ожидания"
+
+msgid "(no options)"
+msgstr "(нет вариантов)"
+
+msgid "Restart from START"
+msgstr "Начать с START"
+
+msgid "Step back"
+msgstr "Шаг назад"
+
+msgid "Next line"
+msgstr "Следующая реплика"
+
+msgid "Auto-play voice clips"
+msgstr "Автоозвучка"
+
+msgid "Ready to simulate."
+msgstr "Готов к симуляции."
+
+msgid "Press Restart (F5) to start a run."
+msgstr "Нажмите «Начать» (F5), чтобы запустить прогон."
+
+msgid "Could not start the simulation (check the START node)."
+msgstr "Не удалось запустить симуляцию (проверьте узел START)."
+
+msgid "Line: %s [%s]"
+msgstr "Реплика: %s [%s]"
+
+msgid "Player choice (%d options)"
+msgstr "Выбор игрока (вариантов: %d)"
+
+msgid "Warning"
+msgstr "Предупреждение"
+
+msgid "No options available (all conditions are false)."
+msgstr "Нет доступных вариантов (все условия ложны)."
+
+msgid "Command: %s"
+msgstr "Команда: %s"
+
+msgid "Waiting for command: %s"
+msgstr "Ожидание команды: %s"
+
+msgid "Run"
+msgstr "Выполнить"
+
+msgid "Scenario finished."
+msgstr "Сценарий завершён."
+
+msgid "Scenario finished: %s"
+msgstr "Сценарий завершён: %s"
+
+msgid "End of scenario."
+msgstr "Конец сценария."
+
+msgid "Play again"
+msgstr "Пройти заново"
+
+msgid "Actions"
+msgstr "Действия"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "(empty)"
+msgstr "(пусто)"
+
+msgid "Mock: %s"
+msgstr "Мок: %s"
+
+msgid "Mock: finish command (%s)"
+msgstr "Мок: завершить команду (%s)"
+
+msgid "Episode"
+msgstr "Эпизод"
+
+msgid "Loaded episode: %s"
+msgstr "Загружен эпизод: %s"
+
+msgid "Returned to the previous step."
+msgstr "Возврат на предыдущий шаг."
+
+# Status bar, editor messages & history labels
+
+msgid "MCP off"
+msgstr "MCP выкл."
+
+msgid "MCP :%d"
+msgstr "MCP :%d"
+
+msgid "Local MCP server (127.0.0.1): %s. Click to open Settings → MCP."
+msgstr "Локальный MCP-сервер (127.0.0.1): %s. Нажмите, чтобы открыть Настройки → MCP."
+
+msgid "Local MCP server running: http://127.0.0.1:%d/mcp"
+msgstr "Локальный MCP запущен: http://127.0.0.1:%d/mcp"
+
+msgid "Local MCP server stopped."
+msgstr "Локальный MCP остановлен."
+
+msgid "Could not start MCP on 127.0.0.1:%d (error %d)"
+msgstr "Не удалось запустить MCP на 127.0.0.1:%d (ошибка %d)"
+
+msgid "Undone: %s"
+msgstr "Отменено: %s"
+
+msgid "Action undone."
+msgstr "Действие отменено."
+
+msgid "Redone: %s"
+msgstr "Повторено: %s"
+
+msgid "Action redone."
+msgstr "Действие повторено."
+
+msgid "Opened demo: %s"
+msgstr "Открыт пример: %s"
+
+msgid "Could not load the demo: %s"
+msgstr "Не удалось загрузить пример: %s"
+
+msgid "Opened: %s"
+msgstr "Открыт проект: %s"
+
+msgid "Could not read file: %s"
+msgstr "Ошибка чтения файла: %s"
+
+msgid "New project created."
+msgstr "Создан новый проект."
+
+msgid "Saved: %s"
+msgstr "Сохранено: %s"
+
+msgid "Save failed: %s"
+msgstr "Ошибка сохранения: %s"
+
+msgid "Validation: %d errors, %d warnings"
+msgstr "Проверка: ошибок %d, предупреждений %d"
+
+msgid "Exported %d files: %s"
+msgstr "Экспорт завершён (%d файлов): %s"
+
+msgid "Exported with %d validation errors (%d files): %s"
+msgstr "Экспорт завершён с предупреждением (%d ошибок валидации, %d файлов): %s"
+
+msgid "Export failed: %s"
+msgstr "Ошибка экспорта: %s"
+
+msgid "Voice Job exported (%d assets): %s"
+msgstr "Voice Job экспортирован (%d ассетов): %s"
+
+msgid "Voice Job export failed: %s"
+msgstr "Ошибка экспорта Voice Job: %s"
+
+msgid "Voice Pack imported (%s): %d/%d clips bound"
+msgstr "Voice Pack импортирован (%s): привязано %d/%d клипов"
+
+msgid "Voice Pack failed: %s"
+msgstr "Ошибка Voice Pack: %s"
+
+msgid "Imported CSV (%s, delimiter %s, %d rows): %s"
+msgstr "Импортирован CSV (%s, разд. %s, строк: %d): %s"
+
+msgid "CSV import failed: %s"
+msgstr "Ошибка импорта CSV: %s"
+
+msgid "Scenario language: %s"
+msgstr "Язык сценария: %s"
+
+msgid "Added node: %s"
+msgstr "Добавлен узел: %s"
+
+msgid "Select a node to disconnect its links"
+msgstr "Выберите узел, чтобы разорвать его связи"
+
+msgid "Disconnected %d links (%s)"
+msgstr "Разорвано связей: %d (%s)"
+
+msgid "Auto layout done for %s"
+msgstr "Автораскладка выполнена для %s"
+
+msgid "Deleted %s — Ctrl+Z to undo"
+msgstr "Удалено: %s — Ctrl+Z для отмены"
+
+msgid "unknown"
+msgstr "неизвестно"
+
+msgid "Load project"
+msgstr "Загрузка проекта"
+
+msgid "Import Voice Pack"
+msgstr "Импорт Voice Pack"
+
+msgid "Added node %s"
+msgstr "Добавление узла %s"
+
+msgid "Deleted node %s"
+msgstr "Удаление узла %s"
+
+msgid "Deleted nodes"
+msgstr "Удаление узлов"
+
+msgid "Edit %s"
+msgstr "Правка %s"
+
+msgid "Changed ports of %s"
+msgstr "Изменение портов %s"
+
+msgid "Renamed node %s -> %s"
+msgstr "Переименование узла %s -> %s"
+
+msgid "Renamed episode %s -> %s"
+msgstr "Переименование эпизода %s -> %s"
+
+msgid "Episode renamed: %s -> %s"
+msgstr "Эпизод переименован: %s -> %s"
+
+msgid "Project change"
+msgstr "Изменение проекта"
+
+msgid "Connected %s -> %s"
+msgstr "Связь %s -> %s"
+
+msgid "Removed link %s -> %s"
+msgstr "Удаление связи %s -> %s"
+
+msgid "Disconnected links of %s"
+msgstr "Разрыв связей %s"
+
+msgid "Auto layout %s"
+msgstr "Автораскладка %s"
+
+msgid "Moved node"
+msgstr "Перемещение узла"
+
+msgid "MCP: added node %s"
+msgstr "MCP: добавлен узел %s"
+
+msgid "MCP: updated node %s"
+msgstr "MCP: обновлён узел %s"
+
+msgid "MCP: deleted node %s"
+msgstr "MCP: удалён узел %s"
+
+msgid "MCP: connected %s -> %s"
+msgstr "MCP: связь %s -> %s"
+
+msgid "MCP: disconnected %s -> %s"
+msgstr "MCP: разорвана связь %s -> %s"
+
+msgid "MCP: auto layout %s"
+msgstr "MCP: автораскладка %s"
+
+# Validator messages
+
+msgid "No project is loaded."
+msgstr "Проект не загружен."
+
+msgid "The project has no episodes."
+msgstr "В проекте нет ни одного эпизода."
+
+msgid "Episode has an empty ID."
+msgstr "Эпизод имеет пустой ID."
+
+msgid "Episode ID '%s' contains invalid characters (allowed: A-Z, a-z, 0-9, _, -)."
+msgstr "ID эпизода '%s' содержит недопустимые символы (допустимы A-Z, a-z, 0-9, _, -)."
+
+msgid "Duplicate episode ID: '%s'."
+msgstr "Дублирующийся ID эпизода: '%s'."
+
+msgid "The actors list has an entry with an empty ID."
+msgstr "В справочнике есть актор с пустым ID."
+
+msgid "Duplicate actor ID: '%s'."
+msgstr "Дублирующийся ID актора: '%s'."
+
+msgid "The variables list has an entry with an empty ID."
+msgstr "В справочнике есть переменная с пустым ID."
+
+msgid "Duplicate variable ID: '%s'."
+msgstr "Дублирующийся ID переменной: '%s'."
+
+msgid "The commands list has an entry with an empty ID."
+msgstr "В справочнике есть команда с пустым ID."
+
+msgid "Duplicate command ID: '%s'."
+msgstr "Дублирующийся ID команды: '%s'."
+
+msgid "Node has an empty ID."
+msgstr "Узел имеет пустой ID."
+
+msgid "Node ID '%s' contains invalid characters (allowed: A-Z, a-z, 0-9, _, -)."
+msgstr "ID узла '%s' содержит недопустимые символы (допустимы A-Z, a-z, 0-9, _, -)."
+
+msgid "Duplicate node ID: '%s'."
+msgstr "Дублирующийся ID узла: '%s'."
+
+msgid "Episode '%s' has no START node."
+msgstr "В эпизоде '%s' отсутствует узел START."
+
+msgid "Episode '%s' has more than one START node (extra: '%s')."
+msgstr "В эпизоде '%s' более одного узла START (лишний: '%s')."
+
+msgid "Connection '%s' -> '%s' points to a missing node."
+msgstr "Связь '%s' -> '%s' указывает на несуществующий узел."
+
+msgid "Connection '%s' -> '%s' cannot enter a START node."
+msgstr "Связь '%s' -> '%s' не может входить в узел START."
+
+msgid "Connection '%s':%d -> '%s':%d uses a non-existent port."
+msgstr "Связь '%s':%d -> '%s':%d использует несуществующий порт."
+
+msgid "Node '%s' is unreachable from START."
+msgstr "Узел '%s' недостижим от START."
+
+msgid "Instant infinite loop without a pause detected via '%s' -> '%s'."
+msgstr "Обнаружен мгновенный бесконечный цикл без паузы через '%s' -> '%s'."
+
+msgid "START node '%s' has no outgoing connection."
+msgstr "Узел START '%s' не имеет исходящей связи."
+
+msgid "SPEECH node '%s' is a dead end (no outgoing connection)."
+msgstr "Узел SPEECH '%s' — тупик (нет исходящей связи)."
+
+msgid "SPEECH node '%s' has empty text_ru."
+msgstr "Узел SPEECH '%s' имеет пустой text_ru."
+
+msgid "Line '%s' (RU) exceeds %d characters (%d)."
+msgstr "Реплика '%s' (RU) превышает %d знаков (%d)."
+
+msgid "Line '%s' (EN) exceeds %d characters (%d)."
+msgstr "Реплика '%s' (EN) превышает %d знаков (%d)."
+
+msgid "Node '%s' references missing actor '%s'."
+msgstr "Узел '%s' ссылается на несуществующего актора '%s'."
+
+msgid "Node '%s': emotion '%s' is not defined for actor '%s'."
+msgstr "Узел '%s': эмоция '%s' отсутствует у актора '%s'."
+
+msgid "CHOICE node '%s' has no options."
+msgstr "Узел CHOICE '%s' не содержит вариантов ответа."
+
+msgid "CHOICE node '%s': duplicate option ID '%s'."
+msgstr "Узел CHOICE '%s': дублирующийся ID варианта '%s'."
+
+msgid "CHOICE node '%s', option #%d: empty text_ru."
+msgstr "Узел CHOICE '%s', вариант #%d: пустой text_ru."
+
+msgid "CHOICE node '%s', option #%d (RU) exceeds %d characters (%d)."
+msgstr "Узел CHOICE '%s', вариант #%d (RU) превышает %d знаков (%d)."
+
+msgid "CHOICE node '%s', option #%d (EN) exceeds %d characters (%d)."
+msgstr "Узел CHOICE '%s', вариант #%d (EN) превышает %d знаков (%d)."
+
+msgid "CHOICE node '%s': output port #%d is not connected."
+msgstr "Узел CHOICE '%s': выходной порт #%d не подключён."
+
+msgid "CHOICE node '%s': every option has a condition — if all are false, no option will be available."
+msgstr "Узел CHOICE '%s': у всех вариантов заданы условия — при их ложности не останется доступных вариантов."
+
+msgid "BRANCH node '%s': branch #%d has an empty condition."
+msgstr "Узел BRANCH '%s': ветка #%d имеет пустое условие."
+
+msgid "BRANCH node '%s': branch port #%d is not connected."
+msgstr "Узел BRANCH '%s': порт ветки #%d не подключён."
+
+msgid "BRANCH node '%s': 'else' port is not connected."
+msgstr "Узел BRANCH '%s': порт 'else' не подключён."
+
+msgid "SET_VAR node '%s' is a dead end (no outgoing connection)."
+msgstr "Узел SET_VAR '%s' — тупик (нет исходящей связи)."
+
+msgid "SET_VAR node '%s' references missing variable '%s'."
+msgstr "Узел SET_VAR '%s' ссылается на несуществующую переменную '%s'."
+
+msgid "SET_VAR node '%s' uses an invalid operator '%s'."
+msgstr "Узел SET_VAR '%s' использует недопустимый оператор '%s'."
+
+msgid "SET_VAR node '%s': operator '%s' is incompatible with type '%s' of variable '%s'."
+msgstr "Узел SET_VAR '%s': оператор '%s' несовместим с типом '%s' переменной '%s'."
+
+msgid "COMMAND node '%s' is a dead end (no outgoing connection)."
+msgstr "Узел COMMAND '%s' — тупик (нет исходящей связи)."
+
+msgid "COMMAND node '%s' references missing command '%s'."
+msgstr "Узел COMMAND '%s' ссылается на несуществующую команду '%s'."
+
+msgid "COMMAND node '%s': invalid JSON in payload_json."
+msgstr "Узел COMMAND '%s': некорректный JSON в payload_json."
+
+msgid "END node '%s' references missing episode '%s'."
+msgstr "Узел END '%s' ссылается на несуществующий эпизод '%s'."
+
+msgid "Node '%s': invalid condition syntax '%s'."
+msgstr "Узел '%s': некорректный синтаксис условия '%s'."
+
+msgid "Node '%s': condition references missing variable '%s'."
+msgstr "Узел '%s': условие ссылается на несуществующую переменную '%s'."
+
+# CSV importer errors
+
+msgid "File not found: %s"
+msgstr "Файл не найден: %s"
+
+msgid "Could not open file: %s"
+msgstr "Не удалось открыть файл: %s"
+
+msgid "CSV file is empty."
+msgstr "CSV-файл пуст."
+
+msgid "CSV has too few rows (a header and at least one data row are required)."
+msgstr "В CSV недостаточно строк (требуется заголовок и хотя бы одна строка данных)."
+
+msgid "CSV header is missing the required 'id' column (delimiter: %s)."
+msgstr "В заголовке CSV отсутствует обязательная колонка 'id' (разделитель: %s)."
+
+msgid "CSV has no valid rows with a non-empty 'id' column."
+msgstr "В CSV нет ни одной валидной строки с заполненной колонкой 'id'."

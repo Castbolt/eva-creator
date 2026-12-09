@@ -75,7 +75,6 @@ static func desktop_entry(exec_path: String) -> String:
 			"Name=Eva Creator",
 			"GenericName=Branching Dialogue Editor",
 			"Comment=Install, update and launch Eva Creator",
-			"Comment[ru]=Установка, обновление и запуск Eva Creator",
 			"Exec=" + quote_exec_arg(exec_path),
 			"Icon=" + APP_ID,
 			"Terminal=false",
@@ -95,17 +94,17 @@ static func is_installed(data_dir: String) -> bool:
 ## or a user-facing error.
 static func install(data_dir: String, exec_path: String) -> String:
 	if not data_dir.begins_with("/"):
-		return "Не найдена папка меню приложений (HOME не задан)."
+		return "Application menu folder not found (HOME is not set)."
 	if not is_valid_exec_path(exec_path):
-		return "Недопустимый путь к лаунчеру: %s" % exec_path.c_escape()
+		return "Invalid launcher path: %s" % exec_path.c_escape()
 	for size: int in ICON_SIZES:
 		var icon: PackedByteArray = FileAccess.get_file_as_bytes(ICON_SOURCE % size)
 		if icon.slice(0, 8).hex_encode() != PNG_SIGNATURE_HEX:
-			return "В лаунчере нет иконки %d px." % size
+			return "The launcher has no %d px icon." % size
 		if not write_atomic(icon_path(data_dir, size), icon):
-			return "Не удалось записать иконку: %s" % icon_path(data_dir, size)
+			return "Could not write the icon: %s" % icon_path(data_dir, size)
 	if not write_atomic(desktop_path(data_dir), desktop_entry(exec_path).to_utf8_buffer()):
-		return "Не удалось записать ярлык: %s" % desktop_path(data_dir)
+		return "Could not write the shortcut: %s" % desktop_path(data_dir)
 	return ""
 
 
@@ -133,7 +132,7 @@ static func remove(data_dir: String) -> String:
 				var _failed: bool = failed.append(candidate)
 	if failed.is_empty():
 		return ""
-	return "Не удалось удалить ярлык: %s" % ", ".join(failed)
+	return "Could not remove the shortcut: %s" % ", ".join(failed)
 
 
 ## Writes `<path>.tmp`, checks it by reading it back and renames it over `path` (a symlink at

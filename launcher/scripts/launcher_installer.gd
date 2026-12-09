@@ -55,16 +55,16 @@ func fetch_meta(release: ReleaseInfo) -> ReleaseMeta:
 
 func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 	if platform.is_empty():
-		return InstallOutcome.failed("Эта операционная система не поддерживается.")
+		return InstallOutcome.failed("This operating system is not supported.")
 	if not LauncherLogic.is_safe_relative_path(release.tag) or release.tag.begins_with("."):
-		return InstallOutcome.failed("Некорректное имя релиза: %s" % release.tag)
+		return InstallOutcome.failed("Invalid release name: %s" % release.tag)
 	if (
 		not release.has_asset(LauncherConfig.META_ASSET)
 		or not release.has_asset(LauncherConfig.SUMS_ASSET)
 	):
-		return InstallOutcome.failed("В релизе %s нет файлов для лаунчера." % release.tag)
+		return InstallOutcome.failed("Release %s has no launcher files." % release.tag)
 
-	_emit(0.02, "Загрузка описания релиза…")
+	_emit(0.02, "Downloading release metadata…")
 	var meta_response: HttpResponse = await _http.get_url(
 		release.asset_url(LauncherConfig.META_ASSET),
 		LauncherConfig.ACCEPT_BINARY,
@@ -87,11 +87,9 @@ func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 		sums_response.body.get_string_from_utf8(),
 	)
 	if sums.is_empty():
-		return InstallOutcome.failed("Файл контрольных сумм SHA256SUMS пуст или повреждён.")
+		return InstallOutcome.failed("The SHA256SUMS checksum file is empty or damaged.")
 	if LauncherLogic.sha256_bytes(meta_response.body) != sums.get(LauncherConfig.META_ASSET, ""):
-		return InstallOutcome.failed(
-			"Контрольная сумма release-meta.json не совпадает. Попробуйте позже."
-		)
+		return InstallOutcome.failed("release-meta.json checksum mismatch. Try again later.")
 	var meta: ReleaseMeta = ReleaseMeta.parse(
 		LauncherLogic.strip_bom(meta_response.body.get_string_from_utf8()),
 	)
@@ -99,7 +97,7 @@ func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 		return InstallOutcome.failed(meta.error)
 	if meta.tag != release.tag:
 		return InstallOutcome.failed(
-			"release-meta.json относится к другому релизу (%s)." % meta.tag
+			"release-meta.json belongs to another release (%s)." % meta.tag
 		)
 
 	var kind: String = LauncherLogic.choose_install_kind(meta, engine_version)
@@ -108,16 +106,16 @@ func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 		asset.is_empty() or not release.has_asset(asset)
 		or not LauncherLogic.is_safe_relative_path(asset)
 	):
-		return InstallOutcome.failed("Для этой платформы сборки нет.")
+		return InstallOutcome.failed("There is no build for this platform.")
 	var expected: String = sums.get(asset, "")
 	if expected.is_empty():
-		return InstallOutcome.failed("Для файла %s нет контрольной суммы." % asset)
+		return InstallOutcome.failed("No checksum for file %s." % asset)
 
 	var download_dir: String = versions_dir().path_join(LauncherConfig.DOWNLOAD_DIR)
 	if not _remove(download_dir) or not LauncherFs.ensure_dir(download_dir):
-		return InstallOutcome.failed("Не удалось подготовить папку загрузки.")
+		return InstallOutcome.failed("Could not prepare the download folder.")
 	var downloaded: String = download_dir.path_join(asset)
-	_asset_label = "Загрузка %s" % asset
+	_asset_label = "Downloading %s" % asset
 	_emit(0.05, _asset_label + "…")
 	var file_response: HttpResponse = await _http.get_url(
 		release.asset_url(asset),
@@ -130,14 +128,14 @@ func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 		var _cleaned: bool = _remove(download_dir)
 		return InstallOutcome.failed(http_error)
 
-	_emit(0.92, "Проверка контрольной суммы…")
+	_emit(0.92, "Verifying checksum…")
 	if not LauncherLogic.verify_sha256(downloaded, expected):
 		var _removed: bool = _remove(download_dir)
 		return InstallOutcome.failed(
-			"Загруженный файл повреждён (SHA256 не совпадает) и удалён. Попробуйте ещё раз.",
+			"The downloaded file is corrupted (SHA256 mismatch) and was deleted. Try again.",
 		)
 
-	_emit(0.95, "Установка…")
+	_emit(0.95, "Installing…")
 	var staging: String = versions_dir().path_join(LauncherConfig.STAGING_PREFIX + release.tag)
 	var placed: InstallOutcome = _place(kind, downloaded, staging)
 	var _tmp_cleaned: bool = _remove(download_dir)
@@ -159,9 +157,9 @@ func install(release: ReleaseInfo, state: LauncherState) -> InstallOutcome:
 	)
 	if commit_install(state, entry) != OK:
 		return InstallOutcome.failed(
-			"Версия установлена, но не удалось сохранить настройки лаунчера."
+			"The version was installed, but launcher settings could not be saved."
 		)
-	_emit(1.0, "Готово.")
+	_emit(1.0, "Done.")
 	var outcome: InstallOutcome = InstallOutcome.new()
 	outcome.ok = true
 	outcome.entry = entry
@@ -262,18 +260,18 @@ func cancel() -> void:
 
 func _place(kind: String, downloaded: String, staging: String) -> InstallOutcome:
 	if not _remove(staging) or not LauncherFs.ensure_dir(staging):
-		return InstallOutcome.failed("Не удалось подготовить папку установки.")
+		return InstallOutcome.failed("Could not prepare the install folder.")
 	var outcome: InstallOutcome = InstallOutcome.new()
 	outcome.entry = InstalledVersion.new()
 	if kind == LauncherConfig.KIND_PCK:
 		var runner: String = LauncherLogic.runner_binary_name(runner_source)
 		var runner_path: String = staging.path_join(runner)
 		if DirAccess.copy_absolute(runner_source, runner_path) != OK:
-			return InstallOutcome.failed("Не удалось подготовить файл запуска редактора.")
+			return InstallOutcome.failed("Could not prepare the editor launch file.")
 		if not _make_executable(runner_path):
-			return InstallOutcome.failed("Не удалось сделать файл редактора исполняемым.")
+			return InstallOutcome.failed("Could not make the editor file executable.")
 		if DirAccess.rename_absolute(downloaded, LauncherLogic.runner_pck_path(runner_path)) != OK:
-			return InstallOutcome.failed("Не удалось переместить загруженный файл.")
+			return InstallOutcome.failed("Could not move the downloaded file.")
 		outcome.entry.launch_file = runner
 		outcome.ok = true
 		return outcome
@@ -282,9 +280,9 @@ func _place(kind: String, downloaded: String, staging: String) -> InstallOutcome
 		return InstallOutcome.failed(extract_error)
 	var binary: String = LauncherFs.find_binary(staging, platform)
 	if binary.is_empty():
-		return InstallOutcome.failed("В архиве не найден исполняемый файл редактора.")
+		return InstallOutcome.failed("The editor executable was not found in the archive.")
 	if not _make_executable(staging.path_join(binary)):
-		return InstallOutcome.failed("Не удалось сделать файл редактора исполняемым.")
+		return InstallOutcome.failed("Could not make the editor file executable.")
 	outcome.entry.launch_file = binary
 	outcome.ok = true
 	return outcome
@@ -307,11 +305,11 @@ func _swap_in(staging: String, final_dir: String) -> String:
 			".old-%s-%d" % [final_dir.get_file(), Time.get_ticks_usec()]
 		)
 		if DirAccess.rename_absolute(final_dir, aside) != OK:
-			return "Эта версия сейчас используется. Закройте редактор и повторите установку."
+			return "This version is in use. Close the editor and install again."
 	if DirAccess.rename_absolute(staging, final_dir) != OK:
 		if not aside.is_empty() and DirAccess.rename_absolute(aside, final_dir) != OK:
 			push_warning("Could not restore %s" % final_dir)
-		return "Не удалось сохранить версию на диск."
+		return "Could not save the version to disk."
 	if not aside.is_empty() and not _remove(aside):
 		push_warning("Old copy will be removed on next start: %s" % aside)
 	return ""
@@ -340,7 +338,7 @@ func _on_download_progress(downloaded: int, total: int) -> void:
 		var ratio: float = float(downloaded) / float(total)
 		_emit(
 			0.05 + 0.85 * ratio,
-			"%s: %.1f из %.1f МБ" % [_asset_label, mb_done, total / 1048576.0],
+			"%s: %.1f of %.1f MB" % [_asset_label, mb_done, total / 1048576.0],
 		)
 	else:
-		_emit(0.05, "%s: %.1f МБ" % [_asset_label, mb_done])
+		_emit(0.05, "%s: %.1f MB" % [_asset_label, mb_done])

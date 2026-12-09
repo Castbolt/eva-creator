@@ -244,8 +244,8 @@ func _run_assertions() -> void:
 		"M-09: adding episodes after middle delete yields unique IDs (%s, %s)" % [ep_c, ep_d],
 	)
 
-	# 12. v0.3.0: Version, MCP OFF by default, Undo/Redo stack active, voice UI glyphs & focus
-	_expect(EditorMain.APP_VERSION == "0.3.1", "v0.3.1: EditorMain.APP_VERSION == 0.3.1")
+	# 12. v0.4.0: Version, MCP OFF by default, Undo/Redo stack active, voice UI glyphs & focus
+	_expect(EditorMain.APP_VERSION == "0.4.0", "v0.4.0: EditorMain.APP_VERSION == 0.4.0")
 	_expect(not _editor.is_mcp_running(), "v0.3.0: MCP server is OFF by default")
 	_expect(_editor.can_undo(), "v0.3.0: history stack recorded editor mutations")
 	_expect(_editor.undo_last_action(), "v0.3.0: undo_last_action succeeded in smoke test")

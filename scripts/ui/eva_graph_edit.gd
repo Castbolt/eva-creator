@@ -11,8 +11,18 @@ extends GraphEdit
 ## - "Hand" toggle: left-drag on empty canvas pans; nodes and ports stay interactive.
 ## - Without Space/Hand left-drag on empty canvas keeps the default box selection.
 ## - "Fit all" zooms and scrolls so that every node is visible.
+##
+## The built-in menu bar is restyled as a floating toolbar: Add menu, delete, disconnect,
+## auto layout | hand, fit, built-in zoom | snap, minimap. The built-in grid, snap, minimap and
+## arrange buttons are hidden.
 
 signal hand_mode_changed(enabled: bool)
+signal add_node_requested(node_type: String, at_mouse: bool)
+signal delete_node_requested()
+signal disconnect_requested()
+signal auto_layout_requested()
+signal snap_toggled(enabled: bool)
+signal minimap_toggled(enabled: bool)
 
 const FIT_MARGIN_PX: float = 48.0
 const FIT_MAX_ZOOM: float = 1.0
@@ -20,8 +30,27 @@ const FIT_MAX_ZOOM: float = 1.0
 ## cannot fit them, so allow zooming further out for an overview.
 const MIN_ZOOM: float = 0.05
 const PORT_HIT_MARGIN_PX: float = 16.0
-const HAND_BUTTON_TEXT: String = "Рука"
-const FIT_BUTTON_TEXT: String = "Показать всё"
+## Below this canvas width the minimap is hidden even when the user enabled it.
+const MINIMAP_MIN_CANVAS_WIDTH: float = 900.0
+## Add-menu order: digits 1..6 map to the first six types, START comes after a separator.
+const ADD_MENU_TYPES: Array[String] = [
+	NodeDef.TYPE_SPEECH,
+	NodeDef.TYPE_CHOICE,
+	NodeDef.TYPE_BRANCH,
+	NodeDef.TYPE_SET_VAR,
+	NodeDef.TYPE_COMMAND,
+	NodeDef.TYPE_END,
+	NodeDef.TYPE_START,
+]
+const ADD_MENU_LABELS: Array[String] = [
+	"Speech",
+	"Choice",
+	"Branch",
+	"Set variable",
+	"Command",
+	"End",
+	"Start",
+]
 
 var _hand_mode: bool = false
 var _space_held: bool = false
@@ -29,6 +58,15 @@ var _hand_dragging: bool = false
 var _space_dragging: bool = false
 var _hand_button: Button = null
 var _fit_button: Button = null
+var _add_menu: MenuButton = null
+var _delete_button: Button = null
+var _disconnect_button: Button = null
+var _layout_button: Button = null
+var _snap_button: Button = null
+var _minimap_button: Button = null
+var _minimap_intent: bool = false
+var _add_at_mouse: bool = false
+var _add_mouse_graph_pos: Vector2 = Vector2.ZERO
 
 
 func _init() -> void:
@@ -37,24 +75,313 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	show_grid_buttons = false
+	show_arrange_button = false
+	show_minimap_button = false
+	show_zoom_buttons = true
+	minimap_enabled = false
 	var menu: HBoxContainer = get_menu_hbox()
-	_hand_button = Button.new()
-	_hand_button.text = HAND_BUTTON_TEXT
-	_hand_button.toggle_mode = true
-	_hand_button.focus_mode = Control.FOCUS_NONE
-	_hand_button.tooltip_text = (
-		"Рука: перетаскивание пустого места двигает холст (то же — с зажатым Space).\n"
-		+ "Два пальца — прокрутка, Ctrl + два пальца или щипок — масштаб."
-	)
-	var _ct: int = _hand_button.toggled.connect(set_hand_mode)
-	menu.add_child(_hand_button)
+	menu.add_theme_constant_override("separation", 2)
+	var builtin: Array[Node] = menu.get_children()
+	var builtin_tips: Array[String] = ["Zoom out", "Reset zoom", "Zoom in"]
+	for i: int in range(mini(3, builtin.size())):
+		if builtin[i] is Button:
+			var zb: Button = builtin[i] as Button
+			zb.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
+			zb.tooltip_text = builtin_tips[i]
+			zb.custom_minimum_size = Vector2(
+				float(EvaEditorTheme.CANVAS_BTN),
+				float(EvaEditorTheme.CANVAS_BTN),
+			)
 
-	_fit_button = Button.new()
-	_fit_button.text = FIT_BUTTON_TEXT
-	_fit_button.focus_mode = Control.FOCUS_NONE
-	_fit_button.tooltip_text = "Масштабировать и прокрутить так, чтобы были видны все узлы"
+	_add_menu = MenuButton.new()
+	_add_menu.name = "AddNodeMenu"
+	_add_menu.text = "Add"
+	_add_menu.icon = EvaEditorTheme.icon("square-plus")
+	_add_menu.tooltip_text = "Add node"
+	_add_menu.theme_type_variation = EvaEditorTheme.VAR_MENU_TOOL_BUTTON
+	_add_menu.add_theme_constant_override("icon_max_width", EvaEditorTheme.ICON_SIZE_SMALL)
+	_add_menu.add_theme_stylebox_override("normal", _add_menu_box(Color.TRANSPARENT))
+	_add_menu.add_theme_stylebox_override("hover", _add_menu_box(EvaEditorTheme.BG_HOVER))
+	_add_menu.add_theme_stylebox_override("pressed", _add_menu_box(EvaEditorTheme.BG_SELECTED))
+	_add_menu.focus_mode = Control.FOCUS_NONE
+	_add_menu.set_disable_shortcuts(true)
+	_add_menu.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.CANVAS_BTN))
+	var chevron: TextureRect = TextureRect.new()
+	chevron.texture = EvaEditorTheme.icon("chevron-down")
+	chevron.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chevron.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chevron.modulate = EvaEditorTheme.ICON_NORMAL
+	chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chevron.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	chevron.offset_left = -22.0
+	chevron.offset_right = -8.0
+	chevron.offset_top = -7.0
+	chevron.offset_bottom = 7.0
+	_add_menu.add_child(chevron)
+	var popup: PopupMenu = _add_menu.get_popup()
+	for i: int in range(ADD_MENU_TYPES.size()):
+		if i == ADD_MENU_TYPES.size() - 1:
+			popup.add_separator()
+		var node_type: String = ADD_MENU_TYPES[i]
+		popup.add_icon_item(
+			_make_dot(EvaEditorTheme.get_node_header_color(node_type)),
+			ADD_MENU_LABELS[i],
+			i,
+		)
+		if i < 6:
+			popup.set_item_accelerator(popup.get_item_index(i), KEY_1 + i)
+	var _cp: int = popup.id_pressed.connect(_on_add_menu_id)
+	var _ch: int = popup.popup_hide.connect(
+		func() -> void:
+			call_deferred("_clear_add_at_mouse"),
+	)
+	menu.add_child(_add_menu)
+	menu.move_child(_add_menu, 0)
+
+	var pos: int = 1
+	pos = _insert(menu, _make_separator(), pos)
+	_delete_button = _make_tool(
+		"DeleteNodeButton",
+		"trash-2",
+		"Delete selected node",
+		_keys([KEY_DELETE, KEY_BACKSPACE], false, false),
+	)
+	var _cd: int = _delete_button.pressed.connect(
+		func() -> void:
+			delete_node_requested.emit(),
+	)
+	pos = _insert(menu, _delete_button, pos)
+	_disconnect_button = _make_tool(
+		"DisconnectButton",
+		"unlink",
+		"Disconnect links of selected node",
+		null,
+	)
+	var _cx: int = _disconnect_button.pressed.connect(
+		func() -> void:
+			disconnect_requested.emit(),
+	)
+	pos = _insert(menu, _disconnect_button, pos)
+	_layout_button = _make_tool(
+		"AutoLayoutButton",
+		"network",
+		"Auto layout",
+		_ctrl_key(KEY_L, true, true),
+	)
+	var _cl: int = _layout_button.pressed.connect(
+		func() -> void:
+			auto_layout_requested.emit(),
+	)
+	pos = _insert(menu, _layout_button, pos)
+	pos = _insert(menu, _make_separator(), pos)
+
+	_hand_button = _make_tool("HandButton", "hand", "", _ctrl_key(KEY_H, false, false))
+	_hand_button.toggle_mode = true
+	var _ct: int = _hand_button.toggled.connect(set_hand_mode)
+	pos = _insert(menu, _hand_button, pos)
+	_fit_button = _make_tool("FitButton", "scan", "Fit all nodes", _ctrl_key(KEY_1, false, true))
 	var _cf: int = _fit_button.pressed.connect(zoom_to_fit)
-	menu.add_child(_fit_button)
+	pos = _insert(menu, _fit_button, pos)
+
+	menu.add_child(_make_separator())
+	_snap_button = _make_tool("SnapButton", "magnet", "Snap to grid", null)
+	_snap_button.toggle_mode = true
+	_snap_button.set_pressed_no_signal(snapping_enabled)
+	var _cs: int = _snap_button.toggled.connect(
+		func(on: bool) -> void:
+			snapping_enabled = on
+			snap_toggled.emit(on),
+	)
+	menu.add_child(_snap_button)
+	_minimap_button = _make_tool("MinimapButton", "map", "Show minimap", null)
+	_minimap_button.toggle_mode = true
+	var _cm: int = _minimap_button.toggled.connect(
+		func(on: bool) -> void:
+			set_minimap_intent(on)
+			minimap_toggled.emit(on),
+	)
+	menu.add_child(_minimap_button)
+	var _cr: int = resized.connect(_update_minimap)
+	refresh_texts()
+
+
+func refresh_texts() -> void:
+	if _hand_button == null:
+		return
+	_hand_button.tooltip_text = (
+		tr("Hand tool — drag empty canvas to pan") + "\n"
+		+ tr(
+			"Hold Space to pan anywhere · Two fingers scroll · Ctrl + two fingers or pinch to zoom"
+		)
+	)
+	_disconnect_button.tooltip_text = (
+		tr("Disconnect links of selected node") + "\n"
+		+ tr("Tip: drag a link off its input port to remove just that one.")
+	)
+
+
+func get_add_menu() -> MenuButton:
+	return _add_menu
+
+
+func get_delete_button() -> Button:
+	return _delete_button
+
+
+func get_disconnect_button() -> Button:
+	return _disconnect_button
+
+
+func get_auto_layout_button() -> Button:
+	return _layout_button
+
+
+func get_snap_button() -> Button:
+	return _snap_button
+
+
+func get_minimap_button() -> Button:
+	return _minimap_button
+
+
+func is_minimap_intent() -> bool:
+	return _minimap_intent
+
+
+## User intent; the minimap is shown only when the canvas is at least 900 px wide.
+func set_minimap_intent(enabled: bool) -> void:
+	_minimap_intent = enabled
+	if _minimap_button != null and _minimap_button.button_pressed != enabled:
+		_minimap_button.set_pressed_no_signal(enabled)
+	_update_minimap()
+
+
+func set_snapping(enabled: bool) -> void:
+	snapping_enabled = enabled
+	if _snap_button != null and _snap_button.button_pressed != enabled:
+		_snap_button.set_pressed_no_signal(enabled)
+
+
+## Opens the Add popup at the mouse pointer; the chosen node is created there.
+func open_add_menu_at_mouse(viewport_mouse: Vector2 = Vector2(-1.0, -1.0)) -> void:
+	if _add_menu == null:
+		return
+	_add_at_mouse = true
+	var mouse: Vector2 = (
+		viewport_mouse if viewport_mouse.x >= 0.0 else get_viewport().get_mouse_position()
+	)
+	var local_mouse: Vector2 = get_global_transform().affine_inverse() * mouse
+	_add_mouse_graph_pos = local_to_graph(local_mouse)
+	var popup: PopupMenu = _add_menu.get_popup()
+	var screen_pos: Vector2 = get_viewport().get_screen_transform() * mouse
+	var win: Window = get_window()
+	popup.popup(
+		Rect2i(
+			Vector2i(screen_pos) + (win.position if not win.is_embedded() else Vector2i.ZERO),
+			Vector2i.ZERO,
+		)
+	)
+
+
+func get_add_mouse_graph_pos() -> Vector2:
+	return _add_mouse_graph_pos
+
+
+func _clear_add_at_mouse() -> void:
+	_add_at_mouse = false
+
+
+## Graph (unzoomed) coordinates of a GraphEdit-local point.
+func local_to_graph(local_pos: Vector2) -> Vector2:
+	return (scroll_offset + local_pos) / maxf(zoom, 0.01)
+
+
+func _update_minimap() -> void:
+	var want: bool = _minimap_intent and size.x >= MINIMAP_MIN_CANVAS_WIDTH
+	if minimap_enabled != want:
+		minimap_enabled = want
+
+
+func _on_add_menu_id(id: int) -> void:
+	if id < 0 or id >= ADD_MENU_TYPES.size():
+		return
+	var at_mouse: bool = _add_at_mouse
+	_add_at_mouse = false
+	add_node_requested.emit(ADD_MENU_TYPES[id], at_mouse)
+
+
+func _make_tool(node_name: String, icon_name: String, tip: String, sc: Shortcut) -> Button:
+	var btn: Button = Button.new()
+	btn.name = node_name
+	btn.icon = EvaEditorTheme.icon(icon_name)
+	btn.tooltip_text = tip
+	btn.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.CANVAS_BTN),
+		float(EvaEditorTheme.CANVAS_BTN),
+	)
+	if sc != null:
+		btn.shortcut = sc
+		btn.shortcut_in_tooltip = true
+		btn.shortcut_feedback = false
+		btn.shortcut_context = self
+	return btn
+
+
+func _make_separator() -> VSeparator:
+	var sep: VSeparator = VSeparator.new()
+	sep.add_theme_constant_override("separation", 7)
+	return sep
+
+
+static func _insert(menu: HBoxContainer, child: Control, pos: int) -> int:
+	menu.add_child(child)
+	menu.move_child(child, pos)
+	return pos + 1
+
+
+static func _ctrl_key(key: Key, ctrl: bool, shift: bool) -> Shortcut:
+	return _keys([key], ctrl, shift)
+
+
+static func _keys(keys: Array[Key], ctrl: bool, shift: bool) -> Shortcut:
+	var sc: Shortcut = Shortcut.new()
+	var evs: Array = []
+	for key: Key in keys:
+		var ev: InputEventKey = InputEventKey.new()
+		ev.keycode = key
+		ev.command_or_control_autoremap = ctrl
+		ev.shift_pressed = shift
+		evs.append(ev)
+	sc.events = evs
+	return sc
+
+
+static func _add_menu_box(bg: Color) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
+		bg,
+		Color.TRANSPARENT,
+		0,
+		EvaEditorTheme.RADIUS,
+		8,
+		5,
+	)
+	sb.content_margin_right = 26.0
+	return sb
+
+
+static func _make_dot(col: Color) -> ImageTexture:
+	var px: int = 20
+	var img: Image = Image.create_empty(px, px, false, Image.FORMAT_RGBA8)
+	var c: float = (float(px) - 1.0) * 0.5
+	for y: int in range(px):
+		for x: int in range(px):
+			var d: float = Vector2(float(x) - c, float(y) - c).length()
+			var a: float = clampf(c - d + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(col.lightened(0.15), a))
+	return ImageTexture.create_from_image(img)
 
 
 func _notification(what: int) -> void:

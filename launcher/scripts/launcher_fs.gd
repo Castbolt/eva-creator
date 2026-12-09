@@ -131,28 +131,28 @@ static func find_binary(root: String, platform: String, depth: int = 2) -> Strin
 static func extract_zip(archive: String, dest: String) -> String:
 	var link_entry: String = zip_symlink_entry(archive)
 	if link_entry == ZIP_UNREADABLE:
-		return "Не удалось прочитать архив."
+		return "Could not read the archive."
 	if not link_entry.is_empty():
-		return "Архив содержит недопустимую ссылку: %s" % link_entry
+		return "The archive contains a forbidden link: %s" % link_entry
 	var reader: ZIPReader = ZIPReader.new()
 	if reader.open(archive) != OK:
-		return "Не удалось открыть архив."
+		return "Could not open the archive."
 	var error: String = ""
 	for entry: String in reader.get_files():
 		if not LauncherLogic.is_safe_relative_path(entry.trim_suffix("/")):
-			error = "Архив содержит недопустимый путь: %s" % entry
+			error = "The archive contains a forbidden path: %s" % entry
 			break
 		if entry.ends_with("/"):
 			if not ensure_dir(dest.path_join(entry)):
-				error = "Не удалось создать папку при распаковке."
+				error = "Could not create a folder while extracting."
 				break
 			continue
 		if not write_bytes(dest.path_join(entry), reader.read_file(entry)):
-			error = "Не удалось записать файл при распаковке: %s" % entry
+			error = "Could not write a file while extracting: %s" % entry
 			break
 	var close_err: Error = reader.close()
 	if error.is_empty() and close_err != OK:
-		error = "Ошибка при закрытии архива."
+		error = "Error while closing the archive."
 	return error
 
 
@@ -207,19 +207,19 @@ static func check_tar_entries(archive: String) -> String:
 	var abs_archive: String = ProjectSettings.globalize_path(archive)
 	var verbose: Array = []
 	if OS.execute("tar", PackedStringArray(["-tvzf", abs_archive]), verbose, true) != 0:
-		return "Не удалось прочитать архив."
+		return "Could not read the archive."
 	var names: Array = []
 	if OS.execute("tar", PackedStringArray(["-tzf", abs_archive]), names) != 0:
-		return "Не удалось прочитать архив."
+		return "Could not read the archive."
 	for chunk: Variant in verbose:
 		for line: String in str(chunk).split("\n", false):
 			var entry_type: String = line.left(1)
 			if entry_type != "-" and entry_type != "d":
-				return "Архив содержит недопустимую запись (ссылку или спецфайл): %s" % line.strip_edges()
+				return "The archive contains a forbidden entry (link or special file): %s" % line.strip_edges()
 	for chunk: Variant in names:
 		for entry_name: String in str(chunk).split("\n", false):
 			if not LauncherLogic.is_safe_relative_path(entry_name.trim_suffix("/")):
-				return "Архив содержит недопустимый путь: %s" % entry_name
+				return "The archive contains a forbidden path: %s" % entry_name
 	return ""
 
 
@@ -229,7 +229,7 @@ static func extract_tar_gz(archive: String, dest: String) -> String:
 	if not entries_error.is_empty():
 		return entries_error
 	if not ensure_dir(dest):
-		return "Не удалось создать папку для распаковки."
+		return "Could not create the extraction folder."
 	var output: Array = []
 	var args: PackedStringArray = PackedStringArray(
 		[
@@ -242,7 +242,7 @@ static func extract_tar_gz(archive: String, dest: String) -> String:
 	)
 	var exit_code: int = OS.execute("tar", args, output, true)
 	if exit_code != 0:
-		return "Не удалось распаковать архив (tar, код %d)." % exit_code
+		return "Could not extract the archive (tar, code %d)." % exit_code
 	return ""
 
 
@@ -254,9 +254,9 @@ static func extract_archive(archive: String, dest: String) -> String:
 	elif archive.ends_with(".tar.gz"):
 		error = extract_tar_gz(archive, dest)
 	else:
-		return "Неизвестный формат архива: %s" % archive.get_file()
+		return "Unknown archive format: %s" % archive.get_file()
 	if error.is_empty():
 		var link: String = find_link(dest)
 		if not link.is_empty():
-			error = "Архив содержит недопустимую ссылку: %s" % link
+			error = "The archive contains a forbidden link: %s" % link
 	return error
