@@ -3,6 +3,8 @@
 **Status:** design ready for implementation (revised after operator review) · **Date:** 2026-12-09 · **Target:** editor 0.4.0, launcher 1.2.0
 
 > **Operator revision (2026-12-09).** *Settings* is a plain text button that opens the Settings dialog directly (Ctrl+,); there is no quick-settings dropdown. The interface language is changed only in the Settings dialog. The local MCP server is controlled only in the Settings dialog (section **MCP**: on/off, port, autostart); the status-bar MCP indicator shows the state and opens Settings on the MCP section when clicked. Mockups `05_settings-menu` are superseded. Command palette stays in phase 2 (0.5.0).
+>
+> **Operator revision 2 (2026-12-09): scenario language is per project.** The default scenario language is **English (`en`)**. The chosen scenario language is stored in the project file itself (optional editor-state block `"editor": {"scenario_language": "en"}` in `*.story.json`), not in `settings.cfg`. Opening a project restores its language; a new project, a CSV import and a project without the block use `en`. Changing the language marks the project as modified (unsaved dot in the title, saved with the next Save; no prompt, no Undo entry). See §6 and §7.
 **Inputs:** laptop UX audit [`docs/ux-audit/2026-12-09/README.md`](../../ux-audit/2026-12-09/README.md), current UI code (`scripts/ui/*.gd`, `launcher/scripts/launcher_main.gd`), touchpad navigation shipped in 0.3.1.
 **Mockups:** [`mockups/`](mockups/) (PNG, 1:1 logical pixels) · **Sources:** [`src/`](src/) (`mockup.src.html`, `icons-grid.src.html`, `build.py`) · **Icons:** [`assets/icons/`](../../../assets/icons/) + [`NOTICE.md`](../../../assets/icons/NOTICE.md)
 
@@ -360,9 +362,6 @@ ui_language="en"               ; "en" | "ru"; default "en" (see §7 migration)
 ui_scale=0.0                   ; float; 0.0 = auto (DisplayServer.screen_get_scale()), else 1.0–2.0
 startup="last"                 ; "last" | "demo" | "empty"; "last" falls back to "demo" if the file is missing
 
-[scenario]
-preview_language="ru"          ; "ru" | "en"; the single scenario-language switch (§7)
-
 [paths]
 last_project=""                ; absolute path of the last opened/saved *.story.json ("" for demo/unsaved)
 recent=PackedStringArray()     ; up to 8 absolute paths, most recent first, missing files pruned on open
@@ -411,8 +410,16 @@ Two separate concepts:
 | What | Menus, buttons, tooltips, status messages, validator messages, dialogs | Which text of the story is shown: canvas node previews and choice-port labels, simulator playback, Voice Job export locale, the `PREVIEW` pill in the inspector |
 | Values | `en` (default), `ru` | Languages of the scenario data. In 0.4.0 the data model has fixed `text_ru` / `text_en`, so `ru`, `en` |
 | Where to change | Settings dialog → Interface language. **Nowhere else** | Top-bar picker `文A RU ▾` (the only one). The simulator shows a read-only chip |
-| Stored | `general/ui_language` in settings.cfg | `scenario/preview_language` in settings.cfg (an editor view preference; the `.story.json` format does not change) |
+| Stored | `general/ui_language` in settings.cfg (global) | Per project: `editor.scenario_language` in the `*.story.json` file (see below). Not in settings.cfg |
 | Mechanism | `TranslationServer.set_locale()`. English msgids in code, `locale/ru.po` (gettext) registered in `internationalization/locale/translations`. Static `Control.text`/`tooltip_text` translate automatically (`auto_translate_mode` inherit). Formatted strings use `tr("Saved: %s") % path`. On `NOTIFICATION_TRANSLATION_CHANGED` `EditorMain` refreshes dynamic texts (history tooltips, status bar counters, inspector via `inspect_node` again, left lists, tab titles) | `EditorMain.set_scenario_language(code)` → `SimulatorPanel.set_language`, `EvaGraphNode` previews re-render (`_build_summary_text` and `NodeDef.get_output_port_label` take a language argument, fallback to the other language in *italic muted* when empty), Voice Job locale |
+
+### Scenario language storage (per project)
+
+- `*.story.json` gets an optional top-level editor-state block: `"editor": {"scenario_language": "en"}`. `StoryProject.editor_scenario_language` holds it; `to_dict()` writes it, `from_dict()` reads it, missing or unknown values → `"en"`.
+- Compatibility: `StoryProject.from_dict()` in every 0.1.x–0.3.x release reads only the keys it knows, so older editors open such files and ignore the block. `schema_version` stays 1. An older editor that saves the file drops the block, and the project falls back to `en`.
+- The block is editor view state only: the `scenario/` export, the CSV importer and the MCP tools ignore it (MCP `save_project` simply round-trips it).
+- Defaults: new project, CSV import, demo and any file without the block → `en`.
+- Changing the language sets the project's unsaved state (dot in the title) and is written by the next Save / Save as. No dialog, no auto-save of the user's file, no Undo/Redo entry; Undo/Redo keeps the current scenario language (snapshots restore content only).
 
 Item labels in the scenario picker: popup items "RU — Russian" / "EN — English" (language names translated by the UI language). The collapsed button shows only the code.
 
@@ -421,7 +428,7 @@ Item labels in the scenario picker: popup items "RU — Russian" / "EN — Engli
 | 0.3.x behaviour | 0.4.0 |
 |---|---|
 | UI hard-coded Russian | First run (no `settings.cfg`): `ui_language = "en"`, as the operator decided. Russian is two clicks away (Settings → Interface language). We do not auto-detect from the OS locale; English by default is the product decision. |
-| Top-bar `Язык: RU/EN` set **simulation** language (default RU) and Voice Job locale | Becomes the scenario-language picker with the same effect plus canvas preview. Default `ru`, because `text_ru` is the source column of the current data model. Remembered in settings |
+| Top-bar `Язык: RU/EN` set **simulation** language (default RU, not remembered) and Voice Job locale | Becomes the scenario-language picker with the same effect plus canvas preview. Default `en` (operator decision). Remembered per project in the `*.story.json` editor block |
 | Canvas previews always RU | Follow the scenario language |
 | Status line "Язык симуляции: RU" | Status "Scenario language: RU" |
 | Russian validator/status strings | Become `ru.po` msgstr values. The current Russian text is the translation, and code gets English msgids (§8) |
@@ -802,10 +809,11 @@ Extend `tests/test_editor_scene_smoke.gd` (or add `tests/test_v040_ui_suite.gd`)
 10. Main menu contains Import ▸ (CSV scenario…, Voice Pack (.zip)…) and Export ▸ (scenario/ folder…, Voice Job…). Each item opens the corresponding FileDialog (`visible == true`).
 
 **Languages**
-11. A fresh settings file → `get_ui_language() == "en"`, `TranslationServer.get_locale().begins_with("en")`, `get_scenario_language() == "ru"`.
+11. A fresh settings file → `get_ui_language() == "en"`, `TranslationServer.get_locale().begins_with("en")`, and the loaded project (demo, no editor block) has `get_scenario_language() == "en"`; `settings.cfg` has no scenario-language key.
 12. Exactly **one** language picker exists in the editor tree: the count of `OptionButton`s whose items are RU/EN language entries is 1 (Settings dialog excluded while closed; the dialog's interface-language option is identified by name `UiLanguageOption`).
 13. `set_ui_language("ru")` → `SettingsButton.text == "Настройки"`, the Undo tooltip starts with "Отменить", and `settings.cfg` has `general/ui_language == "ru"` after reload. `set_ui_language("en")` restores the English text.
-14. `set_scenario_language("en")` → simulator language `en`; the preview of `s1_open_01` contains "Evening mist"; Voice Job export options use locale `en-US`; the UI language is unchanged.
+14. `set_scenario_language("ru")` → simulator language `ru`; the preview of `s1_open_01` contains "Вечерний туман"; Voice Job export options use locale `ru-RU`; the UI language is unchanged; the project is marked unsaved; the history size is unchanged. `set_scenario_language("en")` → preview contains "Evening mist", locale `en-US`.
+14a. Per project: save project A with `ru` and project B with `en`; opening A restores `ru`, opening B restores `en`, a new project is `en`. The saved A file contains `"editor": {"scenario_language": "ru"}`; a file without the block opens as `en`; `schema_version` stays 1. Undo after a language change does not change the language.
 15. `ru.po` coverage: every msgid passed to `tr()` in `scripts/ui/*.gd` has a non-empty msgstr. Static check: parse the `.po` and grep the `tr("…")` literals.
 
 **Settings persistence**
@@ -837,9 +845,9 @@ Extend `tests/test_editor_scene_smoke.gd` (or add `tests/test_v040_ui_suite.gd`)
 
 ## 13. Open questions (need an operator decision)
 
-Resolved by the operator / product owner on 2026-12-09: 1 yes, 2 `ru`, 3 yes, 4 0.5.0.
+Resolved on 2026-12-09: 1 yes, 2 `en` per project (operator revision 2), 3 yes, 4 0.5.0.
 
 1. **Custom user dir** `~/.local/share/eva-creator/` instead of `…/godot/app_userdata/Eva Creator/`. Recommendation: yes, in 0.4.0. It is a one-time change, and the voice-pack fallback moves with it.
-2. **Default scenario language** when no setting exists: `ru` (the current source column). Alternative: the language with more filled texts in the opened project. Recommendation: `ru` now, auto-detect later with project languages.
+2. **Default scenario language**: resolved — `en`, stored per project (operator revision 2).
 3. **Interface scale / stretch change** (`stretch/mode = disabled`) touches `project.godot` and every layout. Recommendation: include in 0.4.0 after 0.3.1 ships; it fixes audit #1, the biggest laptop issue.
 4. **Command palette** in 0.4.0 or 0.5.0. Recommendation: 0.5.0 together with the context menu and create-from-link, so 0.4.0 stays a pure re-layout.
