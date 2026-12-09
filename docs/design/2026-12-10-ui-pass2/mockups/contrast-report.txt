@@ -1,0 +1,83 @@
+WCAG 2.1 contrast, UI pass 2 (palette unchanged). Ratio per vision mode: normal / deut / prot / trit
+
+pair                                                                             fg       bg  normal   deut   prot   trit  need  verdict
+Text primary on deep (canvas, inputs)                                       #F3EFE6  #11110F   16.47  16.55  16.41  16.41   4.5  PASS
+Text primary on base (footers, insets)                                      #F3EFE6  #161614   15.79  15.86  15.73  15.73   4.5  PASS
+Text primary on surface (panels, node body)                                 #F3EFE6  #1E1E1B   14.56  14.59  14.47  14.46   4.5  PASS
+Text primary on raised (chrome, node header)                                #F3EFE6  #272723   13.06  13.09  12.98  13.07   4.5  PASS
+Text primary on selected                                                    #F3EFE6  #34342F   10.90  10.92  10.83  10.91   4.5  PASS
+Text primary on Primary fill                                                #F3EFE6  #3F635B    5.81   6.02   5.55   5.81   4.5  PASS
+Text primary on Primary hover                                               #F3EFE6  #497269    4.70   4.87   4.48   4.71   4.5  PASS
+Text primary on Primary pressed                                             #F3EFE6  #32514A    7.59   7.86   7.31   7.57   4.5  PASS
+Text2 (hints, labels 12) on surface                                         #99978E  #1E1E1B    5.71   5.71   5.64   5.69   4.5  PASS
+Text2 on base (settings footer)                                             #99978E  #161614    6.19   6.20   6.13   6.19   4.5  PASS
+Text2 on raised (node ID, tabs off)                                         #99978E  #272723    5.12   5.12   5.06   5.15   4.5  PASS
+Text2 on deep (input placeholder)                                           #99978E  #11110F    6.46   6.47   6.40   6.46   4.5  PASS
+Text2_sel on selected (node ID, selected)                                   #AAA89F  #34342F    5.25   5.25   5.19   5.28   4.5  PASS
+Accent link on surface (Open folder)                                        #83AEA4  #1E1E1B    6.81   6.60   7.08   6.74   4.5  PASS
+Accent link on base                                                         #83AEA4  #161614    7.38   7.18   7.70   7.33   4.5  PASS
+Accent tag text on surface (UPDATE AVAILABLE)                               #709B91  #1E1E1B    5.40   5.23   5.63   5.35   4.5  PASS
+OK tag text on base (UP TO DATE)                                            #7DB06A  #161614    7.15   6.99   7.41   7.04   4.5  PASS
+Error message text on surface                                               #D6635B  #1E1E1B    4.61   5.20   3.72   4.56   4.5  PASS
+Category marker glyph #161614 on START                                      #161614  #7BA16A    6.17   6.03   6.34   6.10   4.5  PASS
+Category marker glyph #161614 on SPEECH                                     #161614  #7494AD    5.68   5.49   5.98   5.71   4.5  PASS
+Category marker glyph #161614 on CHOICE                                     #161614  #CC944B    6.82   7.23   6.19   6.74   4.5  PASS
+Category marker glyph #161614 on BRANCH                                     #161614  #9C7EA8    5.15   5.21   5.06   5.21   4.5  PASS
+Category marker glyph #161614 on SET_VAR                                    #161614  #669C96    5.83   5.62   6.14   5.80   4.5  PASS
+Category marker glyph #161614 on COMMAND                                    #161614  #C4775A    5.29   5.72   4.64   5.26   4.5  PASS
+Category marker glyph #161614 on END                                        #161614  #C26F78    5.04   5.45   4.41   5.02   4.5  PASS
+Focus ring accent on surface                                                #709B91  #1E1E1B    5.40   5.23   5.63   5.35   3.0  PASS
+Focus ring accent on deep                                                   #709B91  #11110F    6.11   5.93   6.38   6.07   3.0  PASS
+Focus ring accent on raised                                                 #709B91  #272723    4.84   4.69   5.05   4.84   3.0  PASS
+Focus ring accent on base                                                   #709B91  #161614    5.86   5.69   6.12   5.82   3.0  PASS
+Field border_strong on surface                                              #6B6A61  #1E1E1B    3.07   3.07   3.04   3.06   3.0  PASS
+Field border_strong on base                                                 #6B6A61  #161614    3.33   3.34   3.30   3.33   3.0  PASS
+Field border_strong on raised (FAILS -> no bordered controls on raised)     #6B6A61  #272723    2.76   2.76   2.72   2.77   3.0  FAIL
+Toggle off: border_strong vs surface                                        #6B6A61  #1E1E1B    3.07   3.07   3.04   3.06   3.0  PASS
+Toggle off: knob icon vs track deep                                         #C7C4B9  #11110F   10.82  10.82  10.74  10.79   3.0  PASS
+Toggle on: accent border vs surface                                         #709B91  #1E1E1B    5.40   5.23   5.63   5.35   3.0  PASS
+Toggle on: ivory knob vs fill                                               #F3EFE6  #3F635B    5.81   6.02   5.55   5.81   3.0  PASS
+Checkbox checked: ivory glyph vs fill                                       #F3EFE6  #3F635B    5.81   6.02   5.55   5.81   3.0  PASS
+Checkbox unchecked: border_strong vs surface                                #6B6A61  #1E1E1B    3.07   3.07   3.04   3.06   3.0  PASS
+Toolbar on: accent_h icon vs selected                                       #83AEA4  #34342F    5.10   4.94   5.30   5.08   3.0  PASS
+Toolbar icon vs raised                                                      #C7C4B9  #272723    8.58   8.56   8.49   8.60   3.0  PASS
+Destructive border error vs surface                                         #D6635B  #1E1E1B    4.61   5.20   3.72   4.56   3.0  PASS
+Tab selected bar accent vs raised                                           #709B91  #272723    4.84   4.69   5.05   4.84   3.0  PASS
+Port flow outline vs deep                                                   #7494AD  #11110F    5.92   5.73   6.24   5.96   3.0  PASS
+Port flow outline vs surface (on card edge)                                 #7494AD  #1E1E1B    5.24   5.05   5.50   5.25   3.0  PASS
+Port CHOICE outline vs deep                                                 #CC944B  #11110F    7.12   7.55   6.46   7.03   3.0  PASS
+Port BRANCH outline vs deep                                                 #9C7EA8  #11110F    5.37   5.44   5.27   5.44   3.0  PASS
+Port hover ring ivory vs deep                                               #F3EFE6  #11110F   16.47  16.55  16.41  16.41   3.0  PASS
+Port incompatible error x vs deep                                           #D6635B  #11110F    5.22   5.89   4.22   5.18   3.0  PASS
+Wire flow vs deep                                                           #7494AD  #11110F    5.92   5.73   6.24   5.96   3.0  PASS
+Scrollbar grabber selected vs surface                                       #34342F  #1E1E1B    1.34   1.34   1.34   1.33   3.0  DECO
+Scrollbar grabber hover border_strong vs surface                            #6B6A61  #1E1E1B    3.07   3.07   3.04   3.06   3.0  PASS
+Scrollbar grabber drag accent vs surface                                    #709B91  #1E1E1B    5.40   5.23   5.63   5.35   3.0  PASS
+Sim border vs deep                                                          #E0A444  #11110F    8.61   9.14   7.74   8.50   3.0  PASS
+MCP border vs deep                                                          #6CC4BC  #11110F    9.24   8.82   9.95   9.24   3.0  PASS
+Info stripe vs base                                                         #8298AA  #161614    6.06   5.93   6.28   6.06   3.0  PASS
+Grid minor dot vs deep                                                      #1C1C19  #11110F    1.11   1.11   1.11   1.11   1.0  DECO
+Grid major dot border_subtle vs deep                                        #33332E  #11110F    1.49   1.49   1.49   1.48   1.0  DECO
+Seam deep vs raised                                                         #11110F  #272723    1.26   1.26   1.26   1.26   1.0  DECO
+Disabled text faint on raised                                               #828078  #272723    3.79   3.78   3.74   3.81   4.5  EXEMPT
+Disabled icon icon_dis on raised                                            #56554E  #272723    2.00   2.00   1.98   2.01   3.0  EXEMPT
+
+CVD distinguishability (CIEDE2000 between simulated colours; >= 10 clear, < 10 relies on the non-colour channel)
+
+pair                                                      normal   deut   prot   trit  non-colour channel
+Port free (deep fill) vs connected (flow fill)              45.8   45.0   47.0   46.9  fill vs outline
+Port connected flow vs incompatible error                   38.6   34.2   27.4   49.0  x glyph
+Port CHOICE vs error                                        26.0    8.6   16.4   11.9  x glyph
+Toggle off track deep vs on track fill                      28.1   23.6   25.1   29.0  knob position
+Toggle off border vs on border                              21.8   16.1   17.3   25.4  knob position
+Status ok vs warn                                           33.0   10.9    7.2   44.1  icon shape
+Status ok vs error                                          53.5    5.6   18.1   50.9  icon shape
+Status warn vs error                                        28.4   13.2   20.4   12.8  icon shape
+Sim border vs MCP border                                    37.9   32.4   25.8   51.4  LIVE / MCP tag
+Selected accent border vs sim border                        33.7   28.7   23.7   43.5  LIVE tag
+Node START vs END                                           46.7    5.9   17.9   42.7  marker glyph + type label
+Node SPEECH vs SET_VAR                                      16.0    9.3   11.4    4.2  marker glyph + type label
+Node CHOICE vs COMMAND                                      16.3    8.2   11.4    7.4  marker glyph + type label
+Node BRANCH vs SPEECH                                       22.2    1.5    5.4   36.4  marker glyph + type label
+
+Unexpected failures: 0
