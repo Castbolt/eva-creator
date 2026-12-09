@@ -3,6 +3,7 @@ extends SceneTree
 var _editor: EditorMain = null
 var _phase: int = 0
 var _wait_frames: int = 0
+var _nav_sel_id: String = ""
 var _passed: int = 0
 var _failures: Array[String] = []
 
@@ -34,6 +35,22 @@ func _process(_delta: float) -> bool:
 		if _wait_frames > 0:
 			return false
 		_run_touchpad_navigation_checks()
+		_wait_frames = 2
+		_phase = 6
+		return false
+	if _phase == 6:
+		_wait_frames -= 1
+		if _wait_frames > 0:
+			return false
+		_run_node_input_checks_space()
+		_wait_frames = 2
+		_phase = 7
+		return false
+	if _phase == 7:
+		_wait_frames -= 1
+		if _wait_frames > 0:
+			return false
+		_run_node_input_checks_hand()
 		_editor.queue_free()
 		_editor = null
 		_phase = 1
@@ -447,7 +464,7 @@ func _run_touchpad_navigation_checks() -> void:
 	)
 	_expect(
 		sel_node != null and sel_node.selected and not graph.is_hand_dragging(),
-		"Touchpad: Space + drag keeps the node selection",
+		"Touchpad: Space + drag on empty canvas keeps the node selection",
 	)
 	_expect(
 		_editor.get_graph_node_count() == node_count
@@ -482,6 +499,113 @@ func _run_touchpad_navigation_checks() -> void:
 		graph.scroll_offset.distance_to(s0) < tol and not sel_node.selected,
 		"Touchpad: without Space/Hand left drag on empty canvas still box-selects (no pan)",
 	)
+
+	# Deselected node: 'Delete node' / 'Disconnect' have no effect.
+	_expect(
+		_editor.get_selected_node_id().is_empty(),
+		"Selection: deselecting on the canvas clears the editor's selected node",
+	)
+	var conns_before_noop: int = ep.connections.size()
+	_expect(
+		_editor.disconnect_selected_node() == 0
+		and not _editor.delete_selected_node() and ep.connections.size() == conns_before_noop
+		and _editor.get_graph_node_count() == node_count,
+		"Selection: 'Disconnect' and 'Delete node' do nothing without a selected node",
+	)
+
+	# Real input on a node at 100% zoom; node positions refresh deferred, so the input
+	# checks run in the following frames.
+	graph.zoom = 1.0
+	_editor.focus_node(ep.id, sel_id)
+	_nav_sel_id = sel_id
+
+
+func _run_node_input_checks_space() -> void:
+	var graph: EvaGraphEdit = _editor.get_graph_edit()
+	var ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	var sel_node: EvaGraphNode = _editor.get_graph_node(_nav_sel_id)
+	if graph == null or ep == null or sel_node == null:
+		_expect(false, "Node input: graph, episode and node available")
+		return
+	var tol: float = 0.01
+	var model_pos: Vector2 = ep.get_node_by_id(_nav_sel_id).position
+	var empty_local: Vector2 = _find_empty_canvas_point(graph)
+	var empty_global: Vector2 = graph.get_global_transform() * empty_local
+	_push_left_drag(empty_global, Vector2.ZERO) # plain click on empty canvas
+	_expect(
+		not sel_node.selected and _editor.get_selected_node_id().is_empty() and graph.has_focus(),
+		"Node input: click on empty canvas deselects and focuses the canvas",
+	)
+
+	# Space held (canvas focused): drag on a node pans; the node is neither selected nor moved.
+	var title_global: Vector2 = _node_title_point(graph, sel_node)
+	var node_off: Vector2 = sel_node.position_offset
+	var node_drag: Vector2 = Vector2(60.0, 40.0)
+	var s0: Vector2 = graph.scroll_offset
+	_push_key(KEY_SPACE, true)
+	_push_left_drag(title_global, node_drag)
+	_push_key(KEY_SPACE, false)
+	_expect(
+		graph.scroll_offset.distance_to(s0 - node_drag) < tol,
+		"Node input: Space + drag on a node pans the canvas (got %s)" % (graph.scroll_offset - s0),
+	)
+	_expect(
+		not sel_node.selected and _editor.get_selected_node_id().is_empty()
+		and sel_node.position_offset == node_off
+		and ep.get_node_by_id(_nav_sel_id).position == model_pos,
+		"Node input: Space + drag on a node neither selects nor moves it",
+	)
+
+	# Same without keyboard focus on the canvas (must not depend on focus).
+	graph.release_focus()
+	s0 = graph.scroll_offset
+	_push_key(KEY_SPACE, true)
+	_push_left_drag(title_global + node_drag, -node_drag) # node moved on screen by +drag
+	_push_key(KEY_SPACE, false)
+	_expect(
+		not graph.has_focus() and graph.scroll_offset.distance_to(s0 + node_drag) < tol,
+		"Node input: Space + drag on a node pans without canvas focus (got %s)"
+		% (graph.scroll_offset - s0),
+	)
+	_expect(
+		not sel_node.selected and sel_node.position_offset == node_off
+		and ep.get_node_by_id(_nav_sel_id).position == model_pos,
+		"Node input: unfocused Space + drag on a node neither selects nor moves it",
+	)
+
+
+func _run_node_input_checks_hand() -> void:
+	var graph: EvaGraphEdit = _editor.get_graph_edit()
+	var ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	var sel_node: EvaGraphNode = _editor.get_graph_node(_nav_sel_id)
+	if graph == null or ep == null or sel_node == null:
+		_expect(false, "Node input (hand): graph, episode and node available")
+		return
+	var sel_id: String = _nav_sel_id
+	var tol: float = 0.01
+	var hand_btn: Button = graph.get_hand_button()
+	var node_off: Vector2 = sel_node.position_offset
+	var node_drag: Vector2 = Vector2(60.0, 40.0)
+	var s0: Vector2 = Vector2.ZERO
+
+	# Hand mode: a node is still selected by a click and moved by a drag; canvas stays put.
+	hand_btn.button_pressed = true
+	var title_global: Vector2 = _node_title_point(graph, sel_node)
+	_push_left_drag(title_global, Vector2.ZERO)
+	_expect(
+		sel_node.selected and _editor.get_selected_node_id() == sel_id,
+		"Node input: hand mode click on a node selects it",
+	)
+	s0 = graph.scroll_offset
+	_push_left_drag(title_global, node_drag)
+	_expect(
+		sel_node.position_offset.distance_to(node_off) > 20.0
+		and graph.scroll_offset.distance_to(s0) < tol
+		and ep.get_node_by_id(sel_id).position == sel_node.position_offset,
+		"Node input: hand mode drag on a node moves the node, not the canvas (%s -> %s)"
+		% [node_off, sel_node.position_offset],
+	)
+	hand_btn.button_pressed = false
 
 	# Disconnect without the right mouse button: toolbar action on the selected node.
 	var linked_id: String = ""
@@ -566,7 +690,16 @@ func _push_key(keycode: Key, pressed: bool) -> void:
 	_editor.get_viewport().push_input(key, true)
 
 
+func _node_title_point(graph: EvaGraphEdit, node: GraphNode) -> Vector2:
+	var local: Vector2 = (
+		node.position_offset * graph.zoom - graph.scroll_offset
+		+ Vector2(node.size.x * 0.5, 10.0) * graph.zoom
+	)
+	return graph.get_global_transform() * local
+
+
 func _push_left_drag(start: Vector2, delta: Vector2) -> void:
+	_push_motion(start, Vector2.ZERO, 0)
 	var press: InputEventMouseButton = InputEventMouseButton.new()
 	press.position = start
 	press.global_position = start

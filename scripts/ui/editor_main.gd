@@ -109,6 +109,10 @@ func get_project() -> StoryProject:
 	return _project
 
 
+func get_selected_node_id() -> String:
+	return _selected_node_id
+
+
 func get_active_episode_id() -> String:
 	return _active_episode_id
 
@@ -1360,20 +1364,26 @@ func _on_delete_nodes_request(nodes: Array[StringName]) -> void:
 
 
 func _on_delete_selected_node() -> void:
+	var _deleted: bool = delete_selected_node()
+
+
+## Deletes the visibly selected node. Without a selection it does nothing and returns false.
+func delete_selected_node() -> bool:
 	if _selected_node_id.is_empty():
-		return
+		return false
 	var ep: EpisodeDef = _get_active_episode()
 	if ep == null:
-		return
+		return false
 	var removed_id: String = _selected_node_id
 	if not ep.remove_node(removed_id):
-		return
+		return false
 	_selected_node_id = ""
 	_reset_live_simulation()
 	_rebuild_graph()
 	_inspector_panel.inspect_node(_project, ep, null)
 	_left_panel.refresh_all()
 	push_history_checkpoint("Удалён узел %s" % removed_id)
+	return true
 
 
 ## Removes every connection to or from the selected node. Returns how many were removed.
@@ -1430,8 +1440,14 @@ func _on_graph_node_selected(node: Node) -> void:
 	_inspector_panel.inspect_node(_project, ep, nd)
 
 
-func _on_graph_node_deselected(_node: Node) -> void:
-	pass
+func _on_graph_node_deselected(node: Node) -> void:
+	if not (node is EvaGraphNode):
+		return
+	var gnode: EvaGraphNode = node as EvaGraphNode
+	if gnode.node_def_id != _selected_node_id:
+		return
+	_selected_node_id = ""
+	_inspector_panel.inspect_node(_project, _get_active_episode(), null)
 
 
 func _on_node_modified(node_id: String) -> void:

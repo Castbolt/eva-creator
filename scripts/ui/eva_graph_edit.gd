@@ -6,8 +6,10 @@ extends GraphEdit
 ## - Two-finger swipe / mouse wheel pans on both axes (`SCROLL_PANS`), Shift swaps axes.
 ## - Ctrl + two-finger swipe / Ctrl + wheel zooms around the cursor; pinch zooms where the
 ##   platform delivers `InputEventMagnifyGesture` (handled by the built-in `ViewPanner`).
-## - Left-drag on empty canvas pans while Space is held or the "Hand" toggle is on.
-##   Without them left-drag on empty canvas keeps the default box selection.
+## - Space held: left-drag anywhere on the canvas pans, nodes included (nodes are neither
+##   selected nor moved), independent of keyboard focus.
+## - "Hand" toggle: left-drag on empty canvas pans; nodes and ports stay interactive.
+## - Without Space/Hand left-drag on empty canvas keeps the default box selection.
 ## - "Fit all" zooms and scrolls so that every node is visible.
 
 signal hand_mode_changed(enabled: bool)
@@ -24,6 +26,7 @@ const FIT_BUTTON_TEXT: String = "Показать всё"
 var _hand_mode: bool = false
 var _space_held: bool = false
 var _hand_dragging: bool = false
+var _space_dragging: bool = false
 var _hand_button: Button = null
 var _fit_button: Button = null
 
@@ -58,6 +61,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_space_held = false
 		_hand_dragging = false
+		_space_dragging = false
 
 
 func get_hand_button() -> Button:
@@ -89,7 +93,7 @@ func is_space_held() -> bool:
 
 
 func is_hand_dragging() -> bool:
-	return _hand_dragging
+	return _hand_dragging or _space_dragging
 
 
 ## Returns true if `local_pos` (GraphEdit local coordinates) hits no graph element or port.
@@ -137,19 +141,41 @@ func zoom_to_fit() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey):
+	# Space-panning is handled before the GUI so it behaves the same everywhere on the
+	# canvas (nodes and ports included) and regardless of keyboard focus. It also keeps
+	# the built-in ViewPanner Space handling (focus-dependent) from ever seeing the clicks.
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		if key_ev.keycode != KEY_SPACE or key_ev.echo:
+			return
+		if not key_ev.pressed:
+			_space_held = false
+			_space_dragging = false
+			return
+		var vp: Viewport = get_viewport()
+		var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+		_space_held = true
 		return
-	var key_ev: InputEventKey = event as InputEventKey
-	if key_ev.keycode != KEY_SPACE or key_ev.echo:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed and _space_held and _is_pointer_over_canvas(mb.position):
+			_space_dragging = true
+			get_viewport().set_input_as_handled()
+		elif not mb.pressed and _space_dragging:
+			_space_dragging = false
+			get_viewport().set_input_as_handled()
 		return
-	if not key_ev.pressed:
-		_space_held = false
-		return
-	var vp: Viewport = get_viewport()
-	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
-	if focus_owner is LineEdit or focus_owner is TextEdit:
-		return
-	_space_held = true
+	if event is InputEventMouseMotion and _space_dragging:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_space_dragging = false
+			return
+		scroll_offset -= mm.relative
+		get_viewport().set_input_as_handled()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -158,7 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
-			if (_hand_mode or _space_held) and is_empty_canvas_point(mb.position):
+			if _hand_mode and is_empty_canvas_point(mb.position):
 				_hand_dragging = true
 				accept_event()
 		elif _hand_dragging:
@@ -172,3 +198,15 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		scroll_offset -= mm.relative
 		accept_event()
+
+
+## True if the pointer is over this canvas (nodes included) and not over its menu bar
+## or over a dialog/popup covering the canvas.
+func _is_pointer_over_canvas(viewport_pos: Vector2) -> bool:
+	if not is_visible_in_tree() or not get_global_rect().has_point(viewport_pos):
+		return false
+	var hovered: Control = get_viewport().gui_get_hovered_control()
+	if hovered == null or (hovered != self and not is_ancestor_of(hovered)):
+		return false
+	var menu_panel: Control = get_menu_hbox().get_parent_control()
+	return menu_panel == null or not (hovered == menu_panel or menu_panel.is_ancestor_of(hovered))

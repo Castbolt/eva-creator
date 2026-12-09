@@ -13,7 +13,9 @@ Eva Creator lets writers design, validate, and playtest branching dialogue graph
   - Snapshot **Undo/Redo** (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons, up to 100 steps) covering both manual edits and live automation.
   - Touchpad-friendly canvas navigation (no middle or right mouse button needed):
     - two-finger swipe or mouse wheel pans on both axes (`Shift` swaps axes); `Ctrl` + swipe/wheel zooms around the cursor; pinch zooms where the system delivers pinch gestures;
-    - hold `Space` or toggle **«Рука»** in the canvas menu, then left-drag empty canvas to pan (without them left-drag keeps box selection);
+    - hold `Space` and left-drag anywhere on the canvas to pan — nodes included, a click on a node with `Space` held neither selects nor moves it (works the same whatever has keyboard focus, except while typing in a text field);
+    - toggle **«Рука»** in the canvas menu to pan by left-dragging empty canvas while nodes and ports stay clickable and draggable;
+    - without `Space` / «Рука» left-drag on empty canvas keeps box selection;
     - **«Показать всё»** fits every node into view; zoom `−` / `100%` / `+` buttons sit in the same canvas menu;
     - to remove a single connection, left-drag it off its input port into empty space; **«Разорвать связи»** removes all connections of the selected node (undoable).
   - Node Inspector with live character counters (`N / 200` for `SPEECH`, `N / 60` for `CHOICE`) and bound voice clip preview playback.
