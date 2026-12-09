@@ -1,6 +1,8 @@
 # Eva Creator 0.4.0 — UI redesign spec
 
-**Status:** design ready for implementation · **Date:** 2026-12-09 · **Target:** editor 0.4.0, launcher 1.2.0
+**Status:** design ready for implementation (revised after operator review) · **Date:** 2026-12-09 · **Target:** editor 0.4.0, launcher 1.2.0
+
+> **Operator revision (2026-12-09).** *Settings* is a plain text button that opens the Settings dialog directly (Ctrl+,); there is no quick-settings dropdown. The interface language is changed only in the Settings dialog. The local MCP server is controlled only in the Settings dialog (section **MCP**: on/off, port, autostart); the status-bar MCP indicator shows the state and opens Settings on the MCP section when clicked. Mockups `05_settings-menu` are superseded. Command palette stays in phase 2 (0.5.0).
 **Inputs:** laptop UX audit [`docs/ux-audit/2026-12-09/README.md`](../../ux-audit/2026-12-09/README.md), current UI code (`scripts/ui/*.gd`, `launcher/scripts/launcher_main.gd`), touchpad navigation shipped in 0.3.1.
 **Mockups:** [`mockups/`](mockups/) (PNG, 1:1 logical pixels) · **Sources:** [`src/`](src/) (`mockup.src.html`, `icons-grid.src.html`, `build.py`) · **Icons:** [`assets/icons/`](../../../assets/icons/) + [`NOTICE.md`](../../../assets/icons/NOTICE.md)
 
@@ -57,7 +59,7 @@ Column widths (persisted, see §6): left default 260 (min 220), right default 36
 | Tooltip (Save) | [02](mockups/1440x960_02_tooltip.png) | [02](mockups/1280x800_02_tooltip.png) |
 | Main menu → Import | [03](mockups/1440x960_03_main-menu.png) | [03](mockups/1280x800_03_main-menu.png) |
 | Help menu | [04](mockups/1440x960_04_help-menu.png) | [04](mockups/1280x800_04_help-menu.png) |
-| Settings menu → Interface language | [05](mockups/1440x960_05_settings-menu.png) | [05](mockups/1280x800_05_settings-menu.png) |
+| ~~Settings menu → Interface language~~ (superseded: no Settings menu) | ~~[05](mockups/1440x960_05_settings-menu.png)~~ | ~~[05](mockups/1280x800_05_settings-menu.png)~~ |
 | Settings dialog | [06](mockups/1440x960_06_settings-dialog.png) | [06](mockups/1280x800_06_settings-dialog.png) |
 | About dialog | [07](mockups/1440x960_07_about.png) | [07](mockups/1280x800_07_about.png) |
 | Launcher, up to date | [launcher 01](mockups/launcher_960x640_01_up_to_date.png) | — |
@@ -88,13 +90,13 @@ Decisions: **keep**, **icon** (icon + tooltip), **menu** (moved into a menu), **
 | 10 | `Экспорт scenario/` | menu | Main menu → Export → scenario/ folder… (Ctrl+E) |
 | 11 | `Voice Job »` | menu | Main menu → Export → Voice Job… |
 | 12 | `« Voice Pack` | menu | Main menu → Import → Voice Pack (.zip)… |
-| 13 | `MCP: OFF / ON (:port)` | merge | Settings menu → "Local MCP server" (checkable, shows `:port` when on) + status-bar indicator (click toggles) + Settings dialog (autostart, port) |
+| 13 | `MCP: OFF / ON (:port)` | move | Settings dialog → section **MCP** (server on/off, port, autostart) is the only control. Status-bar indicator shows the state; clicking it opens Settings on the MCP section (it does not toggle the server) |
 | 14 | `Язык:` label | remove | — |
 | 15 | `RU/EN` OptionButton | keep, restyle | **Scenario language** picker: `languages` icon + code (`RU ▾`), see §7 |
 | 16 | status Label (wraps to line 2) | move | Status bar, left side |
 | 17 | — (new) | add | `≡` main menu (MenuButton, `menu` icon) at the far left |
 | 18 | — (new) | add | Centered document title: project name, unsaved dot, file name |
-| 19 | — (new) | add | `Settings` MenuButton (text) |
+| 19 | — (new) | add | `Settings` Button (text, no icon): opens the Settings dialog, Ctrl+, |
 | 20 | — (new) | add | `Help` MenuButton (text) |
 
 ### 3.2 Quick-add bar above the canvas (removed as a row)
@@ -179,28 +181,25 @@ The floating toolbar is the existing `get_menu_hbox()` panel, restyled through t
 Left to right:
 1. **Message** (`_status_label`, moved here, clip with ellipsis). The full text is in the tooltip.
 2. **Validation**: `circle-x` + error count (red when > 0, muted when 0), `triangle-alert` + warning count (amber when > 0). Click → Issues tab. Tooltip "Errors: N · Warnings: M — click to show".
-3. **MCP**: `plug` + "MCP off" / `plug-zap` + "MCP :18765" in `--mcp` colour. Click toggles the server. Tooltip "Local MCP server (127.0.0.1) — click to start/stop".
+3. **MCP**: `plug` + "MCP off" / `plug-zap` + "MCP :18765" in `--mcp` colour. Indicator only: a click opens the Settings dialog on the **MCP** section and does not change the server. Tooltip "Local MCP server (127.0.0.1): off / running on port N. Click to open Settings → MCP."
 4. **Version**: `v0.4.0` (`EditorMain.APP_VERSION`), 600 weight, muted. Tooltip "Eva Creator 0.4.0 — Help → About".
 
-### 3.9 Settings menu and dialog
+### 3.9 Settings button and dialog
 
-**Settings** MenuButton (text, no icon):
-- `settings` Settings… (Ctrl+,)
-- separator
-- `languages` Interface language ▸ English / Русский (radio items, bound to `general/ui_language`)
-- Local MCP server (check item, label "Local MCP server (:18765)" when running)
+**Settings** is a plain `Button` (text, no icon, `MenuTextButton` style). A click, or Ctrl+, anywhere, opens the Settings dialog. There is no dropdown and no quick-settings menu: the dialog is the single place for all preferences, including the interface language and the local MCP server.
 
-**Settings dialog** (`AcceptDialog`-based or a `Window` with `exclusive = true`, 600 px wide; mockup 06). Changes apply immediately and are saved at once. The only button is **Close**.
+**Settings dialog** (`AcceptDialog`-based, 600 px wide; mockup 06 with the Integrations group replaced by the MCP section below). Changes apply immediately and are saved at once. The only button is **Close**. `open_settings_dialog(section)` can scroll to and highlight a section (`"mcp"` is used by the status-bar indicator).
 
 | Group | Row | Control | Key |
 |---|---|---|---|
-| General | Interface language — "Menus, buttons and messages. Scenario text is not affected." | OptionButton English / Русский | `general/ui_language` |
+| General | Interface language — "Menus, buttons and messages. Scenario text is not affected." | OptionButton `UiLanguageOption` English / Русский | `general/ui_language` |
 | General | Interface scale — "Auto follows the display scale." | OptionButton Auto (N%) / 100% / 125% / 150% / 175% / 200% | `general/ui_scale` |
 | General | On startup | OptionButton Reopen last project / Open demo / New empty project | `general/startup` |
 | Canvas | Snap step — "Grid snapping is toggled on the canvas toolbar." | SpinBox 5–100, suffix "px" | `canvas/snap_step` |
 | Canvas | Show minimap on wide canvases — "Auto-hidden when the canvas is under 900 px wide." | CheckButton | `canvas/minimap` |
-| Integrations | Start local MCP server on launch — "Listens on 127.0.0.1 only." | CheckButton | `mcp/autostart` |
-| Integrations | MCP port | SpinBox 1024–65535 | `mcp/port` |
+| MCP | Local MCP server — state line "Off" / "Running on 127.0.0.1:N" (or the start error) | CheckButton `McpServerToggle`: starts / stops the server now | — (session state) |
+| MCP | Port — "Used the next time the server starts." | SpinBox 1024–65535 | `mcp/port` |
+| MCP | Start on launch — "Listens on 127.0.0.1 only." | CheckButton | `mcp/autostart` |
 
 Footer: "Saved automatically to user://settings.cfg" + link button **Open folder** (`OS.shell_open(ProjectSettings.globalize_path("user://"))`).
 
@@ -249,7 +248,7 @@ Implement every shortcut as a `Shortcut` resource on the button or menu item, so
 | Validate | top bar | circle-check-big | Validate scenario | F7 |
 | Run simulator | top bar | play | Run from start in simulator | F5 |
 | Scenario language | top bar | languages | Scenario language — canvas preview, simulator and Voice Job export | — |
-| Settings dialog | Settings menu | settings | — | Ctrl+, |
+| Settings dialog | top bar (text button), status-bar MCP item | — | — | Ctrl+, |
 | Keyboard and gestures | Help menu | keyboard | — | F1 |
 | Add node menu | canvas | square-plus | Add node | Shift+A (at mouse) |
 | Add Speech … End | Add menu | coloured dot | — | 1 … 6 (canvas focus) |
@@ -411,7 +410,7 @@ Two separate concepts:
 |---|---|---|
 | What | Menus, buttons, tooltips, status messages, validator messages, dialogs | Which text of the story is shown: canvas node previews and choice-port labels, simulator playback, Voice Job export locale, the `PREVIEW` pill in the inspector |
 | Values | `en` (default), `ru` | Languages of the scenario data. In 0.4.0 the data model has fixed `text_ru` / `text_en`, so `ru`, `en` |
-| Where to change | Settings → Interface language (dialog or submenu). **Nowhere else** | Top-bar picker `文A RU ▾` (the only one). The simulator shows a read-only chip |
+| Where to change | Settings dialog → Interface language. **Nowhere else** | Top-bar picker `文A RU ▾` (the only one). The simulator shows a read-only chip |
 | Stored | `general/ui_language` in settings.cfg | `scenario/preview_language` in settings.cfg (an editor view preference; the `.story.json` format does not change) |
 | Mechanism | `TranslationServer.set_locale()`. English msgids in code, `locale/ru.po` (gettext) registered in `internationalization/locale/translations`. Static `Control.text`/`tooltip_text` translate automatically (`auto_translate_mode` inherit). Formatted strings use `tr("Saved: %s") % path`. On `NOTIFICATION_TRANSLATION_CHANGED` `EditorMain` refreshes dynamic texts (history tooltips, status bar counters, inspector via `inspect_node` again, left lists, tab titles) | `EditorMain.set_scenario_language(code)` → `SimulatorPanel.set_language`, `EvaGraphNode` previews re-render (`_build_summary_text` and `NodeDef.get_output_port_label` take a language argument, fallback to the other language in *italic muted* when empty), Voice Job locale |
 
@@ -421,7 +420,7 @@ Item labels in the scenario picker: popup items "RU — Russian" / "EN — Engli
 
 | 0.3.x behaviour | 0.4.0 |
 |---|---|
-| UI hard-coded Russian | First run (no `settings.cfg`): `ui_language = "en"`, as the operator decided. Russian is one click away (Settings → Interface language). We do not auto-detect from the OS locale; English by default is the product decision. |
+| UI hard-coded Russian | First run (no `settings.cfg`): `ui_language = "en"`, as the operator decided. Russian is two clicks away (Settings → Interface language). We do not auto-detect from the OS locale; English by default is the product decision. |
 | Top-bar `Язык: RU/EN` set **simulation** language (default RU) and Voice Job locale | Becomes the scenario-language picker with the same effect plus canvas preview. Default `ru`, because `text_ru` is the source column of the current data model. Remembered in settings |
 | Canvas previews always RU | Follow the scenario language |
 | Status line "Язык симуляции: RU" | Status "Scenario language: RU" |
@@ -473,7 +472,6 @@ All interface strings below go into `locale/ru.po`. Style: sentence case, no tra
 | English | English |
 | Русский | Русский |
 | Local MCP server | Локальный MCP-сервер |
-| Local MCP server (:%d) | Локальный MCP-сервер (:%d) |
 | Help | Справка |
 | Open demo | Открыть демо |
 | Keyboard and gestures | Клавиши и жесты |
@@ -497,10 +495,13 @@ All interface strings below go into `locale/ru.po`. Style: sentence case, no tra
 | Grid snapping is toggled on the canvas toolbar. | Привязка к сетке включается на панели холста. |
 | Show minimap on wide canvases | Мини-карта на широком холсте |
 | Auto-hidden when the canvas is under 900 px wide. | Скрывается, если холст уже 900 px. |
-| Integrations | Интеграции |
-| Start local MCP server on launch | Запускать локальный MCP-сервер при старте |
+| MCP | MCP |
+| Start on launch | Запускать при старте |
+| Port | Порт |
+| Used the next time the server starts. | Применяется при следующем запуске сервера. |
+| Off | Выключен |
+| Running on 127.0.0.1:%d | Работает на 127.0.0.1:%d |
 | Listens on 127.0.0.1 only. | Слушает только 127.0.0.1. |
-| MCP port | Порт MCP |
 | Saved automatically to user://settings.cfg | Сохраняется автоматически в user://settings.cfg |
 | Open folder | Открыть папку |
 | Open story project | Открыть проект сценария |
@@ -556,7 +557,7 @@ All interface strings below go into `locale/ru.po`. Style: sentence case, no tra
 | EN | RU (current text) |
 |---|---|
 | MCP off · MCP :%d | MCP выкл. · MCP :%d |
-| Local MCP server (127.0.0.1) — click to start or stop | Локальный MCP-сервер (127.0.0.1) — нажмите, чтобы запустить или остановить |
+| Local MCP server (127.0.0.1): %s. Click to open Settings → MCP. | Локальный MCP-сервер (127.0.0.1): %s. Нажмите, чтобы открыть Настройки → MCP. |
 | Local MCP server running: http://127.0.0.1:%d/mcp | Локальный MCP запущен: http://127.0.0.1:%d/mcp |
 | Local MCP server stopped. | Локальный MCP остановлен. |
 | Could not start MCP on 127.0.0.1:%d (error %d) | Не удалось запустить MCP на 127.0.0.1:%d (err=%d) |
@@ -597,7 +598,7 @@ EditorMain (Control, full rect, theme = EvaEditorTheme.build_theme())
    │     ├─ TitleCenter (Control, SIZE_EXPAND_FILL)  ─ DocTitle (HBox centered: NameLabel, DirtyDot, FileLabel)
    │     ├─ ScenarioLanguageOption (OptionButton, icon languages, fit_to_longest_item = false, items "RU — Russian", "EN — English", display code only)
    │     ├─ VSeparator
-   │     ├─ SettingsMenuButton (MenuButton, MenuTextButton, "Settings")
+   │     ├─ SettingsButton (Button, MenuTextButton, "Settings", shortcut Ctrl+,)
    │     └─ HelpMenuButton (MenuButton, MenuTextButton, "Help")
    ├─ Workspace (HSplitContainer _outer_split, SIZE_EXPAND_FILL)
    │  ├─ LeftBrowserPanel
@@ -614,7 +615,7 @@ EditorMain (Control, full rect, theme = EvaEditorTheme.build_theme())
             SettingsDialog, AboutDialog, ShortcutsDialog
 ```
 
-Keep the public API used by tests and MCP: `get_graph_edit()`, `get_simulator_panel()`, `get_left_panel()`, `get_right_tabs()`, `get_status_text()`, `run_validation()`, `undo_last_action()`, `EvaGraphEdit.get_hand_button()`, `get_fit_button()`, `set_hand_mode()`, `zoom_to_fit()`, `disconnect_selected_node()`, `delete_selected_node()`. Add: `get_settings() -> EvaEditorSettings`, `set_ui_language(code)`, `get_ui_language()`, `set_scenario_language(code)`, `get_scenario_language()`, `get_top_bar() -> Control`, `get_status_bar() -> Control`, `get_version_label() -> Label`, `get_main_menu() -> MenuButton`, `get_settings_menu() -> MenuButton`, `get_help_menu() -> MenuButton`, `open_settings_dialog()`, `open_about_dialog()`.
+Keep the public API used by tests and MCP: `get_graph_edit()`, `get_simulator_panel()`, `get_left_panel()`, `get_right_tabs()`, `get_status_text()`, `run_validation()`, `undo_last_action()`, `EvaGraphEdit.get_hand_button()`, `get_fit_button()`, `set_hand_mode()`, `zoom_to_fit()`, `disconnect_selected_node()`, `delete_selected_node()`. Add: `get_settings() -> EvaEditorSettings`, `set_ui_language(code)`, `get_ui_language()`, `set_scenario_language(code)`, `get_scenario_language()`, `get_top_bar() -> Control`, `get_status_bar() -> Control`, `get_version_label() -> Label`, `get_main_menu() -> MenuButton`, `get_settings_button() -> Button`, `get_help_menu() -> MenuButton`, `open_settings_dialog(section := "")`, `get_settings_dialog()`, `open_about_dialog()`.
 
 ---
 
@@ -752,7 +753,7 @@ Footer (BG_PANEL, border-top, padding 14/20): [▶ Launch] [⤓ Update to v0.4.0
 
 Editor:
 1. `EvaEditorSettings` + `user://settings.cfg` (§6), including custom user dir, window/maximized, splitter widths, last dirs, recent files.
-2. Top bar (§3.1): main menu, icon buttons with `Shortcut`s, centered title with unsaved dot, scenario-language picker, Settings and Help menus.
+2. Top bar (§3.1): main menu, icon buttons with `Shortcut`s, centered title with unsaved dot, scenario-language picker, Settings button and Help menu.
 3. Status bar (§3.8) with message, validation counters, MCP item and version.
 4. Canvas: quick-add row removed; floating toolbar with Add menu, icon buttons, own Snap/Minimap toggles, built-in grid/snap/arrange/minimap buttons hidden; Shift+A add-at-mouse; shortcuts §4. Hand/Space/Fit/zoom/Disconnect unchanged in behaviour.
 5. Left panel icon tabs with tooltips and Issues badge; section headers with add buttons; delete as icon.
@@ -788,10 +789,11 @@ Launcher 1.2.0: §10 completely (English only, new layout, theme, icons).
 Extend `tests/test_editor_scene_smoke.gd` (or add `tests/test_v040_ui_suite.gd`). All tests run with `settings_path` pointing to a temp file.
 
 **Top bar and chrome**
-1. `get_top_bar()` contains, in this order, exactly these interactive children: `MainMenuButton, NewButton, OpenButton, SaveButton, UndoButton, RedoButton, ValidateButton, RunButton, ScenarioLanguageOption, SettingsMenuButton, HelpMenuButton` (separators and the title ignored).
+1. `get_top_bar()` contains, in this order, exactly these interactive children: `MainMenuButton, NewButton, OpenButton, SaveButton, UndoButton, RedoButton, ValidateButton, RunButton, ScenarioLanguageOption, SettingsButton, HelpMenuButton` (separators and the title ignored).
 2. Each of `NewButton … RunButton` has `text == ""`, a non-null `icon`, a non-empty `tooltip_text`, `focus_mode == FOCUS_NONE`, and `custom_minimum_size` or combined minimum size ≥ 28×28.
 3. `NewButton/OpenButton/SaveButton/UndoButton/RedoButton/ValidateButton/RunButton` have `shortcut` set to Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Z / Ctrl+Shift+Z / F7 / F5, and `shortcut_in_tooltip == true`.
-4. `SettingsMenuButton.text == "Settings"` and `HelpMenuButton.text == "Help"` (English UI). Neither has an icon.
+4. `SettingsButton` is a plain `Button` (not a `MenuButton`) with `text == "Settings"`, no icon and shortcut Ctrl+,; pressing it opens the Settings dialog. `HelpMenuButton.text == "Help"` (English UI), no icon.
+4a. The local MCP server can be started and stopped only from the Settings dialog (`McpServerToggle`); the dialog also has `mcp/port` and `mcp/autostart`. Clicking the status-bar MCP item opens the Settings dialog on the MCP section and does not change `is_mcp_running()`. Its tooltip says so.
 5. The Help popup has exactly the items "Open demo", "Keyboard and gestures", a separator, and "About Eva Creator". Triggering "Open demo" loads `Cape Lighthouse`.
 6. `open_about_dialog()` shows a dialog whose text contains `"Version " + EditorMain.APP_VERSION`.
 7. `get_version_label().text == "v" + EditorMain.APP_VERSION` and it is visible in the status bar at 1280×800 and 1440×960 (`apply_layout_for_size`). The status bar `global_rect` lies fully inside the viewport.
@@ -802,7 +804,7 @@ Extend `tests/test_editor_scene_smoke.gd` (or add `tests/test_v040_ui_suite.gd`)
 **Languages**
 11. A fresh settings file → `get_ui_language() == "en"`, `TranslationServer.get_locale().begins_with("en")`, `get_scenario_language() == "ru"`.
 12. Exactly **one** language picker exists in the editor tree: the count of `OptionButton`s whose items are RU/EN language entries is 1 (Settings dialog excluded while closed; the dialog's interface-language option is identified by name `UiLanguageOption`).
-13. `set_ui_language("ru")` → `SettingsMenuButton.text == "Настройки"`, the Undo tooltip starts with "Отменить", and `settings.cfg` has `general/ui_language == "ru"` after reload. `set_ui_language("en")` restores the English text.
+13. `set_ui_language("ru")` → `SettingsButton.text == "Настройки"`, the Undo tooltip starts with "Отменить", and `settings.cfg` has `general/ui_language == "ru"` after reload. `set_ui_language("en")` restores the English text.
 14. `set_scenario_language("en")` → simulator language `en`; the preview of `s1_open_01` contains "Evening mist"; Voice Job export options use locale `en-US`; the UI language is unchanged.
 15. `ru.po` coverage: every msgid passed to `tr()` in `scripts/ui/*.gd` has a non-empty msgstr. Static check: parse the `.po` and grep the `tr("…")` literals.
 
@@ -834,6 +836,8 @@ Extend `tests/test_editor_scene_smoke.gd` (or add `tests/test_v040_ui_suite.gd`)
 ---
 
 ## 13. Open questions (need an operator decision)
+
+Resolved by the operator / product owner on 2026-12-09: 1 yes, 2 `ru`, 3 yes, 4 0.5.0.
 
 1. **Custom user dir** `~/.local/share/eva-creator/` instead of `…/godot/app_userdata/Eva Creator/`. Recommendation: yes, in 0.4.0. It is a one-time change, and the voice-pack fallback moves with it.
 2. **Default scenario language** when no setting exists: `ru` (the current source column). Alternative: the language with more filled texts in the opened project. Recommendation: `ru` now, auto-detect later with project languages.
