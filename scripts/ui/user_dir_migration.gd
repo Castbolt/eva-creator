@@ -24,7 +24,10 @@ static func legacy_user_dir() -> String:
 ## Copies `old_dir` into `new_dir` once. Returns the number of copied files, or -1 on an error
 ## (the marker is then not written, so the next start retries).
 static func migrate(old_dir: String, new_dir: String) -> int:
-	if old_dir.is_empty() or new_dir.is_empty() or old_dir.simplify_path() == new_dir.simplify_path():
+	if (
+		old_dir.is_empty() or new_dir.is_empty()
+		or old_dir.simplify_path() == new_dir.simplify_path()
+	):
 		return 0
 	var marker: String = new_dir.path_join(MARKER_FILE)
 	if FileAccess.file_exists(marker):

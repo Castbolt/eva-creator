@@ -66,6 +66,7 @@ var _snap_button: Button = null
 var _minimap_button: Button = null
 var _minimap_intent: bool = false
 var _add_at_mouse: bool = false
+var _add_mouse_graph_pos: Vector2 = Vector2.ZERO
 
 
 func _init() -> void:
@@ -123,18 +124,33 @@ func _ready() -> void:
 		if i == ADD_MENU_TYPES.size() - 1:
 			popup.add_separator()
 		var node_type: String = ADD_MENU_TYPES[i]
-		popup.add_icon_item(_make_dot(EvaEditorTheme.get_node_header_color(node_type)), ADD_MENU_LABELS[i], i)
+		popup.add_icon_item(
+			_make_dot(EvaEditorTheme.get_node_header_color(node_type)),
+			ADD_MENU_LABELS[i],
+			i,
+		)
 		if i < 6:
 			popup.set_item_accelerator(popup.get_item_index(i), KEY_1 + i)
 	var _cp: int = popup.id_pressed.connect(_on_add_menu_id)
-	var _ch: int = popup.popup_hide.connect(func() -> void: _add_at_mouse = false)
+	var _ch: int = popup.popup_hide.connect(
+		func() -> void:
+			call_deferred("_clear_add_at_mouse"),
+	)
 	menu.add_child(_add_menu)
 	menu.move_child(_add_menu, 0)
 
 	var pos: int = 1
 	pos = _insert(menu, _make_separator(), pos)
-	_delete_button = _make_tool("DeleteNodeButton", "trash-2", "Delete selected node", _ctrl_key(KEY_DELETE, false, false))
-	var _cd: int = _delete_button.pressed.connect(func() -> void: delete_node_requested.emit())
+	_delete_button = _make_tool(
+		"DeleteNodeButton",
+		"trash-2",
+		"Delete selected node",
+		_keys([KEY_DELETE, KEY_BACKSPACE], false, false),
+	)
+	var _cd: int = _delete_button.pressed.connect(
+		func() -> void:
+			delete_node_requested.emit(),
+	)
 	pos = _insert(menu, _delete_button, pos)
 	_disconnect_button = _make_tool(
 		"DisconnectButton",
@@ -142,10 +158,21 @@ func _ready() -> void:
 		"Disconnect links of selected node",
 		null,
 	)
-	var _cx: int = _disconnect_button.pressed.connect(func() -> void: disconnect_requested.emit())
+	var _cx: int = _disconnect_button.pressed.connect(
+		func() -> void:
+			disconnect_requested.emit(),
+	)
 	pos = _insert(menu, _disconnect_button, pos)
-	_layout_button = _make_tool("AutoLayoutButton", "network", "Auto layout", _ctrl_key(KEY_L, true, true))
-	var _cl: int = _layout_button.pressed.connect(func() -> void: auto_layout_requested.emit())
+	_layout_button = _make_tool(
+		"AutoLayoutButton",
+		"network",
+		"Auto layout",
+		_ctrl_key(KEY_L, true, true),
+	)
+	var _cl: int = _layout_button.pressed.connect(
+		func() -> void:
+			auto_layout_requested.emit(),
+	)
 	pos = _insert(menu, _layout_button, pos)
 	pos = _insert(menu, _make_separator(), pos)
 
@@ -164,7 +191,7 @@ func _ready() -> void:
 	var _cs: int = _snap_button.toggled.connect(
 		func(on: bool) -> void:
 			snapping_enabled = on
-			snap_toggled.emit(on)
+			snap_toggled.emit(on),
 	)
 	menu.add_child(_snap_button)
 	_minimap_button = _make_tool("MinimapButton", "map", "Show minimap", null)
@@ -172,7 +199,7 @@ func _ready() -> void:
 	var _cm: int = _minimap_button.toggled.connect(
 		func(on: bool) -> void:
 			set_minimap_intent(on)
-			minimap_toggled.emit(on)
+			minimap_toggled.emit(on),
 	)
 	menu.add_child(_minimap_button)
 	var _cr: int = resized.connect(_update_minimap)
@@ -183,13 +210,13 @@ func refresh_texts() -> void:
 	if _hand_button == null:
 		return
 	_hand_button.tooltip_text = (
-		tr("Hand tool — drag empty canvas to pan")
-		+ "\n"
-		+ tr("Hold Space to pan anywhere · Two fingers scroll · Ctrl + two fingers or pinch to zoom")
+		tr("Hand tool — drag empty canvas to pan") + "\n"
+		+ tr(
+			"Hold Space to pan anywhere · Two fingers scroll · Ctrl + two fingers or pinch to zoom"
+		)
 	)
 	_disconnect_button.tooltip_text = (
-		tr("Disconnect links of selected node")
-		+ "\n"
+		tr("Disconnect links of selected node") + "\n"
 		+ tr("Tip: drag a link off its input port to remove just that one.")
 	)
 
@@ -241,11 +268,25 @@ func open_add_menu_at_mouse() -> void:
 	if _add_menu == null:
 		return
 	_add_at_mouse = true
+	_add_mouse_graph_pos = local_to_graph(get_local_mouse_position())
 	var popup: PopupMenu = _add_menu.get_popup()
 	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var screen_pos: Vector2 = get_viewport().get_screen_transform() * mouse
 	var win: Window = get_window()
-	popup.popup(Rect2i(Vector2i(screen_pos) + (win.position if not win.is_embedded() else Vector2i.ZERO), Vector2i.ZERO))
+	popup.popup(
+		Rect2i(
+			Vector2i(screen_pos) + (win.position if not win.is_embedded() else Vector2i.ZERO),
+			Vector2i.ZERO,
+		)
+	)
+
+
+func get_add_mouse_graph_pos() -> Vector2:
+	return _add_mouse_graph_pos
+
+
+func _clear_add_at_mouse() -> void:
+	_add_at_mouse = false
 
 
 ## Graph (unzoomed) coordinates of a GraphEdit-local point.
@@ -274,7 +315,10 @@ func _make_tool(node_name: String, icon_name: String, tip: String, sc: Shortcut)
 	btn.tooltip_text = tip
 	btn.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(float(EvaEditorTheme.CANVAS_BTN), float(EvaEditorTheme.CANVAS_BTN))
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.CANVAS_BTN),
+		float(EvaEditorTheme.CANVAS_BTN),
+	)
 	if sc != null:
 		btn.shortcut = sc
 		btn.shortcut_in_tooltip = true
@@ -296,17 +340,31 @@ static func _insert(menu: HBoxContainer, child: Control, pos: int) -> int:
 
 
 static func _ctrl_key(key: Key, ctrl: bool, shift: bool) -> Shortcut:
-	var ev: InputEventKey = InputEventKey.new()
-	ev.keycode = key
-	ev.command_or_control_autoremap = ctrl
-	ev.shift_pressed = shift
+	return _keys([key], ctrl, shift)
+
+
+static func _keys(keys: Array[Key], ctrl: bool, shift: bool) -> Shortcut:
 	var sc: Shortcut = Shortcut.new()
-	sc.events = [ev]
+	var evs: Array = []
+	for key: Key in keys:
+		var ev: InputEventKey = InputEventKey.new()
+		ev.keycode = key
+		ev.command_or_control_autoremap = ctrl
+		ev.shift_pressed = shift
+		evs.append(ev)
+	sc.events = evs
 	return sc
 
 
 static func _add_menu_box(bg: Color) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(bg, Color.TRANSPARENT, 0, EvaEditorTheme.RADIUS, 8, 5)
+	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
+		bg,
+		Color.TRANSPARENT,
+		0,
+		EvaEditorTheme.RADIUS,
+		8,
+		5,
+	)
 	sb.content_margin_right = 26.0
 	return sb
 

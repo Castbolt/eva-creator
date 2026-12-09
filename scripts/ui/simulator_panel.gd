@@ -55,6 +55,16 @@ func _exit_tree() -> void:
 	stop_voice_playback()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_vars_table()
+
+
+func advance_if_waiting() -> void:
+	if _runner != null and _btn_next != null and not _btn_next.disabled:
+		_runner.advance()
+
+
 func play_voice_clip(wav_path: String) -> bool:
 	stop_voice_playback()
 	if wav_path.is_empty() or _voice_player == null:
@@ -170,7 +180,10 @@ func _build_ui() -> void:
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chip.tooltip_text = "Scenario language (change it in the top bar)"
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	chip.add_theme_stylebox_override("panel", EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_RAISED))
+	chip.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_RAISED),
+	)
 	_lang_chip_lbl = Label.new()
 	_lang_chip_lbl.text = _language.to_upper()
 	_lang_chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -249,7 +262,10 @@ func _make_tool(node_name: String, icon_name: String, tip: String, sc: Shortcut)
 	btn.tooltip_text = tip
 	btn.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(float(EvaEditorTheme.CANVAS_BTN), float(EvaEditorTheme.CANVAS_BTN))
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.CANVAS_BTN),
+		float(EvaEditorTheme.CANVAS_BTN),
+	)
 	if sc != null:
 		btn.shortcut = sc
 		btn.shortcut_in_tooltip = true
@@ -305,7 +321,12 @@ func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: 
 		var audio_row: HBoxContainer = HBoxContainer.new()
 		audio_row.add_theme_constant_override("separation", 6)
 
-		var play_btn: Button = _make_tool("PlayClipButton", "play", tr("Play clip (%s)") % _language, null)
+		var play_btn: Button = _make_tool(
+			"PlayClipButton",
+			"play",
+			tr("Play clip (%s)") % _language,
+			null,
+		)
 		var clip_cap: String = clip_path
 		var _cp: int = play_btn.pressed.connect(
 			func() -> void:

@@ -39,13 +39,22 @@ func _ready() -> void:
 	row.add_child(_message)
 
 	_errors = _make_item("ErrorsItem", "circle-x")
-	var _ce: int = _errors.pressed.connect(func() -> void: issues_clicked.emit())
+	var _ce: int = _errors.pressed.connect(
+		func() -> void:
+			issues_clicked.emit(),
+	)
 	row.add_child(_errors)
 	_warnings = _make_item("WarningsItem", "triangle-alert")
-	var _cw: int = _warnings.pressed.connect(func() -> void: issues_clicked.emit())
+	var _cw: int = _warnings.pressed.connect(
+		func() -> void:
+			issues_clicked.emit(),
+	)
 	row.add_child(_warnings)
 	_mcp = _make_item("McpItem", "plug")
-	var _cm: int = _mcp.pressed.connect(func() -> void: mcp_clicked.emit())
+	var _cm: int = _mcp.pressed.connect(
+		func() -> void:
+			mcp_clicked.emit(),
+	)
 	row.add_child(_mcp)
 
 	_version = Label.new()
@@ -113,7 +122,10 @@ func refresh_texts() -> void:
 	var warn_col: Color = EvaEditorTheme.TEXT_WARN if _warn_count > 0 else EvaEditorTheme.TEXT_MUTED
 	_tint(_errors, err_col)
 	_tint(_warnings, warn_col)
-	var counts_tip: String = tr("Errors: %d · Warnings: %d — click to show") % [_err_count, _warn_count]
+	var counts_tip: String = tr("Errors: %d · Warnings: %d — click to show") % [
+		_err_count,
+		_warn_count,
+	]
 	if not _validated:
 		counts_tip = tr("Run Validate (F7) to check the scenario.")
 	_errors.tooltip_text = counts_tip

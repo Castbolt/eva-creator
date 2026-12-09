@@ -8,17 +8,21 @@ const SPEECH_CHAR_LIMIT: int = 200
 const CHOICE_CHAR_LIMIT: int = 60
 
 
+static func _t(msgid: String) -> String:
+	return TranslationServer.translate(msgid)
+
+
 static func validate_project(project: StoryProject) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = []
 	if project == null:
-		issues.append(_issue(SEVERITY_ERROR, "", "", "NULL_PROJECT", "Проект не загружен."))
+		issues.append(_issue(SEVERITY_ERROR, "", "", "NULL_PROJECT", _t("No project is loaded.")))
 		return issues
 
 	_validate_registries(project, issues)
 
 	if project.episodes.is_empty():
 		issues.append(
-			_issue(SEVERITY_ERROR, "", "", "NO_EPISODES", "В проекте нет ни одного эпизода.")
+			_issue(SEVERITY_ERROR, "", "", "NO_EPISODES", _t("The project has no episodes."))
 		)
 		return issues
 
@@ -26,7 +30,13 @@ static func validate_project(project: StoryProject) -> Array[Dictionary]:
 	for ep: EpisodeDef in project.episodes:
 		if ep.id.strip_edges().is_empty():
 			issues.append(
-				_issue(SEVERITY_ERROR, ep.id, "", "EMPTY_EPISODE_ID", "Эпизод имеет пустой ID.")
+				_issue(
+					SEVERITY_ERROR,
+					ep.id,
+					"",
+					"EMPTY_EPISODE_ID",
+					_t("Episode has an empty ID."),
+				)
 			)
 		elif not EpisodeDef.is_valid_id(ep.id):
 			issues.append(
@@ -35,7 +45,9 @@ static func validate_project(project: StoryProject) -> Array[Dictionary]:
 					ep.id,
 					"",
 					"INVALID_EPISODE_ID",
-					"ID эпизода '%s' содержит недопустимые символы (допустимы A-Z, a-z, 0-9, _, -)."
+					_t(
+						"Episode ID '%s' contains invalid characters (allowed: A-Z, a-z, 0-9, _, -)."
+					)
 					% ep.id,
 				)
 			)
@@ -46,7 +58,7 @@ static func validate_project(project: StoryProject) -> Array[Dictionary]:
 					ep.id,
 					"",
 					"DUPLICATE_EPISODE_ID",
-					"Дублирующийся ID эпизода: '%s'." % ep.id,
+					_t("Duplicate episode ID: '%s'.") % ep.id,
 				)
 			)
 		else:
@@ -79,7 +91,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"EMPTY_ACTOR_ID",
-					"В справочнике есть актор с пустым ID.",
+					_t("The actors list has an entry with an empty ID."),
 				)
 			)
 		elif seen_actors.has(a.id):
@@ -89,7 +101,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"DUPLICATE_ACTOR_ID",
-					"Дублирующийся ID актора: '%s'." % a.id,
+					_t("Duplicate actor ID: '%s'.") % a.id,
 				)
 			)
 		else:
@@ -104,7 +116,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"EMPTY_VARIABLE_ID",
-					"В справочнике есть переменная с пустым ID.",
+					_t("The variables list has an entry with an empty ID."),
 				)
 			)
 		elif seen_vars.has(v.id):
@@ -114,7 +126,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"DUPLICATE_VARIABLE_ID",
-					"Дублирующийся ID переменной: '%s'." % v.id,
+					_t("Duplicate variable ID: '%s'.") % v.id,
 				)
 			)
 		else:
@@ -129,7 +141,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"EMPTY_COMMAND_ID",
-					"В справочнике есть команда с пустым ID.",
+					_t("The commands list has an entry with an empty ID."),
 				)
 			)
 		elif seen_cmds.has(c.id):
@@ -139,7 +151,7 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 					"",
 					"",
 					"DUPLICATE_COMMAND_ID",
-					"Дублирующийся ID команды: '%s'." % c.id,
+					_t("Duplicate command ID: '%s'.") % c.id,
 				)
 			)
 		else:
@@ -157,7 +169,7 @@ static func _validate_episode(
 	for n: NodeDef in ep.nodes:
 		if n.id.strip_edges().is_empty():
 			issues.append(
-				_issue(SEVERITY_ERROR, ep.id, n.id, "EMPTY_NODE_ID", "Узел имеет пустой ID.")
+				_issue(SEVERITY_ERROR, ep.id, n.id, "EMPTY_NODE_ID", _t("Node has an empty ID."))
 			)
 		elif not EpisodeDef.is_valid_id(n.id):
 			issues.append(
@@ -166,7 +178,7 @@ static func _validate_episode(
 					ep.id,
 					n.id,
 					"INVALID_NODE_ID",
-					"ID узла '%s' содержит недопустимые символы (допустимы A-Z, a-z, 0-9, _, -)."
+					_t("Node ID '%s' contains invalid characters (allowed: A-Z, a-z, 0-9, _, -).")
 					% n.id,
 				)
 			)
@@ -179,7 +191,7 @@ static func _validate_episode(
 					ep.id,
 					n.id,
 					"DUPLICATE_NODE_ID",
-					"Дублирующийся ID узла: '%s'." % n.id,
+					_t("Duplicate node ID: '%s'.") % n.id,
 				)
 			)
 		else:
@@ -195,7 +207,7 @@ static func _validate_episode(
 				ep.id,
 				"",
 				"MISSING_START",
-				"В эпизоде '%s' отсутствует узел START." % ep.id,
+				_t("Episode '%s' has no START node.") % ep.id,
 			)
 		)
 	elif start_nodes.size() > 1:
@@ -207,7 +219,8 @@ static func _validate_episode(
 					ep.id,
 					extra.id,
 					"MULTIPLE_START",
-					"В эпизоде '%s' более одного узла START (лишний: '%s')." % [ep.id, extra.id],
+					_t("Episode '%s' has more than one START node (extra: '%s').")
+					% [ep.id, extra.id],
 				)
 			)
 
@@ -224,7 +237,7 @@ static func _validate_episode(
 					ep.id,
 					c.from_node,
 					"DANGLING_CONNECTION",
-					"Связь '%s' -> '%s' указывает на несуществующий узел."
+					_t("Connection '%s' -> '%s' points to a missing node.")
 					% [c.from_node, c.to_node],
 				)
 			)
@@ -239,7 +252,8 @@ static func _validate_episode(
 					ep.id,
 					c.to_node,
 					"CONNECTION_TO_START",
-					"Связь '%s' -> '%s' не может входить в узел START." % [c.from_node, c.to_node],
+					_t("Connection '%s' -> '%s' cannot enter a START node.")
+					% [c.from_node, c.to_node],
 				)
 			)
 		if c.from_port < 0 or c.from_port >= from_nd.get_output_port_count() or c.to_port != 0:
@@ -249,7 +263,7 @@ static func _validate_episode(
 					ep.id,
 					c.from_node,
 					"INVALID_CONNECTION_PORT",
-					"Связь '%s':%d -> '%s':%d использует несуществующий порт."
+					_t("Connection '%s':%d -> '%s':%d uses a non-existent port.")
 					% [c.from_node, c.from_port, c.to_node, c.to_port],
 				)
 			)
@@ -287,7 +301,7 @@ static func _validate_episode(
 						ep.id,
 						n.id,
 						"UNREACHABLE_NODE",
-						"Узел '%s' недостижим от START." % n.id,
+						_t("Node '%s' is unreachable from START.") % n.id,
 					)
 				)
 
@@ -355,7 +369,7 @@ static func _dfs_instant_loop(
 							episode_id,
 							node_id,
 							"INSTANT_LOOP",
-							"Обнаружен мгновенный бесконечный цикл без паузы через '%s' -> '%s'."
+							_t("Instant infinite loop without a pause detected via '%s' -> '%s'.")
 							% [node_id, nxt],
 						)
 					)
@@ -379,7 +393,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"DEAD_END",
-						"Узел START '%s' не имеет исходящей связи." % n.id,
+						_t("START node '%s' has no outgoing connection.") % n.id,
 					)
 				)
 		NodeDef.TYPE_SPEECH:
@@ -390,7 +404,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"DEAD_END",
-						"Узел SPEECH '%s' — тупик (нет исходящей связи)." % n.id,
+						_t("SPEECH node '%s' is a dead end (no outgoing connection).") % n.id,
 					)
 				)
 			if n.text_ru.strip_edges().is_empty():
@@ -400,7 +414,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"EMPTY_SPEECH_TEXT",
-						"Узел SPEECH '%s' имеет пустой text_ru." % n.id,
+						_t("SPEECH node '%s' has empty text_ru.") % n.id,
 					)
 				)
 			elif n.text_ru.length() > SPEECH_CHAR_LIMIT:
@@ -410,7 +424,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"SPEECH_TOO_LONG",
-						"Реплика '%s' (RU) превышает %d знаков (%d)."
+						_t("Line '%s' (RU) exceeds %d characters (%d).")
 						% [n.id, SPEECH_CHAR_LIMIT, n.text_ru.length()],
 					)
 				)
@@ -421,7 +435,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"SPEECH_TOO_LONG",
-						"Реплика '%s' (EN) превышает %d знаков (%d)."
+						_t("Line '%s' (EN) exceeds %d characters (%d).")
 						% [n.id, SPEECH_CHAR_LIMIT, n.text_en.length()],
 					)
 				)
@@ -433,7 +447,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNKNOWN_ACTOR",
-						"Узел '%s' ссылается на несуществующего актора '%s'." % [n.id, n.actor_id],
+						_t("Node '%s' references missing actor '%s'.") % [n.id, n.actor_id],
 					)
 				)
 			elif not n.emotion.is_empty() and not actor.has_emotion(n.emotion):
@@ -443,7 +457,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNKNOWN_EMOTION",
-						"Узел '%s': эмоция '%s' отсутствует у актора '%s'."
+						_t("Node '%s': emotion '%s' is not defined for actor '%s'.")
 						% [n.id, n.emotion, n.actor_id],
 					)
 				)
@@ -455,7 +469,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"EMPTY_CHOICES",
-						"Узел CHOICE '%s' не содержит вариантов ответа." % n.id,
+						_t("CHOICE node '%s' has no options.") % n.id,
 					)
 				)
 			var seen_choice_ids: Dictionary[String, bool] = { }
@@ -471,7 +485,7 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"DUPLICATE_CHOICE_ID",
-							"Узел CHOICE '%s': дублирующийся ID варианта '%s'." % [n.id, eff_oid],
+							_t("CHOICE node '%s': duplicate option ID '%s'.") % [n.id, eff_oid],
 						)
 					)
 				else:
@@ -489,7 +503,7 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"EMPTY_CHOICE_TEXT",
-							"Узел CHOICE '%s', вариант #%d: пустой text_ru." % [n.id, i + 1],
+							_t("CHOICE node '%s', option #%d: empty text_ru.") % [n.id, i + 1],
 						)
 					)
 				elif txt_ru.length() > CHOICE_CHAR_LIMIT:
@@ -499,7 +513,7 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"CHOICE_TOO_LONG",
-							"Узел CHOICE '%s', вариант #%d (RU) превышает %d знаков (%d)."
+							_t("CHOICE node '%s', option #%d (RU) exceeds %d characters (%d).")
 							% [n.id, i + 1, CHOICE_CHAR_LIMIT, txt_ru.length()],
 						)
 					)
@@ -510,7 +524,7 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"CHOICE_TOO_LONG",
-							"Узел CHOICE '%s', вариант #%d (EN) превышает %d знаков (%d)."
+							_t("CHOICE node '%s', option #%d (EN) exceeds %d characters (%d).")
 							% [n.id, i + 1, CHOICE_CHAR_LIMIT, txt_en.length()],
 						)
 					)
@@ -523,7 +537,8 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"UNCONNECTED_PORT",
-							"Узел CHOICE '%s': выходной порт #%d не подключён." % [n.id, i + 1],
+							_t("CHOICE node '%s': output port #%d is not connected.")
+							% [n.id, i + 1],
 						)
 					)
 			if not n.choices.is_empty() and not has_unconditional_option:
@@ -533,7 +548,9 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"NO_UNCONDITIONAL_CHOICE",
-						"Узел CHOICE '%s': у всех вариантов заданы условия — при их ложности не останется доступных вариантов."
+						_t(
+							"CHOICE node '%s': every option has a condition — if all are false, no option will be available."
+						)
 						% n.id,
 					)
 				)
@@ -548,7 +565,8 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"EMPTY_BRANCH_CONDITION",
-							"Узел BRANCH '%s': ветка #%d имеет пустое условие." % [n.id, i + 1],
+							_t("BRANCH node '%s': branch #%d has an empty condition.")
+							% [n.id, i + 1],
 						)
 					)
 				else:
@@ -560,7 +578,8 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"UNCONNECTED_PORT",
-							"Узел BRANCH '%s': порт ветки #%d не подключён." % [n.id, i + 1],
+							_t("BRANCH node '%s': branch port #%d is not connected.")
+							% [n.id, i + 1],
 						)
 					)
 			var else_port: int = n.branches.size()
@@ -571,7 +590,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNCONNECTED_PORT",
-						"Узел BRANCH '%s': порт 'else' не подключён." % n.id,
+						_t("BRANCH node '%s': 'else' port is not connected.") % n.id,
 					)
 				)
 		NodeDef.TYPE_SET_VAR:
@@ -582,7 +601,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"DEAD_END",
-						"Узел SET_VAR '%s' — тупик (нет исходящей связи)." % n.id,
+						_t("SET_VAR node '%s' is a dead end (no outgoing connection).") % n.id,
 					)
 				)
 			var vdef: VarDef = project.get_variable(n.var_id)
@@ -593,8 +612,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNKNOWN_VARIABLE",
-						"Узел SET_VAR '%s' ссылается на несуществующую переменную '%s'."
-						% [n.id, n.var_id],
+						_t("SET_VAR node '%s' references missing variable '%s'.") % [n.id, n.var_id],
 					)
 				)
 			if not NodeDef.VALID_OPS.has(n.op):
@@ -604,7 +622,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"INVALID_OP",
-						"Узел SET_VAR '%s' использует недопустимый оператор '%s'." % [n.id, n.op],
+						_t("SET_VAR node '%s' uses an invalid operator '%s'.") % [n.id, n.op],
 					)
 				)
 			elif vdef != null:
@@ -618,7 +636,9 @@ static func _validate_node(
 							ep.id,
 							n.id,
 							"INCOMPATIBLE_OP",
-							"Узел SET_VAR '%s': оператор '%s' несовместим с типом '%s' переменной '%s'."
+							_t(
+								"SET_VAR node '%s': operator '%s' is incompatible with type '%s' of variable '%s'."
+							)
 							% [n.id, n.op, vdef.var_type, vdef.id],
 						)
 					)
@@ -630,7 +650,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"DEAD_END",
-						"Узел COMMAND '%s' — тупик (нет исходящей связи)." % n.id,
+						_t("COMMAND node '%s' is a dead end (no outgoing connection).") % n.id,
 					)
 				)
 			if not project.has_command(n.command_id):
@@ -640,7 +660,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNKNOWN_COMMAND",
-						"Узел COMMAND '%s' ссылается на несуществующую команду '%s'."
+						_t("COMMAND node '%s' references missing command '%s'.")
 						% [n.id, n.command_id],
 					)
 				)
@@ -651,7 +671,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"INVALID_PAYLOAD_JSON",
-						"Узел COMMAND '%s': некорректный JSON в payload_json." % n.id,
+						_t("COMMAND node '%s': invalid JSON in payload_json.") % n.id,
 					)
 				)
 		NodeDef.TYPE_END:
@@ -662,7 +682,7 @@ static func _validate_node(
 						ep.id,
 						n.id,
 						"UNKNOWN_NEXT_EPISODE",
-						"Узел END '%s' ссылается на несуществующий эпизод '%s'."
+						_t("END node '%s' references missing episode '%s'.")
 						% [n.id, n.next_episode_id],
 					)
 				)
@@ -685,7 +705,7 @@ static func _validate_condition(
 				episode_id,
 				node_id,
 				"INVALID_CONDITION",
-				"Узел '%s': некорректный синтаксис условия '%s'." % [node_id, cond],
+				_t("Node '%s': invalid condition syntax '%s'.") % [node_id, cond],
 			)
 		)
 		return
@@ -697,8 +717,7 @@ static func _validate_condition(
 				episode_id,
 				node_id,
 				"UNKNOWN_VARIABLE",
-				"Узел '%s': условие ссылается на несуществующую переменную '%s'."
-				% [node_id, var_id],
+				_t("Node '%s': condition references missing variable '%s'.") % [node_id, var_id],
 			)
 		)
 

@@ -136,7 +136,11 @@ static func italic_font() -> Font:
 	if _italic_font == null:
 		_italic_font = FontVariation.new()
 		_italic_font.base_font = base_font()
-		_italic_font.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(0.2, 1.0), Vector2.ZERO)
+		_italic_font.variation_transform = Transform2D(
+			Vector2(1.0, 0.0),
+			Vector2(0.2, 1.0),
+			Vector2.ZERO,
+		)
 	return _italic_font
 
 
@@ -241,7 +245,11 @@ static func build_theme() -> Theme:
 	var input_focus: StyleBoxFlat = make_flat_box(BG_INPUT, ACCENT_STRONG, 1, 5, 8, 5)
 
 	theme.set_stylebox("panel", "PanelContainer", panel_sb)
-	theme.set_stylebox("panel", "TabContainer", make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 0, 8, 8))
+	theme.set_stylebox(
+		"panel",
+		"TabContainer",
+		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 0, 8, 8),
+	)
 	for type_name: String in ["Button", "OptionButton", "MenuButton", "CheckBox", "CheckButton"]:
 		theme.set_stylebox("focus", type_name, StyleBoxEmpty.new())
 	theme.set_stylebox("normal", "Button", btn_normal)
@@ -267,10 +275,22 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("panel", "ItemList", make_empty_box(0, 2))
 	theme.set_stylebox("focus", "ItemList", StyleBoxEmpty.new())
 	theme.set_stylebox("selected", "ItemList", make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5))
-	theme.set_stylebox("selected_focus", "ItemList", make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5))
+	theme.set_stylebox(
+		"selected_focus",
+		"ItemList",
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5),
+	)
 	theme.set_stylebox("hovered", "ItemList", make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, 5))
-	theme.set_stylebox("hovered_selected", "ItemList", make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5))
-	theme.set_stylebox("hovered_selected_focus", "ItemList", make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5))
+	theme.set_stylebox(
+		"hovered_selected",
+		"ItemList",
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5),
+	)
+	theme.set_stylebox(
+		"hovered_selected_focus",
+		"ItemList",
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5),
+	)
 	theme.set_stylebox("cursor", "ItemList", StyleBoxEmpty.new())
 	theme.set_stylebox("cursor_unfocused", "ItemList", StyleBoxEmpty.new())
 	theme.set_constant("v_separation", "ItemList", 6)
@@ -325,9 +345,21 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 		var pad: int = spec[3]
 		theme.set_type_variation(var_name, base)
 		theme.set_stylebox("normal", var_name, make_empty_box(pad, pad))
-		theme.set_stylebox("hover", var_name, make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS, pad, pad))
-		theme.set_stylebox("pressed", var_name, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, pad, pad))
-		theme.set_stylebox("hover_pressed", var_name, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, pad, pad))
+		theme.set_stylebox(
+			"hover",
+			var_name,
+			make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS, pad, pad),
+		)
+		theme.set_stylebox(
+			"pressed",
+			var_name,
+			make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, pad, pad),
+		)
+		theme.set_stylebox(
+			"hover_pressed",
+			var_name,
+			make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, pad, pad),
+		)
 		theme.set_stylebox("disabled", var_name, make_empty_box(pad, pad))
 		theme.set_stylebox("focus", var_name, StyleBoxEmpty.new())
 		theme.set_constant("icon_max_width", var_name, icon_size)
@@ -337,18 +369,42 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 
 	theme.set_type_variation(VAR_MENU_TEXT_BUTTON, &"Button")
 	theme.set_stylebox("normal", VAR_MENU_TEXT_BUTTON, make_empty_box(10, 5))
-	theme.set_stylebox("hover", VAR_MENU_TEXT_BUTTON, make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS, 10, 5))
-	theme.set_stylebox("pressed", VAR_MENU_TEXT_BUTTON, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5))
-	theme.set_stylebox("hover_pressed", VAR_MENU_TEXT_BUTTON, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5))
+	theme.set_stylebox(
+		"hover",
+		VAR_MENU_TEXT_BUTTON,
+		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_MENU_TEXT_BUTTON,
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+	)
+	theme.set_stylebox(
+		"hover_pressed",
+		VAR_MENU_TEXT_BUTTON,
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+	)
 	theme.set_stylebox("focus", VAR_MENU_TEXT_BUTTON, StyleBoxEmpty.new())
 	theme.set_color("font_color", VAR_MENU_TEXT_BUTTON, TEXT_PRIMARY)
 	theme.set_color("font_pressed_color", VAR_MENU_TEXT_BUTTON, TEXT_PRIMARY)
 
 	theme.set_type_variation(VAR_STATUS_ITEM, &"Button")
 	theme.set_stylebox("normal", VAR_STATUS_ITEM, make_empty_box(5, 1))
-	theme.set_stylebox("hover", VAR_STATUS_ITEM, make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, 4, 5, 1))
-	theme.set_stylebox("pressed", VAR_STATUS_ITEM, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 4, 5, 1))
-	theme.set_stylebox("hover_pressed", VAR_STATUS_ITEM, make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 4, 5, 1))
+	theme.set_stylebox(
+		"hover",
+		VAR_STATUS_ITEM,
+		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, 4, 5, 1),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_STATUS_ITEM,
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 4, 5, 1),
+	)
+	theme.set_stylebox(
+		"hover_pressed",
+		VAR_STATUS_ITEM,
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 4, 5, 1),
+	)
 	theme.set_stylebox("focus", VAR_STATUS_ITEM, StyleBoxEmpty.new())
 	theme.set_font_size("font_size", VAR_STATUS_ITEM, FONT_SIZE_SMALL)
 	theme.set_constant("icon_max_width", VAR_STATUS_ITEM, ICON_SIZE_STATUS)
@@ -359,10 +415,26 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 	theme.set_color("icon_hover_color", VAR_STATUS_ITEM, TEXT_PRIMARY)
 
 	theme.set_type_variation(VAR_PRIMARY_BUTTON, &"Button")
-	theme.set_stylebox("normal", VAR_PRIMARY_BUTTON, make_flat_box(ACCENT_STRONG, Color.TRANSPARENT, 0, 5, 14, 5))
-	theme.set_stylebox("hover", VAR_PRIMARY_BUTTON, make_flat_box(ACCENT_STRONG.lightened(0.12), Color.TRANSPARENT, 0, 5, 14, 5))
-	theme.set_stylebox("pressed", VAR_PRIMARY_BUTTON, make_flat_box(ACCENT_STRONG.darkened(0.12), Color.TRANSPARENT, 0, 5, 14, 5))
-	theme.set_stylebox("disabled", VAR_PRIMARY_BUTTON, make_flat_box(BG_RAISED, Color.TRANSPARENT, 0, 5, 14, 5))
+	theme.set_stylebox(
+		"normal",
+		VAR_PRIMARY_BUTTON,
+		make_flat_box(ACCENT_STRONG, Color.TRANSPARENT, 0, 5, 14, 5),
+	)
+	theme.set_stylebox(
+		"hover",
+		VAR_PRIMARY_BUTTON,
+		make_flat_box(ACCENT_STRONG.lightened(0.12), Color.TRANSPARENT, 0, 5, 14, 5),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_PRIMARY_BUTTON,
+		make_flat_box(ACCENT_STRONG.darkened(0.12), Color.TRANSPARENT, 0, 5, 14, 5),
+	)
+	theme.set_stylebox(
+		"disabled",
+		VAR_PRIMARY_BUTTON,
+		make_flat_box(BG_RAISED, Color.TRANSPARENT, 0, 5, 14, 5),
+	)
 	theme.set_color("font_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 
 	theme.set_type_variation(VAR_LINK_BUTTON, &"Button")
@@ -390,7 +462,11 @@ static func _add_panels(theme: Theme) -> void:
 	theme.set_stylebox("panel", VAR_STATUS_BAR, status_sb)
 
 	theme.set_type_variation(VAR_SIDE_PANEL, &"PanelContainer")
-	theme.set_stylebox("panel", VAR_SIDE_PANEL, make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 0, 0, 0))
+	theme.set_stylebox(
+		"panel",
+		VAR_SIDE_PANEL,
+		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
 
 
 static func _add_labels(theme: Theme) -> void:
@@ -407,7 +483,11 @@ static func _add_popups(theme: Theme) -> void:
 	popup_sb.shadow_color = SHADOW
 	popup_sb.shadow_size = 8
 	theme.set_stylebox("panel", "PopupMenu", popup_sb)
-	theme.set_stylebox("hover", "PopupMenu", make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5, 6, 2))
+	theme.set_stylebox(
+		"hover",
+		"PopupMenu",
+		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, 5, 6, 2),
+	)
 	var sep_sb: StyleBoxLine = StyleBoxLine.new()
 	sep_sb.color = BORDER_SUBTLE
 	sep_sb.grow_begin = -4.0
@@ -445,7 +525,11 @@ static func _add_popups(theme: Theme) -> void:
 	theme.set_color("title_color", "Window", TEXT_PRIMARY)
 	theme.set_icon("close", "Window", icon("x"))
 	theme.set_icon("close_pressed", "Window", icon("x"))
-	theme.set_stylebox("panel", "AcceptDialog", make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 10, 16, 14))
+	theme.set_stylebox(
+		"panel",
+		"AcceptDialog",
+		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, 10, 16, 14),
+	)
 
 
 static func _add_tabs(theme: Theme) -> void:
@@ -478,14 +562,26 @@ static func _add_tabs(theme: Theme) -> void:
 	icon_sel.border_width_bottom = 2
 	theme.set_stylebox("tab_selected", VAR_ICON_TABS, icon_sel)
 	theme.set_stylebox("tab_unselected", VAR_ICON_TABS, make_empty_box(11, 8))
-	theme.set_stylebox("tab_hovered", VAR_ICON_TABS, make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, 4, 11, 8))
+	theme.set_stylebox(
+		"tab_hovered",
+		VAR_ICON_TABS,
+		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, 4, 11, 8),
+	)
 	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 8))
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
 
 
 static func _add_graph(theme: Theme) -> void:
-	theme.set_stylebox("panel", "GraphEdit", make_flat_box(BG_CANVAS, Color.TRANSPARENT, 0, 0, 0, 0))
-	theme.set_stylebox("panel_focus", "GraphEdit", make_flat_box(BG_CANVAS, Color.TRANSPARENT, 0, 0, 0, 0))
+	theme.set_stylebox(
+		"panel",
+		"GraphEdit",
+		make_flat_box(BG_CANVAS, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
+	theme.set_stylebox(
+		"panel_focus",
+		"GraphEdit",
+		make_flat_box(BG_CANVAS, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
 	theme.set_color("grid_minor", "GraphEdit", GRID_MINOR)
 	theme.set_color("grid_major", "GraphEdit", GRID_MAJOR)
 	var menu_sb: StyleBoxFlat = make_flat_box(BG_CANVAS_TOOLBAR, BORDER_SUBTLE, 1, 8, 4, 4)
@@ -525,7 +621,11 @@ static func _add_misc(theme: Theme) -> void:
 	)
 	theme.set_icon("grabber", "HSplitContainer", empty_tex)
 	theme.set_icon("grabber", "VSplitContainer", empty_tex)
-	theme.set_stylebox("background", "ProgressBar", make_flat_box(BG_RAISED, Color.TRANSPARENT, 0, 3, 0, 0))
+	theme.set_stylebox(
+		"background",
+		"ProgressBar",
+		make_flat_box(BG_RAISED, Color.TRANSPARENT, 0, 3, 0, 0),
+	)
 	theme.set_stylebox("fill", "ProgressBar", make_flat_box(ACCENT, Color.TRANSPARENT, 0, 3, 0, 0))
 	theme.set_color("font_color", "CheckBox", TEXT_PRIMARY)
 	theme.set_color("font_color", "CheckButton", TEXT_PRIMARY)

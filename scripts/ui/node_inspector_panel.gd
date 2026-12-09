@@ -118,7 +118,10 @@ func _rebuild_ui() -> void:
 	header.add_theme_constant_override("separation", 8)
 	var chip: PanelContainer = PanelContainer.new()
 	chip.name = "TypeChip"
-	chip.add_theme_stylebox_override("panel", EvaEditorTheme.make_chip_box(EvaEditorTheme.get_node_header_color(_node.node_type)))
+	chip.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.get_node_header_color(_node.node_type)),
+	)
 	var chip_lbl: Label = _data_label(EvaEditorTheme.get_node_type_label(_node.node_type))
 	chip_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
 	chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
@@ -317,7 +320,12 @@ func _add_speech_text(lang: String, caption: String, value: String, optional_emp
 	head.add_child(spacer)
 	var counter: Label = _data_label("")
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
-	_update_counter_label(counter, value.length(), EvaGraphValidator.SPEECH_CHAR_LIMIT, optional_empty)
+	_update_counter_label(
+		counter,
+		value.length(),
+		EvaGraphValidator.SPEECH_CHAR_LIMIT,
+		optional_empty,
+	)
 	head.add_child(counter)
 	_content.add_child(head)
 
@@ -329,7 +337,12 @@ func _add_speech_text(lang: String, caption: String, value: String, optional_emp
 				_node.text_ru = edit.text
 			else:
 				_node.text_en = edit.text
-			_update_counter_label(counter, edit.text.length(), EvaGraphValidator.SPEECH_CHAR_LIMIT, optional_empty)
+			_update_counter_label(
+				counter,
+				edit.text.length(),
+				EvaGraphValidator.SPEECH_CHAR_LIMIT,
+				optional_empty,
+			)
 			node_modified.emit(_node.id),
 	)
 	_content.add_child(edit)
@@ -399,7 +412,12 @@ func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: Stri
 	var counter: Label = _data_label("")
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	var optional_empty: bool = lang == "en"
-	_update_counter_label(counter, value.length(), EvaGraphValidator.CHOICE_CHAR_LIMIT, optional_empty)
+	_update_counter_label(
+		counter,
+		value.length(),
+		EvaGraphValidator.CHOICE_CHAR_LIMIT,
+		optional_empty,
+	)
 	head.add_child(counter)
 	parent.add_child(head)
 	var edit: TextEdit = _make_text_edit(value, OPTION_TEXT_MIN_H)
@@ -407,7 +425,12 @@ func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: Stri
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
 			_node.choices[idx]["text_%s" % lang] = edit.text
-			_update_counter_label(counter, edit.text.length(), EvaGraphValidator.CHOICE_CHAR_LIMIT, optional_empty)
+			_update_counter_label(
+				counter,
+				edit.text.length(),
+				EvaGraphValidator.CHOICE_CHAR_LIMIT,
+				optional_empty,
+			)
 			node_modified.emit(_node.id),
 	)
 	parent.add_child(edit)
@@ -456,7 +479,9 @@ func _build_branch_fields() -> void:
 	var _cadd: int = add_btn.pressed.connect(
 		func() -> void:
 			var old_else_port: int = _node.branches.size()
-			_node.branches.append({ "label": "Branch %d" % (_node.branches.size() + 1), "condition": "" })
+			_node.branches.append(
+				{ "label": "Branch %d" % (_node.branches.size() + 1), "condition": "" }
+			)
 			# Shift the existing else connection to the new last port.
 			for conn: ConnectionDef in _episode.connections:
 				if conn.from_node == _node.id and conn.from_port == old_else_port:
@@ -472,7 +497,14 @@ func _add_port_card(caption: String, remove_tip: String, on_remove: Callable) ->
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_flat_box(EvaEditorTheme.BG_CARD, EvaEditorTheme.BORDER_SUBTLE, 1, EvaEditorTheme.RADIUS, 8, 8),
+		EvaEditorTheme.make_flat_box(
+			EvaEditorTheme.BG_CARD,
+			EvaEditorTheme.BORDER_SUBTLE,
+			1,
+			EvaEditorTheme.RADIUS,
+			8,
+			8,
+		),
 	)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -521,7 +553,10 @@ func _make_icon_button(icon_name: String, tip: String) -> Button:
 	btn.tooltip_text = tip
 	btn.theme_type_variation = EvaEditorTheme.VAR_INLINE_TOOL_BUTTON
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(float(EvaEditorTheme.INLINE_BTN), float(EvaEditorTheme.INLINE_BTN))
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.INLINE_BTN),
+		float(EvaEditorTheme.INLINE_BTN),
+	)
 	return btn
 
 
@@ -538,7 +573,10 @@ func _make_preview_pill() -> PanelContainer:
 	var pill: PanelContainer = PanelContainer.new()
 	pill.name = "PreviewPill"
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill.add_theme_stylebox_override("panel", EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_SELECTED))
+	pill.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_SELECTED),
+	)
 	var lbl: Label = Label.new()
 	lbl.text = "PREVIEW"
 	lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())

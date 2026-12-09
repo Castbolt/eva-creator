@@ -154,7 +154,10 @@ func _input(event: InputEvent) -> void:
 	var key_ev: InputEventKey = event as InputEventKey
 	if not key_ev.pressed or key_ev.echo or key_ev.keycode != KEY_Y:
 		return
-	if not (key_ev.ctrl_pressed or key_ev.meta_pressed) or key_ev.shift_pressed or key_ev.alt_pressed:
+	if (
+		not (key_ev.ctrl_pressed or key_ev.meta_pressed)
+		or key_ev.shift_pressed or key_ev.alt_pressed
+	):
 		return
 	if _text_input_focused():
 		return
@@ -180,14 +183,36 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_quit()
 	elif ctrl and not key_ev.shift_pressed and key_ev.keycode >= KEY_1 and key_ev.keycode <= KEY_5:
 		_left_panel.current_tab = int(key_ev.keycode - KEY_1)
-	elif ctrl and (key_ev.keycode == KEY_EQUAL or key_ev.keycode == KEY_PLUS or key_ev.keycode == KEY_KP_ADD):
+	elif (
+		ctrl
+		and (
+			key_ev.keycode == KEY_EQUAL or key_ev.keycode == KEY_PLUS
+			or key_ev.keycode == KEY_KP_ADD
+		)
+	):
 		_graph_edit.zoom = minf(_graph_edit.zoom * _graph_edit.zoom_step, _graph_edit.zoom_max)
 	elif ctrl and (key_ev.keycode == KEY_MINUS or key_ev.keycode == KEY_KP_SUBTRACT):
 		_graph_edit.zoom = maxf(_graph_edit.zoom / _graph_edit.zoom_step, _graph_edit.zoom_min)
 	elif ctrl and (key_ev.keycode == KEY_0 or key_ev.keycode == KEY_KP_0):
 		_graph_edit.zoom = 1.0
-	elif key_ev.shift_pressed and not ctrl and key_ev.keycode == KEY_A and _pointer_over_canvas():
+	elif (
+		key_ev.shift_pressed and not ctrl and not key_ev.alt_pressed
+		and key_ev.keycode == KEY_A and not _text_input_focused() and _pointer_over_canvas()
+	):
 		_graph_edit.open_add_menu_at_mouse()
+	elif (
+		not ctrl and not key_ev.shift_pressed and not key_ev.alt_pressed
+		and not _text_input_focused() and _is_canvas_focused()
+		and key_ev.keycode >= KEY_1 and key_ev.keycode <= KEY_6
+	):
+		var type_idx: int = int(key_ev.keycode - KEY_1)
+		_add_new_node(EvaGraphEdit.ADD_MENU_TYPES[type_idx], false)
+	elif (
+		not ctrl and not key_ev.shift_pressed and not key_ev.alt_pressed
+		and not _text_input_focused() and _right_tabs.current_tab == 1
+		and (key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER)
+	):
+		_simulator_panel.advance_if_waiting()
 	else:
 		handled = false
 	if handled:
@@ -406,7 +431,9 @@ func refresh_texts() -> void:
 	_help_menu.text = tr("Help")
 	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
 		_lang_opt.set_item_text(i, tr(str(SCENARIO_LANGUAGE_ITEMS[i][1])))
-	_lang_opt.tooltip_text = tr("Scenario language — canvas preview, simulator and Voice Job export")
+	_lang_opt.tooltip_text = tr(
+		"Scenario language — canvas preview, simulator and Voice Job export"
+	)
 	_update_history_buttons()
 	_sync_language_picker()
 	_refresh_doc_title()
@@ -467,7 +494,9 @@ func undo_last_action() -> bool:
 	var snap: Dictionary = _history.undo()
 	_restore_snapshot(snap)
 	_set_dirty(true)
-	_set_status(tr("Undone: %s") % undone_label if not undone_label.is_empty() else tr("Action undone."))
+	_set_status(
+		tr("Undone: %s") % undone_label if not undone_label.is_empty() else tr("Action undone.")
+	)
 	return true
 
 
@@ -478,7 +507,9 @@ func redo_last_action() -> bool:
 	var snap: Dictionary = _history.redo()
 	_restore_snapshot(snap)
 	_set_dirty(true)
-	_set_status(tr("Redone: %s") % redone_label if not redone_label.is_empty() else tr("Action redone."))
+	_set_status(
+		tr("Redone: %s") % redone_label if not redone_label.is_empty() else tr("Action redone.")
+	)
 	return true
 
 
@@ -580,7 +611,8 @@ func export_scenario_to(target_dir: String) -> Dictionary:
 		if errs > 0:
 			_left_panel.show_issues_tab()
 			_set_status(
-				tr("Exported with %d validation errors (%d files): %s") % [errs, files_arr.size(), target_dir]
+				tr("Exported with %d validation errors (%d files): %s")
+				% [errs, files_arr.size(), target_dir]
 			)
 		else:
 			_set_status(tr("Exported %d files: %s") % [files_arr.size(), target_dir])
@@ -600,7 +632,9 @@ func export_voice_job_to(output_path: String, options: Dictionary = { }) -> Dict
 			]
 		)
 	else:
-		_set_status(tr("Voice Job export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown")))
+		_set_status(
+			tr("Voice Job export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown"))
+		)
 	return res
 
 
@@ -846,7 +880,8 @@ func mcp_on_connection_changed(
 	var action_lbl: String = "connect" if added else "disconnect"
 	push_history_checkpoint("MCP: %s %s -> %s" % [action_lbl, from_node, to_node])
 	_set_status(
-		(tr("MCP: connected %s -> %s") if added else tr("MCP: disconnected %s -> %s")) % [from_node, to_node]
+		(tr("MCP: connected %s -> %s") if added else tr("MCP: disconnected %s -> %s"))
+		% [from_node, to_node]
 	)
 
 
@@ -983,7 +1018,7 @@ func _add_new_node(node_type: String, at_mouse: bool = false) -> void:
 		(_graph_edit.scroll_offset + Vector2(220.0, 180.0)) / maxf(_graph_edit.zoom, 0.25)
 	)
 	if at_mouse:
-		pos = _graph_edit.local_to_graph(_graph_edit.get_local_mouse_position())
+		pos = _graph_edit.get_add_mouse_graph_pos()
 		if _graph_edit.snapping_enabled and _graph_edit.snapping_distance > 0:
 			pos = pos.snapped(Vector2.ONE * float(_graph_edit.snapping_distance))
 	var nd: NodeDef = NodeDef.create(nid, node_type, pos)
@@ -1091,7 +1126,9 @@ func _on_import_csv_selected(path: String) -> void:
 		EvaJsonUtil.get_str(res, "delimiter", ",")
 	)
 	var rows_n: int = EvaJsonUtil.get_int(res, "row_count", 0)
-	_set_status(tr("Imported CSV (%s, delimiter %s, %d rows): %s") % [enc, delim, rows_n, path.get_file()])
+	_set_status(
+		tr("Imported CSV (%s, delimiter %s, %d rows): %s") % [enc, delim, rows_n, path.get_file()]
+	)
 
 
 func _on_export_dir_selected(dir_path: String) -> void:
@@ -1273,7 +1310,10 @@ func _build_layout() -> void:
 	var _cmut: int = _left_panel.project_mutated.connect(_on_project_mutated)
 	var _ciss: int = _left_panel.issue_selected.connect(focus_node)
 	var _cmsg: int = _left_panel.status_message.connect(_set_status)
-	var _ctab: int = _left_panel.tab_changed.connect(func(tab: int) -> void: _settings.set_left_tab(tab))
+	var _ctab: int = _left_panel.tab_changed.connect(
+		func(tab: int) -> void:
+			_settings.set_left_tab(tab),
+	)
 	_outer_split.add_child(_left_panel)
 
 	_inner_split = HSplitContainer.new()
@@ -1308,8 +1348,14 @@ func _build_layout() -> void:
 	var _cg8: int = _graph_edit.delete_node_requested.connect(_on_delete_selected_node)
 	var _cg9: int = _graph_edit.disconnect_requested.connect(_on_disconnect_selected_pressed)
 	var _cg10: int = _graph_edit.auto_layout_requested.connect(_on_auto_layout_pressed)
-	var _cg11: int = _graph_edit.snap_toggled.connect(func(on: bool) -> void: _settings.set_snap(on))
-	var _cg12: int = _graph_edit.minimap_toggled.connect(func(on: bool) -> void: _settings.set_minimap(on))
+	var _cg11: int = _graph_edit.snap_toggled.connect(
+		func(on: bool) -> void:
+			_settings.set_snap(on),
+	)
+	var _cg12: int = _graph_edit.minimap_toggled.connect(
+		func(on: bool) -> void:
+			_settings.set_minimap(on),
+	)
 	_center_column.add_child(_graph_edit)
 
 	_right_tabs = TabContainer.new()
@@ -1319,7 +1365,10 @@ func _build_layout() -> void:
 	_right_tabs.focus_mode = Control.FOCUS_NONE
 	_right_tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
 	_inner_split.add_child(_right_tabs)
-	var _crt: int = _right_tabs.tab_changed.connect(func(tab: int) -> void: _settings.set_right_tab(tab))
+	var _crt: int = _right_tabs.tab_changed.connect(
+		func(tab: int) -> void:
+			_settings.set_right_tab(tab),
+	)
 
 	_inspector_panel = NodeInspectorPanel.new()
 	var _ci1: int = _inspector_panel.node_modified.connect(_on_node_modified)
@@ -1332,16 +1381,21 @@ func _build_layout() -> void:
 	_simulator_panel.set_split_ratio(_settings.get_sim_split())
 	var _cs1: int = _simulator_panel.active_node_changed.connect(_on_sim_active_node_changed)
 	var _cs2: int = _simulator_panel.split_ratio_changed.connect(
-		func(ratio: float) -> void: _settings.set_sim_split(ratio)
+		func(ratio: float) -> void:
+			_settings.set_sim_split(ratio),
 	)
 	_right_tabs.add_child(_simulator_panel)
 	_right_tabs.set_tab_title(1, "Simulator")
 
 	_status_bar = EvaStatusBar.new()
 	root_vbox.add_child(_status_bar)
-	var _csi: int = _status_bar.issues_clicked.connect(func() -> void: _left_panel.show_issues_tab())
+	var _csi: int = _status_bar.issues_clicked.connect(
+		func() -> void:
+			_left_panel.show_issues_tab(),
+	)
 	var _csm: int = _status_bar.mcp_clicked.connect(
-		func() -> void: open_settings_dialog(EvaSettingsDialog.SECTION_MCP)
+		func() -> void:
+			open_settings_dialog(EvaSettingsDialog.SECTION_MCP),
 	)
 
 
@@ -1363,7 +1417,10 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_main_menu.theme_type_variation = EvaEditorTheme.VAR_MENU_TOOL_BUTTON
 	_main_menu.focus_mode = Control.FOCUS_NONE
 	_main_menu.flat = true
-	_main_menu.custom_minimum_size = Vector2(float(EvaEditorTheme.ICON_BTN), float(EvaEditorTheme.ICON_BTN))
+	_main_menu.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.ICON_BTN),
+		float(EvaEditorTheme.ICON_BTN),
+	)
 	row.add_child(_main_menu)
 	_build_main_menu()
 	row.add_child(_make_top_separator())
@@ -1371,9 +1428,15 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_btn_new = _make_top_button("NewButton", "file-plus", "New project", _key(KEY_N, true, false))
 	var _c1: int = _btn_new.pressed.connect(_on_new_project)
 	row.add_child(_btn_new)
-	_btn_open = _make_top_button("OpenButton", "folder-open", "Open project…", _key(KEY_O, true, false))
+	_btn_open = _make_top_button(
+		"OpenButton",
+		"folder-open",
+		"Open project…",
+		_key(KEY_O, true, false),
+	)
 	var _c2: int = _btn_open.pressed.connect(
-		func() -> void: _popup_file_dialog(_open_dialog, EvaEditorSettings.DIR_OPEN)
+		func() -> void:
+			_popup_file_dialog(_open_dialog, EvaEditorSettings.DIR_OPEN),
 	)
 	row.add_child(_btn_open)
 	_btn_save = _make_top_button("SaveButton", "save", "Save project", _key(KEY_S, true, false))
@@ -1389,13 +1452,23 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	row.add_child(_btn_redo)
 	row.add_child(_make_top_separator())
 
-	_btn_validate = _make_top_button("ValidateButton", "circle-check-big", "Validate scenario", _key(KEY_F7, false, false))
+	_btn_validate = _make_top_button(
+		"ValidateButton",
+		"circle-check-big",
+		"Validate scenario",
+		_key(KEY_F7, false, false),
+	)
 	var _c6: int = _btn_validate.pressed.connect(
 		func() -> void:
-			var _i: Array[Dictionary] = run_validation(true)
+			var _i: Array[Dictionary] = run_validation(true),
 	)
 	row.add_child(_btn_validate)
-	_btn_run = _make_top_button("RunButton", "play", "Run from start in simulator", _key(KEY_F5, false, false))
+	_btn_run = _make_top_button(
+		"RunButton",
+		"play",
+		"Run from start in simulator",
+		_key(KEY_F5, false, false),
+	)
 	_btn_run.add_theme_color_override("icon_normal_color", EvaEditorTheme.ICON_RUN)
 	_btn_run.add_theme_color_override("icon_hover_color", EvaEditorTheme.ICON_RUN.lightened(0.25))
 	var _c7: int = _btn_run.pressed.connect(_on_open_simulator_pressed)
@@ -1455,7 +1528,10 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_btn_settings.shortcut_feedback = false
 	_btn_settings.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
 	_btn_settings.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var _cst: int = _btn_settings.pressed.connect(func() -> void: open_settings_dialog())
+	var _cst: int = _btn_settings.pressed.connect(
+		func() -> void:
+			open_settings_dialog(),
+	)
 	row.add_child(_btn_settings)
 
 	_help_menu = MenuButton.new()
@@ -1470,8 +1546,15 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	var help_popup: PopupMenu = _help_menu.get_popup()
 	help_popup.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
 	help_popup.add_icon_item(EvaEditorTheme.icon("book-open"), "Open demo", HELP_DEMO)
-	help_popup.add_icon_item(EvaEditorTheme.icon("keyboard"), "Keyboard and gestures", HELP_SHORTCUTS)
-	help_popup.set_item_shortcut(help_popup.get_item_index(HELP_SHORTCUTS), _key(KEY_F1, false, false))
+	help_popup.add_icon_item(
+		EvaEditorTheme.icon("keyboard"),
+		"Keyboard and gestures",
+		HELP_SHORTCUTS,
+	)
+	help_popup.set_item_shortcut(
+		help_popup.get_item_index(HELP_SHORTCUTS),
+		_key(KEY_F1, false, false),
+	)
 	help_popup.add_separator()
 	help_popup.add_icon_item(EvaEditorTheme.icon("info"), "About Eva Creator", HELP_ABOUT)
 	var _ch: int = help_popup.id_pressed.connect(_on_help_menu_id)
@@ -1487,6 +1570,7 @@ func _build_main_menu() -> void:
 	popup.set_item_shortcut(popup.get_item_index(MENU_OPEN), _key(KEY_O, true, false))
 	_recent_menu = PopupMenu.new()
 	_recent_menu.name = "RecentMenu"
+	_recent_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
 	var _cr: int = _recent_menu.id_pressed.connect(_on_recent_menu_id)
 	popup.add_submenu_node_item("Open recent", _recent_menu)
 	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("history"))
@@ -1497,6 +1581,7 @@ func _build_main_menu() -> void:
 	popup.add_separator()
 	_import_menu = PopupMenu.new()
 	_import_menu.name = "ImportMenu"
+	_import_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
 	_import_menu.add_item("CSV scenario…", MENU_IMPORT_CSV)
 	_import_menu.add_item("Voice Pack (.zip)…", MENU_IMPORT_VOICE_PACK)
 	var _ci: int = _import_menu.id_pressed.connect(_on_main_menu_id)
@@ -1504,8 +1589,12 @@ func _build_main_menu() -> void:
 	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("file-input"))
 	_export_menu = PopupMenu.new()
 	_export_menu.name = "ExportMenu"
+	_export_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
 	_export_menu.add_item("scenario/ folder…", MENU_EXPORT_SCENARIO)
-	_export_menu.set_item_shortcut(_export_menu.get_item_index(MENU_EXPORT_SCENARIO), _key(KEY_E, true, false))
+	_export_menu.set_item_shortcut(
+		_export_menu.get_item_index(MENU_EXPORT_SCENARIO),
+		_key(KEY_E, true, false),
+	)
 	_export_menu.add_item("Voice Job…", MENU_EXPORT_VOICE_JOB)
 	var _ce: int = _export_menu.id_pressed.connect(_on_main_menu_id)
 	popup.add_submenu_node_item("Export", _export_menu)
@@ -1539,7 +1628,10 @@ func _make_top_button(node_name: String, icon_name: String, tip: String, sc: Sho
 	btn.tooltip_text = tip
 	btn.theme_type_variation = EvaEditorTheme.VAR_TOOL_BUTTON
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(float(EvaEditorTheme.ICON_BTN), float(EvaEditorTheme.ICON_BTN))
+	btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.ICON_BTN),
+		float(EvaEditorTheme.ICON_BTN),
+	)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.shortcut = sc
 	btn.shortcut_in_tooltip = true
@@ -1613,18 +1705,21 @@ func _build_dialogs() -> void:
 	var _s2: int = _settings_dialog.ui_scale_changed.connect(
 		func(value: float) -> void:
 			_settings.set_ui_scale(value)
-			_apply_ui_scale()
+			_apply_ui_scale(),
 	)
-	var _s3: int = _settings_dialog.startup_changed.connect(func(mode: String) -> void: _settings.set_startup(mode))
+	var _s3: int = _settings_dialog.startup_changed.connect(
+		func(mode: String) -> void:
+			_settings.set_startup(mode),
+	)
 	var _s4: int = _settings_dialog.snap_step_changed.connect(
 		func(step: int) -> void:
 			_settings.set_snap_step(step)
-			_graph_edit.snapping_distance = _settings.get_snap_step()
+			_graph_edit.snapping_distance = _settings.get_snap_step(),
 	)
 	var _s5: int = _settings_dialog.minimap_changed.connect(
 		func(on: bool) -> void:
 			_settings.set_minimap(on)
-			_graph_edit.set_minimap_intent(on)
+			_graph_edit.set_minimap_intent(on),
 	)
 	var _s6: int = _settings_dialog.mcp_server_toggled.connect(_on_mcp_server_toggled)
 	var _s7: int = _settings_dialog.mcp_port_changed.connect(
@@ -1632,22 +1727,29 @@ func _build_dialogs() -> void:
 			_settings.set_mcp_port(port)
 			if not is_mcp_running():
 				_mcp_port = _settings.get_mcp_port()
-			_update_mcp_ui()
+			_update_mcp_ui(),
 	)
 	var _s8: int = _settings_dialog.mcp_autostart_changed.connect(
-		func(on: bool) -> void: _settings.set_mcp_autostart(on)
+		func(on: bool) -> void:
+			_settings.set_mcp_autostart(on),
 	)
 
 	_about_dialog = EvaAboutDialog.new()
 	add_child(_about_dialog)
 	var _a1: int = _about_dialog.version_info_copied.connect(
-		func() -> void: _set_status(tr("Version info copied."))
+		func() -> void:
+			_set_status(tr("Version info copied.")),
 	)
 	_shortcuts_dialog = EvaShortcutsDialog.new()
 	add_child(_shortcuts_dialog)
 
 
-func _make_file_dialog(node_name: String, mode: FileDialog.FileMode, title_text: String, filters: Array[String]) -> FileDialog:
+func _make_file_dialog(
+	node_name: String,
+	mode: FileDialog.FileMode,
+	title_text: String,
+	filters: Array[String],
+) -> FileDialog:
 	var dlg: FileDialog = FileDialog.new()
 	dlg.name = node_name
 	dlg.file_mode = mode
@@ -1682,9 +1784,19 @@ func _update_responsive_splits() -> void:
 	if _settings.has_custom_widths():
 		left_w = _settings.get_left_width()
 		right_w = _settings.get_right_width()
-	var sep: int = _outer_split.get_theme_constant("separation") + _inner_split.get_theme_constant("separation")
-	left_w = clampi(left_w, EvaEditorSettings.LEFT_WIDTH_MIN, maxi(EvaEditorSettings.LEFT_WIDTH_MIN, floori(total_w * LEFT_MAX_SHARE)))
-	right_w = clampi(right_w, EvaEditorSettings.RIGHT_WIDTH_MIN, maxi(EvaEditorSettings.RIGHT_WIDTH_MIN, floori(total_w * RIGHT_MAX_SHARE)))
+	var sep: int = _outer_split.get_theme_constant("separation") + _inner_split.get_theme_constant(
+		"separation"
+	)
+	left_w = clampi(
+		left_w,
+		EvaEditorSettings.LEFT_WIDTH_MIN,
+		maxi(EvaEditorSettings.LEFT_WIDTH_MIN, floori(total_w * LEFT_MAX_SHARE)),
+	)
+	right_w = clampi(
+		right_w,
+		EvaEditorSettings.RIGHT_WIDTH_MIN,
+		maxi(EvaEditorSettings.RIGHT_WIDTH_MIN, floori(total_w * RIGHT_MAX_SHARE)),
+	)
 	var overflow: int = left_w + right_w + sep + CANVAS_MIN_WIDTH - roundi(total_w)
 	if overflow > 0:
 		var cut_right: int = mini(overflow, right_w - EvaEditorSettings.RIGHT_WIDTH_MIN)
@@ -1744,7 +1856,10 @@ func _refresh_doc_title() -> void:
 	_doc_file.text = file_text
 	_doc_file.tooltip_text = _current_file_path
 	var dot_col: Color = EvaEditorTheme.TEXT_WARN if _dirty else EvaEditorTheme.TEXT_FAINT
-	_doc_dot.add_theme_stylebox_override("panel", EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 3, 0, 0))
+	_doc_dot.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 3, 0, 0),
+	)
 	_doc_dot.tooltip_text = tr("Unsaved changes") if _dirty else tr("All changes saved")
 	if not _is_headless():
 		get_window().title = "%s%s — Eva Creator" % [_project.project_name, " *" if _dirty else ""]
@@ -1886,6 +2001,17 @@ func _text_input_focused() -> bool:
 	var vp: Viewport = get_viewport()
 	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
 	return focus_owner is LineEdit or focus_owner is TextEdit
+
+
+func _is_canvas_focused() -> bool:
+	if _graph_edit == null:
+		return false
+	var vp: Viewport = get_viewport()
+	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	return (
+		focus_owner != null
+		and (focus_owner == _graph_edit or _graph_edit.is_ancestor_of(focus_owner))
+	)
 
 
 func _pointer_over_canvas() -> bool:

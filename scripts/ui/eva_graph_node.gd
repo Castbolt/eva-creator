@@ -67,7 +67,6 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	return true
 
 
-
 func set_sim_active(active: bool) -> void:
 	if _sim_active == active:
 		return
@@ -247,6 +246,7 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 		child.queue_free()
 
 	var has_in: bool = nd.has_input_port()
+	var out_count: int = nd.get_output_port_count()
 	var out_color: Color = _port_color_for_type(nd.node_type)
 
 	if nd.node_type == NodeDef.TYPE_CHOICE or nd.node_type == NodeDef.TYPE_BRANCH:
@@ -314,12 +314,15 @@ func _apply_summary(nd: NodeDef, project: StoryProject) -> void:
 	if _summary_label == null:
 		return
 	_summary_label.text = _build_summary_text(nd, project)
-	var fallback: bool = nd.node_type == NodeDef.TYPE_SPEECH and nd.is_text_fallback(preview_language)
+	var fallback: bool = (
+		nd.node_type == NodeDef.TYPE_SPEECH and nd.is_text_fallback(preview_language)
+	)
 	_set_fallback_style(_summary_label, fallback)
 
 
 func _apply_port_label(lbl: Label, nd: NodeDef, i: int) -> void:
 	var fallback: bool = false
+	var out_count: int = nd.get_output_port_count()
 	if i >= out_count:
 		lbl.text = tr("(no options)")
 		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)

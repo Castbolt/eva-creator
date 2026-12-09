@@ -136,7 +136,8 @@ func _build() -> void:
 	_ui_language.set_item_auto_translate_mode(0, Node.AUTO_TRANSLATE_MODE_DISABLED)
 	_ui_language.set_item_auto_translate_mode(1, Node.AUTO_TRANSLATE_MODE_DISABLED)
 	var _c1: int = _ui_language.item_selected.connect(
-		func(idx: int) -> void: ui_language_changed.emit(EvaEditorSettings.UI_LANGUAGES[idx])
+		func(idx: int) -> void:
+			ui_language_changed.emit(EvaEditorSettings.UI_LANGUAGES[idx]),
 	)
 	var _r1: Label = _add_row(
 		body,
@@ -146,7 +147,8 @@ func _build() -> void:
 	)
 	_ui_scale = _make_option("UiScaleOption", ["Auto", "100%", "125%", "150%", "175%", "200%"])
 	var _c2: int = _ui_scale.item_selected.connect(
-		func(idx: int) -> void: ui_scale_changed.emit(EvaEditorSettings.UI_SCALES[idx])
+		func(idx: int) -> void:
+			ui_scale_changed.emit(EvaEditorSettings.UI_SCALES[idx]),
 	)
 	var _r2: Label = _add_row(body, "Interface scale", "Auto follows the display scale.", _ui_scale)
 	_startup = _make_option(
@@ -154,7 +156,8 @@ func _build() -> void:
 		["Reopen last project", "Open demo", "New empty project"],
 	)
 	var _c3: int = _startup.item_selected.connect(
-		func(idx: int) -> void: startup_changed.emit(EvaEditorSettings.STARTUP_MODES[idx])
+		func(idx: int) -> void:
+			startup_changed.emit(EvaEditorSettings.STARTUP_MODES[idx]),
 	)
 	var _r3: Label = _add_row(body, "On startup", "", _startup)
 
@@ -166,11 +169,20 @@ func _build() -> void:
 	)
 	_snap_step.suffix = "px"
 	var _c4: int = _snap_step.value_changed.connect(
-		func(v: float) -> void: snap_step_changed.emit(roundi(v))
+		func(v: float) -> void:
+			snap_step_changed.emit(roundi(v)),
 	)
-	var _r4: Label = _add_row(body, "Snap step", "Grid snapping is toggled on the canvas toolbar.", _snap_step)
+	var _r4: Label = _add_row(
+		body,
+		"Snap step",
+		"Grid snapping is toggled on the canvas toolbar.",
+		_snap_step,
+	)
 	_minimap = _make_switch("MinimapCheck")
-	var _c5: int = _minimap.toggled.connect(func(on: bool) -> void: minimap_changed.emit(on))
+	var _c5: int = _minimap.toggled.connect(
+		func(on: bool) -> void:
+			minimap_changed.emit(on),
+	)
 	var _r5: Label = _add_row(
 		body,
 		"Show minimap on wide canvases",
@@ -181,19 +193,22 @@ func _build() -> void:
 	_add_section(body, SECTION_MCP, "MCP")
 	_mcp_toggle = _make_switch("McpServerToggle")
 	var _c6: int = _mcp_toggle.toggled.connect(
-		func(on: bool) -> void: mcp_server_toggled.emit(on)
+		func(on: bool) -> void:
+			mcp_server_toggled.emit(on),
 	)
 	_mcp_state = _add_row(body, "Local MCP server", " ", _mcp_toggle)
 	_mcp_state.name = "McpStateLabel"
 	_mcp_state.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_mcp_port = _make_spin("McpPortSpin", EvaEditorSettings.PORT_MIN, EvaEditorSettings.PORT_MAX)
 	var _c7: int = _mcp_port.value_changed.connect(
-		func(v: float) -> void: mcp_port_changed.emit(roundi(v))
+		func(v: float) -> void:
+			mcp_port_changed.emit(roundi(v)),
 	)
 	var _r6: Label = _add_row(body, "Port", "Used the next time the server starts.", _mcp_port)
 	_mcp_autostart = _make_switch("McpAutostartCheck")
 	var _c8: int = _mcp_autostart.toggled.connect(
-		func(on: bool) -> void: mcp_autostart_changed.emit(on)
+		func(on: bool) -> void:
+			mcp_autostart_changed.emit(on),
 	)
 	var _r7: Label = _add_row(body, "Start on launch", "Listens on 127.0.0.1 only.", _mcp_autostart)
 

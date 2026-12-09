@@ -21,7 +21,14 @@ const DIR_CSV: String = "dir_csv"
 const DIR_EXPORT: String = "dir_export"
 const DIR_VOICE_JOB: String = "dir_voice_job"
 const DIR_VOICE_PACK: String = "dir_voice_pack"
-const DIR_KEYS: Array[String] = [DIR_OPEN, DIR_SAVE, DIR_CSV, DIR_EXPORT, DIR_VOICE_JOB, DIR_VOICE_PACK]
+const DIR_KEYS: Array[String] = [
+	DIR_OPEN,
+	DIR_SAVE,
+	DIR_CSV,
+	DIR_EXPORT,
+	DIR_VOICE_JOB,
+	DIR_VOICE_PACK,
+]
 const LEFT_WIDTH_DEFAULT: int = 260
 const LEFT_WIDTH_MIN: int = 220
 const RIGHT_WIDTH_DEFAULT: int = 360

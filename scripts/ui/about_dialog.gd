@@ -146,7 +146,10 @@ static func _godot_version() -> String:
 
 static func _godot_version_short() -> String:
 	var info: Dictionary = Engine.get_version_info()
-	var ver: String = "%d.%d" % [EvaJsonUtil.get_int(info, "major", 4), EvaJsonUtil.get_int(info, "minor", 0)]
+	var ver: String = "%d.%d" % [
+		EvaJsonUtil.get_int(info, "major", 4),
+		EvaJsonUtil.get_int(info, "minor", 0),
+	]
 	var patch: int = EvaJsonUtil.get_int(info, "patch", 0)
 	if patch > 0:
 		ver += ".%d" % patch
