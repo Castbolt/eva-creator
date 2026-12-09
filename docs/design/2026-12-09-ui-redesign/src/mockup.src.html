@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eva Creator 0.4.0 mockup</title>
+<!-- Source of the 0.4.0 UI mockups. build.py inlines the icon sprite and renders PNGs.
+     Query: ?w=1440&h=960&state=normal|tooltip|main-menu|help-menu|settings-menu|settings-dialog|about|launcher|launcher-update -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg-app:#181c24; --bg-panel:#1f242e; --bg-raised:#262c38; --bg-card:#282f3e; --bg-input:#151921;
+  --bg-hover:#2e3646; --bg-pressed:#253247; --bg-selected:#2b3d57; --bg-status:#14181f;
+  --border:#333b4c; --border-strong:#46516a; --accent:#6f9bd1; --accent-strong:#5b84b1;
+  --text:#e6eaf2; --text-muted:#98a3b8; --text-faint:#6b768c; --icon:#c3cbd9; --icon-disabled:#555f72;
+  --ok:#4fbf7f; --warn:#f0a830; --error:#e85d5d; --mcp:#2de2e6; --sim:#f0b429;
+  --port-flow:#7db3e8; --port-choice:#e6a84c; --port-branch:#b882d6;
+  --h-start:#2d6a4f; --h-speech:#2f4f7f; --h-choice:#8a5a1e; --h-branch:#643b78; --h-setvar:#246b73; --h-command:#8c3f32; --h-end:#7a2e3a;
+  --font: "Open Sans", "Noto Sans", "DejaVu Sans", sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg-app);color:var(--text);font:600 13px/1.35 var(--font);overflow:hidden}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.s16{width:16px;height:16px}
+.ic.s14{width:14px;height:14px}
+#app{position:relative;display:flex;flex-direction:column}
+/* top bar */
+.topbar{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 6px;background:var(--bg-panel);border-bottom:1px solid var(--border);position:relative}
+.ib{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--icon);position:relative}
+.ib.hover{background:var(--bg-hover);color:#fff}
+.ib.on{background:var(--bg-selected);color:var(--accent)}
+.ib.dis{color:var(--icon-disabled)}
+.ib.primary{color:#8fd19e}
+.sep{width:1px;height:20px;background:var(--border);margin:0 6px;flex:none}
+.tb{height:32px;padding:0 10px;border-radius:6px;display:flex;align-items:center;gap:6px;color:var(--text)}
+.tb.hover,.tb.open{background:var(--bg-hover);color:#fff}
+.tb .chev{color:var(--text-muted)}
+.title{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;gap:8px;white-space:nowrap;pointer-events:none}
+.title .name{font-weight:600;color:var(--text)}
+.title .file{font-weight:400;color:var(--text-muted);font-size:12px}
+.title .dirty{width:7px;height:7px;border-radius:50%;background:var(--text-muted);display:inline-block;transform:translateY(-1px)}
+.spacer{flex:1}
+.lang{height:30px;padding:0 6px 0 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);display:flex;align-items:center;gap:6px;color:var(--text)}
+.lang .code{font-weight:700;letter-spacing:.3px}
+/* body */
+.body{flex:1;display:flex;min-height:0}
+.left{flex:none;background:var(--bg-panel);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.right{flex:none;background:var(--bg-panel);border-left:1px solid var(--border);display:flex;flex-direction:column}
+.icontabs{height:38px;flex:none;display:flex;align-items:flex-end;gap:2px;padding:0 6px;border-bottom:1px solid var(--border)}
+.itab{width:40px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);border-bottom:2px solid transparent;position:relative}
+.itab.on{color:#fff;border-bottom-color:var(--accent)}
+.badge{position:absolute;top:3px;right:3px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;font-size:10px;line-height:15px;text-align:center;font-weight:700;color:#1a1d24}
+.badge.warn{background:var(--warn)} .badge.err{background:var(--error);color:#fff}
+.sechead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px}
+.sechead .t{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted)}
+.list{margin:0 8px;flex:1;border-radius:6px;overflow:hidden}
+.li{height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:6px;color:var(--text)}
+.li.sel{background:var(--bg-selected)}
+.li .cnt{margin-left:auto;font-size:11px;color:var(--text-muted);background:var(--bg-raised);padding:0 6px;border-radius:8px;line-height:17px}
+.li .muted{color:var(--text-muted);font-weight:400}
+.form{padding:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:12px;color:var(--text-muted);font-weight:600;display:flex;align-items:center;gap:6px}
+.lbl .r{margin-left:auto;font-weight:400;color:var(--text-faint)}
+.in{height:30px;border-radius:5px;background:var(--bg-input);border:1px solid var(--border);display:flex;align-items:center;padding:0 8px;color:var(--text);font-weight:400;white-space:nowrap;overflow:hidden}
+.in.focus{border-color:var(--accent-strong)}
+.in.ph{color:var(--text-faint)}
+.ta{border-radius:5px;background:var(--bg-input);border:1px solid var(--border);padding:6px 8px;color:var(--text);font-weight:400;line-height:1.45}
+.opt{height:30px;border-radius:5px;background:var(--bg-raised);border:1px solid var(--border);display:flex;align-items:center;padding:0 6px 0 8px;color:var(--text);font-weight:400}
+.opt .chev{margin-left:auto;color:var(--text-muted)}
+.row{display:flex;gap:6px;align-items:center}
+.btn{height:30px;padding:0 12px;border-radius:5px;background:var(--bg-raised);border:1px solid var(--border);display:flex;align-items:center;gap:6px;color:var(--text);white-space:nowrap}
+.btn.pri{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text-muted)}
+.center{flex:1;position:relative;overflow:hidden;background-color:#1b2029;
+  background-image:linear-gradient(#262d39 1px,transparent 1px),linear-gradient(90deg,#262d39 1px,transparent 1px),linear-gradient(#20262f 1px,transparent 1px),linear-gradient(90deg,#20262f 1px,transparent 1px);
+  background-size:160px 160px,160px 160px,20px 20px,20px 20px;background-position:-8px -8px}
+.ctool{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:2px;padding:4px;background:rgba(31,36,46,.96);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:5}
+.ctool .ib{width:30px;height:30px}
+.ctool .zoom{min-width:44px;text-align:center;color:var(--text-muted);font-size:12px}
+.addbtn{height:30px;padding:0 8px 0 6px;border-radius:6px;display:flex;align-items:center;gap:6px;background:var(--bg-raised);border:1px solid var(--border)}
+/* graph */
+.gn{position:absolute;background:var(--bg-card);border:1px solid #3a4459;border-radius:6px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.gn.sel{border:2px solid var(--accent);box-shadow:0 0 0 3px rgba(111,155,209,.18),0 3px 10px rgba(0,0,0,.35)}
+.gn .hd span:last-child{overflow:hidden;text-overflow:ellipsis}
+.gn .hd{height:26px;border-radius:5px 5px 0 0;display:flex;align-items:center;gap:7px;padding:0 8px;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden}
+.gn .ty{font-size:10px;font-weight:700;letter-spacing:.5px;opacity:.85}
+.gn .bd{padding:6px 10px 8px;font-weight:400;font-size:12.5px;line-height:1.4;color:var(--text)}
+.gn .bd b{font-weight:600}
+.gn .orow{height:24px;display:flex;align-items:center;justify-content:flex-end;padding:0 12px;font-size:12px;font-weight:400;color:var(--text);white-space:nowrap;overflow:hidden}
+.gn .voice{position:absolute;right:6px;top:5px;color:var(--mcp)}
+.port{position:absolute;width:11px;height:11px;border-radius:50%;border:2px solid var(--bg-card);transform:translate(-50%,-50%)}
+svg.wires{position:absolute;left:0;top:0;pointer-events:none}
+/* right panel */
+.ttabs{height:38px;flex:none;display:flex;align-items:flex-end;gap:2px;padding:0 8px;border-bottom:1px solid var(--border)}
+.ttab{height:34px;padding:0 12px;display:flex;align-items:center;gap:6px;color:var(--text-muted);border-bottom:2px solid transparent}
+.ttab.on{color:#fff;border-bottom-color:var(--accent)}
+.insp{padding:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.chip{font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 7px;border-radius:4px;color:#fff}
+.pill{font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(111,155,209,.18);color:var(--accent)}
+/* status bar */
+.status{height:26px;flex:none;display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--bg-status);border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);font-weight:400;white-space:nowrap}
+.status .msg{flex:1;overflow:hidden;text-overflow:ellipsis}
+.status .it{display:flex;align-items:center;gap:5px}
+.status .ver{color:var(--text-muted);font-weight:600}
+/* popups */
+.tooltip{position:absolute;z-index:50;background:#2a3140;border:1px solid var(--border-strong);border-radius:5px;padding:5px 9px;font-size:12px;font-weight:400;color:var(--text);box-shadow:0 4px 12px rgba(0,0,0,.4);white-space:nowrap}
+.menu{position:absolute;z-index:40;min-width:240px;background:#232936;border:1px solid var(--border-strong);border-radius:7px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.mi{height:28px;display:flex;align-items:center;gap:9px;padding:0 8px;border-radius:5px;color:var(--text);font-weight:400;white-space:nowrap}
+.mi .ic{color:var(--icon)}
+.mi .slot{width:16px;flex:none;display:flex}
+.mi .sc{margin-left:auto;padding-left:24px;color:var(--text-muted);font-size:12px}
+.mi.hover{background:var(--bg-selected)}
+.mi .sub{margin-left:auto;color:var(--text-muted)}
+.msep{height:1px;background:var(--border);margin:5px 4px}
+.mhead{padding:4px 8px 2px;font-size:11px;color:var(--text-faint);font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.cursor{position:absolute;z-index:60;width:16px;height:22px}
+.dim{position:absolute;inset:0;background:rgba(6,8,12,.55);z-index:30}
+.dlg{position:absolute;z-index:45;background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.6);overflow:hidden}
+.dlg .dh{height:40px;display:flex;align-items:center;padding:0 8px 0 16px;border-bottom:1px solid var(--border);font-weight:700}
+.dlg .dh .ib{margin-left:auto}
+.dlg .db{padding:14px 18px}
+.dlg .df{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--bg-app)}
+.grp{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin:6px 0 8px}
+.set{display:flex;align-items:center;min-height:40px;gap:12px;border-bottom:1px solid #293040}
+.set .k{flex:1}
+.set .k .h{font-size:12px;font-weight:400;color:var(--text-muted)}
+.set .v{width:200px;display:flex;justify-content:flex-end}
+.sw{width:36px;height:20px;border-radius:10px;background:#3a4357;position:relative}
+.sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#cfd6e3;top:3px;left:3px}
+.sw.on{background:var(--accent-strong)} .sw.on::after{left:19px;background:#fff}
+.cb{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--border-strong);display:flex;align-items:center;justify-content:center;flex:none}
+.cb.on{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+a.link{color:var(--accent);text-decoration:none;font-weight:600}
+/* launcher */
+.lw{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg-app)}
+.lhead{height:64px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--border);background:var(--bg-panel)}
+.lmain{flex:1;display:flex;flex-direction:column;gap:14px;padding:18px 20px;min-height:0}
+.card{background:var(--bg-panel);border:1px solid var(--border);border-radius:8px}
+.kv{display:grid;grid-template-columns:110px 1fr auto;row-gap:10px;column-gap:12px;align-items:center;padding:14px 16px}
+.kv .k{color:var(--text-muted);font-weight:600}
+.kv .v{font-weight:600}
+.kv .v .m{color:var(--text-muted);font-weight:400}
+.tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px}
+.tag.ok{background:rgba(79,191,127,.15);color:var(--ok)}
+.tag.new{background:rgba(111,155,209,.18);color:var(--accent)}
+.tag.dev{background:rgba(240,168,48,.15);color:var(--warn)}
+.notes{flex:1;min-height:0;padding:12px 16px;font-weight:400;line-height:1.55;overflow:hidden}
+.notes h4{margin:0 0 6px;font-size:13px}
+.notes ul{margin:0;padding-left:18px}
+.lfoot{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--border);background:var(--bg-panel)}
+.bigbtn{height:40px;padding:0 18px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:14px;background:var(--bg-raised);border:1px solid var(--border);color:var(--text);white-space:nowrap}
+.bigbtn.pri{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.bigbtn.out{border-color:var(--accent);color:#fff;background:rgba(91,132,177,.18)}
+.bigbtn.ghost{background:transparent;border-color:transparent;color:var(--text-muted)}
+.bigbtn.dis{color:var(--text-faint)}
+.opts{display:flex;gap:22px;align-items:center;font-weight:400;color:var(--text)}
+.opts .o{display:flex;gap:8px;align-items:center}
+.lstatus{display:flex;align-items:center;gap:8px;font-weight:400}
+</style>
+</head>
+<body>
+<!--ICON_SPRITE-->
+<div id="app"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const W = +(Q.get('w')||1440), H = +(Q.get('h')||960), STATE = Q.get('state')||'normal';
+const ic = (n, cls='') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`;
+const app = document.getElementById('app');
+app.style.width = W+'px'; app.style.height = H+'px';
+document.body.style.width = W+'px'; document.body.style.height = H+'px';
+
+function editor(){
+  const narrow = W < 1400;
+  const L = narrow ? 232 : 260, R = narrow ? 320 : 360;
+  const top = `
+  <div class="topbar">
+    <div class="ib ${STATE==='main-menu'?'hover':''}" id="b-menu">${ic('menu')}</div>
+    <div class="sep"></div>
+    <div class="ib">${ic('file-plus')}</div>
+    <div class="ib">${ic('folder-open')}</div>
+    <div class="ib ${STATE==='tooltip'?'hover':''}" id="b-save">${ic('save')}</div>
+    <div class="sep"></div>
+    <div class="ib">${ic('undo-2')}</div>
+    <div class="ib dis">${ic('redo-2')}</div>
+    <div class="sep"></div>
+    <div class="ib">${ic('circle-check-big')}</div>
+    <div class="ib primary">${ic('play')}</div>
+    <div class="title"><span class="name">Cape Lighthouse</span><span class="dirty"></span><span class="file">demo_story.story.json</span></div>
+    <div class="spacer"></div>
+    <div class="lang" title="Scenario language">${ic('languages','s16')}<span class="code">RU</span>${ic('chevron-down','s14')}</div>
+    <div class="sep"></div>
+    <div class="tb ${STATE==='settings-menu'?'open':''}" id="b-settings">Settings</div>
+    <div class="tb ${STATE==='help-menu'?'open':''}" id="b-help">Help</div>
+  </div>`;
+
+  const left = `
+  <div class="left" style="width:${L}px">
+    <div class="icontabs">
+      <div class="itab on">${ic('clapperboard')}</div>
+      <div class="itab">${ic('users')}</div>
+      <div class="itab">${ic('variable')}</div>
+      <div class="itab">${ic('square-terminal')}</div>
+      <div class="itab">${ic('triangle-alert')}<span class="badge warn">2</span></div>
+    </div>
+    <div class="sechead"><span class="t">Episodes</span><div class="ib" style="width:26px;height:26px">${ic('plus','s16')}</div></div>
+    <div class="list">
+      <div class="li sel">${ic('clapperboard','s16')}<span>episode_01</span><span class="muted">Эпизод 1</span><span class="cnt">53</span></div>
+      <div class="li">${ic('clapperboard','s16')}<span>episode_02</span><span class="muted">Шторм</span><span class="cnt">12</span></div>
+    </div>
+    <div class="form">
+      <div class="lbl">Episode ID</div>
+      <div class="in">episode_01</div>
+      <div class="lbl">Title</div>
+      <div class="in">Эпизод 1</div>
+      <div class="row" style="margin-top:4px"><div class="btn">Apply</div><div class="spacer"></div><div class="ib" style="width:30px;height:30px">${ic('trash-2','s16')}</div></div>
+    </div>
+  </div>`;
+
+  // graph
+  const nodes = [
+    {id:'start', type:'START', c:'--h-start', x:24, y:92, w:170, body:'Episode entry point', in:false, outs:[{dy:0}]},
+    {id:'s1_open_01', type:'SPEECH', c:'--h-speech', x:236, y:76, w:228, sel:true, voice:true, body:'<b>Рассказчик:</b><br>Вечерний туман опускается на мыс. В башне маяка слышен скрип тяжёлой…'},
+    {id:'s1_open_02', type:'SPEECH', c:'--h-speech', x:508, y:76, w:228, body:'<b>Смотритель:</b><br>Барометр падает уже третий час. Хорошо, что я успел зажечь…'},
+    {id:'s1_talk_02', type:'SPEECH', c:'--h-speech', x:24, y:318, w:212, body:'<b>Гость (thoughtful):</b><br>Странно: в море сегодня почти нет огней. Иногда кажется…'},
+    {id:'s1_reply', type:'CHOICE', c:'--h-choice', x:276, y:318, w:236, choice:['1. «Здесь тихо, но свет виде…','2. «А куда вы держали путь д…']},
+    {id:'set_greeting_tone_calm', type:'SET_VAR', c:'--h-setvar', x:556, y:286, w:200, body:'greeting_tone = calm'},
+    {id:'set_greeting_tone_curious', type:'SET_VAR', c:'--h-setvar', x:556, y:418, w:200, body:'greeting_tone = curious'},
+  ];
+  let gn = '', ports = '';
+  const pos = {};
+  for (const n of nodes){
+    let inner = `<div class="hd" style="background:var(${n.c})"><span class="ty">${n.type}</span><span>${n.id}</span></div>`;
+    if (n.voice) inner += `<span class="voice">${ic('volume-2','s14')}</span>`;
+    if (n.choice) inner += `<div style="padding:4px 0 6px">${n.choice.map(t=>`<div class="orow">${t}</div>`).join('')}</div>`;
+    else inner += `<div class="bd">${n.body}</div>`;
+    gn += `<div class="gn ${n.sel?'sel':''}" id="n-${n.id}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px">${inner}</div>`;
+  }
+  const center = `
+  <div class="center" id="canvas">
+    <div class="ctool">
+      <div class="addbtn">${ic('square-plus','s16')}<span>Add</span>${ic('chevron-down','s14')}</div>
+      <div class="sep" style="margin:0 4px"></div>
+      <div class="ib">${ic('trash-2','s16')}</div>
+      <div class="ib">${ic('unlink','s16')}</div>
+      <div class="ib">${ic('network','s16')}</div>
+      <div class="sep" style="margin:0 4px"></div>
+      <div class="ib">${ic('hand','s16')}</div>
+      <div class="ib">${ic('scan','s16')}</div>
+      <div class="ib">${ic('zoom-out','s16')}</div>
+      <div class="zoom">100%</div>
+      <div class="ib">${ic('zoom-in','s16')}</div>
+      <div class="sep" style="margin:0 4px"></div>
+      <div class="ib on">${ic('magnet','s16')}</div>
+      <div class="ib">${ic('map','s16')}</div>
+    </div>
+    <svg class="wires" id="wires"></svg>
+    ${gn}
+  </div>`;
+
+  const right = `
+  <div class="right" style="width:${R}px">
+    <div class="ttabs"><div class="ttab on">Inspector</div><div class="ttab">Simulator</div></div>
+    <div class="insp">
+      <div class="row"><span class="chip" style="background:var(--h-speech)">SPEECH</span><span style="color:var(--text-muted);font-weight:400">s1_open_01</span></div>
+      <div><div class="lbl" style="margin-bottom:4px">ID</div><div class="row"><div class="in" style="flex:1">s1_open_01</div><div class="btn">Rename</div></div></div>
+      <div class="row" style="gap:8px">
+        <div style="flex:1"><div class="lbl" style="margin-bottom:4px">Actor</div><div class="opt">Рассказчик${ic('chevron-down','s14 chev')}</div></div>
+        <div style="flex:1"><div class="lbl" style="margin-bottom:4px">Emotion</div><div class="opt" style="color:var(--text-muted)">None${ic('chevron-down','s14 chev')}</div></div>
+      </div>
+      <div><div class="lbl" style="margin-bottom:4px">Text · RU <span class="pill">PREVIEW</span><span class="r">101 / 240</span></div>
+        <div class="ta focus" style="height:${narrow?84:92}px;border-color:var(--accent-strong)">Вечерний туман опускается на мыс. В башне маяка слышен скрип тяжёлой двери — на пороге стоит поздний гость.</div></div>
+      <div><div class="lbl" style="margin-bottom:4px">Text · EN<span class="r">93 / 240</span></div>
+        <div class="ta" style="height:${narrow?66:72}px">Evening mist settles over the cape. The heavy lighthouse door creaks open for a late visitor.</div></div>
+      <div><div class="lbl" style="margin-bottom:4px">Notes</div><div class="ta" style="height:52px;color:var(--text-faint)">Notes for the director or artist</div></div>
+      <div><div class="lbl" style="margin-bottom:4px">Voice</div>
+        <div class="row" style="height:30px;font-weight:400"><span style="width:28px;color:var(--text-muted)">ru</span><span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">s1_open_01_ru.wav</span><div class="ib" style="width:28px;height:28px">${ic('play','s16')}</div><div class="ib dis" style="width:28px;height:28px">${ic('square','s16')}</div></div>
+      </div>
+    </div>
+  </div>`;
+
+  const status = `
+  <div class="status">
+    <span class="msg">Opened demo: Cape Lighthouse</span>
+    <span class="it" style="color:var(--text-muted)">${ic('circle-x','s14')}0</span>
+    <span class="it" style="color:var(--warn)">${ic('triangle-alert','s14')}2</span>
+    <span class="it">${ic('plug','s14')}MCP off</span>
+    <span class="ver">v0.4.0</span>
+  </div>`;
+
+  app.innerHTML = top + `<div class="body">${left}${center}${right}</div>` + status;
+
+  // wires
+  const cv = document.getElementById('canvas');
+  const svg = document.getElementById('wires');
+  svg.setAttribute('width', cv.clientWidth); svg.setAttribute('height', cv.clientHeight);
+  const rect = id => { const e = document.getElementById('n-'+id); return {x:e.offsetLeft, y:e.offsetTop, w:e.offsetWidth, h:e.offsetHeight}; };
+  const outP = (id, i=0, choice=false) => { const r = rect(id); return {x:r.x+r.w, y: choice ? r.y+26+4+12+i*24 : r.y+26+16}; };
+  const inP = id => { const r = rect(id); return {x:r.x, y:r.y+26+16}; };
+  let paths = '', dots = '';
+  const wire = (a,b,col) => { const dx = Math.max(40, Math.abs(b.x-a.x)*0.5); paths += `<path d="M${a.x} ${a.y} C${a.x+dx} ${a.y} ${b.x-dx} ${b.y} ${b.x} ${b.y}" stroke="${col}" stroke-width="2.2" fill="none"/>`; };
+  const port = (p,col) => { dots += `<circle cx="${p.x}" cy="${p.y}" r="5.5" fill="${col}" stroke="#1b2029" stroke-width="2"/>`; };
+  const F='#7db3e8', C='#e6a84c';
+  wire(outP('start'), inP('s1_open_01'), F);
+  wire(outP('s1_open_01'), inP('s1_open_02'), F);
+  const o2 = outP('s1_open_02'); wire(o2, {x:cv.clientWidth+40, y:o2.y}, F);
+  wire({x:-40, y:inP('s1_talk_02').y}, inP('s1_talk_02'), F);
+  wire(outP('s1_talk_02'), inP('s1_reply'), F);
+  wire(outP('s1_reply',0,true), inP('set_greeting_tone_calm'), C);
+  wire(outP('s1_reply',1,true), inP('set_greeting_tone_curious'), C);
+  for (const id of ['s1_open_01','s1_open_02','s1_talk_02','s1_reply','set_greeting_tone_calm','set_greeting_tone_curious']) port(inP(id), F);
+  for (const id of ['start','s1_open_01','s1_open_02','s1_talk_02','set_greeting_tone_calm','set_greeting_tone_curious']) port(outP(id), F);
+  port(outP('s1_reply',0,true), C); port(outP('s1_reply',1,true), C);
+  svg.innerHTML = paths + dots;
+
+  overlays();
+}
+
+function anchor(id){ const e = document.getElementById(id); const r = e.getBoundingClientRect(); return r; }
+function cursorAt(x,y){ return `<svg class="cursor" style="left:${x}px;top:${y}px" viewBox="0 0 16 22"><path d="M1 1 L1 17 L5 13 L8 20 L11 19 L8 12 L14 12 Z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>`; }
+function mi(icon, text, sc='', cls=''){ return `<div class="mi ${cls}"><span class="slot">${icon?ic(icon,'s16'):''}</span><span>${text}</span>${sc?`<span class="sc">${sc}</span>`:''}</div>`; }
+function mcheck(on, text, sc=''){ return `<div class="mi"><span class="slot">${on?`<span style="color:var(--accent);display:flex">${ic('check','s16')}</span>`:''}</span><span>${text}</span>${sc?`<span class="sc">${sc}</span>`:''}</div>`; }
+function msub(icon, text, cls=''){ return `<div class="mi ${cls}"><span class="slot">${icon?ic(icon,'s16'):''}</span><span>${text}</span><span class="sub">›</span></div>`; }
+
+function overlays(){
+  let o = '';
+  if (STATE==='tooltip'){
+    const r = anchor('b-save');
+    o += cursorAt(r.left+17, r.top+15);
+    o += `<div class="tooltip" style="left:${r.left+12}px;top:${r.top+38}px">Save project (Ctrl+S)</div>`;
+  }
+  if (STATE==='main-menu'){
+    const r = anchor('b-menu');
+    o += `<div class="menu" style="left:${r.left}px;top:${r.bottom+4}px;min-width:270px">
+      ${mi('file-plus','New project','Ctrl+N')}
+      ${mi('folder-open','Open…','Ctrl+O')}
+      ${msub('history','Open recent')}
+      ${mi('save','Save','Ctrl+S')}
+      ${mi('','Save as…','Ctrl+Shift+S')}
+      <div class="msep"></div>
+      ${msub('file-input','Import','hover')}
+      ${msub('file-output','Export')}
+      <div class="msep"></div>
+      ${mi('','Quit','Ctrl+Q')}
+    </div>
+    <div class="menu" style="left:${r.left+274}px;top:${r.bottom+4+5+28*5+11}px;min-width:220px">
+      ${mi('','CSV scenario…')}
+      ${mi('','Voice Pack (.zip)…')}
+    </div>`;
+    o += cursorAt(r.left+150, r.bottom+4+5+28*5+11+12);
+  }
+  if (STATE==='help-menu'){
+    const r = anchor('b-help');
+    o += `<div class="menu" style="left:${r.right-240}px;top:${r.bottom+4}px;min-width:240px">
+      ${mi('book-open','Open demo','', 'hover')}
+      ${mi('keyboard','Keyboard and gestures','F1')}
+      <div class="msep"></div>
+      ${mi('info','About Eva Creator')}
+    </div>`;
+    o += cursorAt(r.right-60, r.bottom+22);
+  }
+  if (STATE==='settings-menu'){
+    const r = anchor('b-settings');
+    o += `<div class="menu" style="left:${r.right-270}px;top:${r.bottom+4}px;min-width:270px">
+      ${mi('settings','Settings…','Ctrl+,')}
+      <div class="msep"></div>
+      ${msub('languages','Interface language','hover')}
+      ${mcheck(false,'Local MCP server')}
+    </div>
+    <div class="menu" style="left:${r.right-270-170}px;top:${r.bottom+4+5+28+11}px;min-width:166px">
+      ${mcheck(true,'English')}
+      ${mcheck(false,'Русский')}
+    </div>`;
+    o += cursorAt(r.right-120, r.bottom+4+5+28+11+12);
+  }
+  if (STATE==='settings-dialog'){
+    const dw = 600, dh = 548, x = (W-dw)/2, y = Math.max(20,(H-dh)/2);
+    o += `<div class="dim"></div><div class="dlg" style="left:${x}px;top:${y}px;width:${dw}px">
+      <div class="dh">Settings<div class="ib">${ic('x','s16')}</div></div>
+      <div class="db">
+        <div class="grp">General</div>
+        <div class="set"><div class="k">Interface language<div class="h">Menus, buttons and messages. Scenario text is not affected.</div></div><div class="v"><div class="opt" style="width:170px">English${ic('chevron-down','s14 chev')}</div></div></div>
+        <div class="set"><div class="k">Interface scale<div class="h">Auto follows the display scale.</div></div><div class="v"><div class="opt" style="width:170px">Auto (200%)${ic('chevron-down','s14 chev')}</div></div></div>
+        <div class="set"><div class="k">On startup</div><div class="v"><div class="opt" style="width:170px">Reopen last project${ic('chevron-down','s14 chev')}</div></div></div>
+        <div class="grp" style="margin-top:16px">Canvas</div>
+        <div class="set"><div class="k">Snap step<div class="h">Grid snapping is toggled on the canvas toolbar.</div></div><div class="v"><div class="in" style="width:80px;justify-content:flex-end">20 px</div></div></div>
+        <div class="set"><div class="k">Show minimap on wide canvases<div class="h">Auto-hidden when the canvas is under 900 px wide.</div></div><div class="v"><div class="sw on"></div></div></div>
+        <div class="grp" style="margin-top:16px">Integrations</div>
+        <div class="set"><div class="k">Start local MCP server on launch<div class="h">Listens on 127.0.0.1 only.</div></div><div class="v"><div class="sw"></div></div></div>
+        <div class="set" style="border-bottom:0"><div class="k">MCP port</div><div class="v"><div class="in" style="width:80px;justify-content:flex-end">18765</div></div></div>
+      </div>
+      <div class="df"><span style="font-weight:400;color:var(--text-muted);font-size:12px">Saved automatically to user://settings.cfg</span><a class="link" style="font-size:12px">Open folder</a><div class="spacer" style="flex:1"></div><div class="btn pri">Close</div></div>
+    </div>`;
+  }
+  if (STATE==='about'){
+    const dw = 440, dh = 330, x = (W-dw)/2, y = (H-dh)/2;
+    o += `<div class="dim"></div><div class="dlg" style="left:${x}px;top:${y}px;width:${dw}px">
+      <div class="dh">About Eva Creator<div class="ib">${ic('x','s16')}</div></div>
+      <div class="db" style="display:flex;gap:18px;padding:20px">
+        <img src="APP_ICON" width="72" height="72" style="flex:none;border-radius:14px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:20px;font-weight:700">Eva Creator</div>
+          <div style="font-size:14px">Version 0.4.0</div>
+          <div style="font-weight:400;color:var(--text-muted)">Visual scenario editor for branching visual novels.</div>
+          <div style="font-weight:400;color:var(--text-muted);margin-top:6px">Godot 4.7.2 · Linux · GL Compatibility</div>
+          <div style="font-weight:400;color:var(--text-muted)">MIT License · Icons: Lucide (ISC)</div>
+          <a class="link" style="display:flex;align-items:center;gap:5px;margin-top:4px">github.com/Castbolt/eva-creator ${ic('external-link','s14')}</a>
+        </div>
+      </div>
+      <div class="df"><div class="btn">${ic('copy','s16')}Copy version info</div><div class="spacer" style="flex:1"></div><div class="btn pri">Close</div></div>
+    </div>`;
+  }
+  app.insertAdjacentHTML('beforeend', o);
+}
+
+function launcher(update){
+  const inst = update ? 'v0.3.1' : 'v0.4.0';
+  const btnInstall = update
+    ? `<div class="bigbtn out">${ic('download','s16')}Update to v0.4.0</div>`
+    : `<div class="bigbtn dis">${ic('download','s16')}Reinstall</div>`;
+  app.innerHTML = `<div class="lw">
+    <div class="lhead">
+      <img src="APP_ICON" width="36" height="36" style="border-radius:8px">
+      <div><div style="font-size:17px;font-weight:700">Eva Creator</div><div style="font-size:12px;font-weight:400;color:var(--text-muted)">Launcher 1.2.0</div></div>
+      <div class="spacer" style="flex:1"></div>
+      <div class="ib" title="Check for updates">${ic('refresh-cw','s16')}</div>
+    </div>
+    <div class="lmain">
+      <div class="card kv">
+        <span class="k">Installed</span><span class="v">${inst} <span class="m">· quick update (PCK)</span></span><span></span>
+        <span class="k">Latest</span><span class="v">v0.4.0 <span class="m">· stable</span></span>${update?'<span class="tag new">Update available</span>':'<span class="tag ok">Up to date</span>'}
+        <span class="k">Channel</span><span class="v" style="display:flex;align-items:center;gap:10px;font-weight:400"><span class="sw"></span>Include dev builds</span><span></span>
+      </div>
+      <div style="font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:-6px">What's new in v0.4.0</div>
+      <div class="card notes">
+        <h4>Cleaner workspace</h4>
+        <ul>
+          <li>Compact icon toolbar with tooltips and shortcuts.</li>
+          <li>One scenario-language switch; interface language moved to Settings.</li>
+          <li>English interface by default, Russian available.</li>
+          <li>Status bar with validation summary and version.</li>
+        </ul>
+      </div>
+      <div class="lstatus" style="color:${update?'var(--text)':'var(--ok)'}">${update?ic('download','s16')+'Version v0.4.0 is available.':ic('check','s16')+'You have the latest version.'}</div>
+    </div>
+    <div class="lfoot">
+      <div class="bigbtn pri">${ic('play','s16')}Launch</div>
+      ${btnInstall}
+      ${update?'':`<div class="bigbtn ghost">${ic('history','s16')}Roll back to v0.3.1</div>`}
+      <div class="spacer" style="flex:1"></div>
+      <div class="opts">
+        <div class="o"><span class="cb on">${ic('check','s14')}</span>Close after launch</div>
+        <div class="o"><span class="cb on">${ic('check','s14')}</span>App menu shortcut</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+if (STATE.startsWith('launcher')) launcher(STATE==='launcher-update'); else editor();
+document.fonts.ready.then(()=>{ document.body.setAttribute('data-ready','1'); });
+</script>
+</body>
+</html>
