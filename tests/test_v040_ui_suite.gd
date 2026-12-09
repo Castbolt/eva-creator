@@ -131,6 +131,15 @@ func _test_main_editor(packed: PackedScene) -> void:
 	await process_frame
 	var settings_dlg: EvaSettingsDialog = ed.get_settings_dialog()
 	_expect(settings_dlg.visible, "AC 4: pressing SettingsButton opens SettingsDialog")
+	# D-01 regression: first-open height is compact and Close button stays inside dialog rect.
+	var ok_btn: Button = settings_dlg.get_ok_button()
+	var dlg_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(settings_dlg.size))
+	var ok_rect: Rect2 = ok_btn.get_global_rect()
+	_expect(
+		settings_dlg.size.y <= 760 and dlg_rect.encloses(ok_rect),
+		"D-01: SettingsDialog first open compact & Close inside dialog (size=%s, ok=%s)"
+		% [settings_dlg.size, ok_rect],
+	)
 	settings_dlg.hide()
 	await process_frame
 
@@ -207,6 +216,8 @@ func _test_main_editor(packed: PackedScene) -> void:
 		ver_lbl.text == "v" + EditorMain.APP_VERSION,
 		"AC 7: version label == v" + EditorMain.APP_VERSION,
 	)
+	var name_lbl: Label = top_hbox.find_child("NameLabel", true, false) as Label
+	var file_lbl: Label = top_hbox.find_child("FileLabel", true, false) as Label
 	for vp_size: Vector2 in [Vector2(1280.0, 800.0), Vector2(1440.0, 960.0)]:
 		ed.apply_layout_for_size(vp_size)
 		await process_frame
@@ -216,6 +227,25 @@ func _test_main_editor(packed: PackedScene) -> void:
 			ver_lbl.is_visible_in_tree() and vp_rect.encloses(sb_rect),
 			"AC 7: status bar & version inside %.0fx%.0f (sb=%s)" % [vp_size.x, vp_size.y, sb_rect],
 		)
+		# D-02 regression: DocTitle labels stay visibly wide at both 1280x800 and 1440x960.
+		_expect(
+			name_lbl != null and file_lbl != null
+			and name_lbl.size.x >= 40.0 and file_lbl.size.x >= 40.0,
+			"D-02: DocTitle visible at %.0fx%.0f (name_w=%.1f, file_w=%.1f)"
+			% [
+				vp_size.x,
+				vp_size.y,
+				name_lbl.size.x if name_lbl != null else 0.0,
+				file_lbl.size.x if file_lbl != null else 0.0,
+			],
+		)
+	# D-05 regression: ScenarioLanguageOption keeps a non-null icon after selection.
+	var lang_opt: OptionButton = ed.get_scenario_language_option()
+	_expect(
+		lang_opt != null and lang_opt.selected >= 0
+		and lang_opt.get_item_icon(lang_opt.selected) != null,
+		"D-05: ScenarioLanguageOption has non-null icon on selected item",
+	)
 	ed.apply_layout_for_size(Vector2(1280.0, 800.0))
 	await process_frame
 	var top_rect: Rect2 = top_bar.get_global_rect()
@@ -312,11 +342,22 @@ func _test_main_editor(packed: PackedScene) -> void:
 		reloaded_settings.get_ui_language() == "ru",
 		"AC 13: general/ui_language persisted as ru",
 	)
+	var start_gn: EvaGraphNode = ed.get_graph_node("start")
+	_expect(
+		start_gn != null and start_gn.get_summary_text() == "Точка входа эпизода",
+		"D-06: START card translates to RU on live UI language switch (got %s)"
+		% (start_gn.get_summary_text() if start_gn != null else "<null>"),
+	)
 	ed.set_ui_language("en")
 	await process_frame
 	_expect(
 		settings_btn.text == "Settings" and undo_btn.tooltip_text.begins_with("Undo"),
 		"AC 13: restored EN UI text",
+	)
+	_expect(
+		start_gn != null and start_gn.get_summary_text() == "Episode entry point",
+		"D-06: START card restores EN text on live UI language switch (got %s)"
+		% (start_gn.get_summary_text() if start_gn != null else "<null>"),
 	)
 
 	# --- AC 14: Scenario language RU <-> EN (simulator, preview, voice job, dirty, no Undo) ---
@@ -410,12 +451,36 @@ func _test_main_editor(packed: PackedScene) -> void:
 		"AC 20: Fit button icon-only, tooltip mentions Fit, shortcut Shift+1",
 	)
 
-	# --- AC 21: GraphEdit built-ins hidden, own Snap & Minimap toggles ---
+	# --- AC 21 & D-03: GraphEdit built-ins hidden, zoom buttons styled, own Snap & Minimap ---
 	_expect(
 		not graph.show_grid_buttons and not graph.show_arrange_button
 		and not graph.show_minimap_button and graph.show_zoom_buttons,
 		"AC 21: GraphEdit built-in flags match spec",
 	)
+	var zoom_btns: Array[Button] = graph.get_zoom_buttons()
+	var expected_zoom_tips: Array[String] = ["Zoom out", "Reset zoom", "Zoom in"]
+	_expect(
+		zoom_btns.size() == 3,
+		"D-03: GraphEdit exposes 3 built-in zoom buttons (got %d)" % zoom_btns.size(),
+	)
+	for zi: int in range(mini(3, zoom_btns.size())):
+		var zb: Button = zoom_btns[zi]
+		_expect(
+			zb.tooltip_text == expected_zoom_tips[zi]
+			and zb.theme_type_variation == EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON,
+			"D-03: zoom button[%d] tooltip='%s' & CanvasToolButton (got tip='%s', var='%s')"
+			% [zi, expected_zoom_tips[zi], zb.tooltip_text, String(zb.theme_type_variation)],
+		)
+	if zoom_btns.size() == 3:
+		_expect(
+			zoom_btns[0].icon
+			== EvaEditorTheme.icon_sized("zoom-out", EvaEditorTheme.ICON_SIZE_SMALL)
+			and zoom_btns[2].icon
+			== EvaEditorTheme.icon_sized("zoom-in", EvaEditorTheme.ICON_SIZE_SMALL)
+			and zoom_btns[1].icon == null and zoom_btns[1].text == "100%",
+			"D-03: zoom out/in use Lucide icons, reset shows '100%%' without stock icon (text='%s')"
+			% zoom_btns[1].text,
+		)
 	var snap_btn: Button = graph.get_snap_button()
 	var minimap_btn: Button = graph.get_minimap_button()
 	snap_btn.button_pressed = false

@@ -413,6 +413,9 @@ msgstr "Описание"
 msgid "Mock outputs (JSON array)"
 msgstr "Mock outputs (JSON-массив)"
 
+msgid "%s (%d mock)"
+msgstr "%s (%d мок.)"
+
 msgid "Episode ID: only A-Z, a-z, 0-9, _ and - are allowed."
 msgstr "ID эпизода: допустимы только A-Z, a-z, 0-9, _ и -."
 

@@ -67,6 +67,8 @@ const PORT_COLOR_BRANCH: Color = Color("#b882d6")
 const FONT_SIZE: int = 14
 const FONT_SIZE_SMALL: int = 12
 const FONT_SIZE_CAPS: int = 11
+const FONT_SIZE_BADGE: int = 10
+const FONT_SIZE_DIALOG_TITLE: int = 20
 const TOPBAR_H: int = 44
 const STATUSBAR_H: int = 26
 const ICON_BTN: int = 32
@@ -608,8 +610,12 @@ static func _add_graph(theme: Theme) -> void:
 	menu_sb.shadow_color = SHADOW_SOFT
 	menu_sb.shadow_size = 6
 	theme.set_stylebox("menu_panel", "GraphEdit", menu_sb)
-	theme.set_icon("zoom_less", "GraphEdit", icon_sized("zoom-out", ICON_SIZE_SMALL))
-	theme.set_icon("zoom_more", "GraphEdit", icon_sized("zoom-in", ICON_SIZE_SMALL))
+	theme.set_icon("zoom_out", "GraphEdit", icon_sized("zoom-out", ICON_SIZE_SMALL))
+	theme.set_icon("zoom_in", "GraphEdit", icon_sized("zoom-in", ICON_SIZE_SMALL))
+	var empty_reset: ImageTexture = ImageTexture.create_from_image(
+		Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	)
+	theme.set_icon("zoom_reset", "GraphEdit", empty_reset)
 	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 22)
 	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 26)
 	theme.set_color("selection_fill", "GraphEdit", Color(ACCENT, 0.12))

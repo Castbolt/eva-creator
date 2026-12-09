@@ -45,7 +45,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_NONE
+	ok_btn.focus_mode = Control.FOCUS_ALL
 	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
 	ok_btn.custom_minimum_size = Vector2(64.0, 30.0)
 	_build()
@@ -110,7 +110,16 @@ func set_mcp_state(running: bool, port: int, error_text: String = "") -> void:
 
 ## Opens the dialog; `section` ("mcp", "canvas", "general") highlights that group.
 func open_at(section: String = "") -> void:
-	popup_centered(Vector2i(WIDTH, 0))
+	reset_size()
+	var max_h: int = 720
+	var parent_vp: Viewport = get_parent().get_viewport() if get_parent() != null else null
+	if parent_vp != null:
+		var vp_h: int = roundi(parent_vp.get_visible_rect().size.y)
+		if vp_h > 200:
+			max_h = maxi(320, vp_h - 64)
+	var min_sz: Vector2 = get_contents_minimum_size()
+	var target_h: int = mini(maxi(roundi(min_sz.y), 320), max_h)
+	popup_centered(Vector2i(WIDTH, target_h))
 	if section.is_empty() or not _sections.has(section):
 		return
 	var header: Control = _sections[section]
@@ -282,6 +291,7 @@ func _add_row(parent: VBoxContainer, caption: String, hint: String, control: Con
 	hint_lbl.text = hint
 	hint_lbl.theme_type_variation = EvaEditorTheme.VAR_HINT_LABEL
 	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_lbl.custom_minimum_size = Vector2(340.0, 0.0)
 	hint_lbl.visible = not hint.is_empty()
 	texts.add_child(hint_lbl)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER

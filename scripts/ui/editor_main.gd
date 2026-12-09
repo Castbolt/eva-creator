@@ -449,6 +449,18 @@ func refresh_texts() -> void:
 	if _project != null:
 		_inspector_panel.refresh()
 		_left_panel.refresh_all()
+		_refresh_graph_node_texts()
+
+
+func _refresh_graph_node_texts() -> void:
+	var ep: EpisodeDef = _get_active_episode()
+	if ep == null:
+		return
+	for node_id: String in _graph_nodes.keys():
+		var nd: NodeDef = ep.get_node_by_id(node_id)
+		var gn: EvaGraphNode = _graph_nodes[node_id]
+		if nd != null and is_instance_valid(gn):
+			var _in_place: bool = gn.update_in_place(nd, _project)
 
 
 func start_mcp_server(port: int = EvaMcpHttpServer.DEFAULT_PORT) -> bool:
@@ -1482,18 +1494,26 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	var _c7: int = _btn_run.pressed.connect(_on_open_simulator_pressed)
 	row.add_child(_btn_run)
 
-	var title_center: CenterContainer = CenterContainer.new()
+	var title_center: HBoxContainer = HBoxContainer.new()
 	title_center.name = "TitleCenter"
 	title_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_center.clip_contents = true
 	title_center.custom_minimum_size = Vector2(80.0, 0.0)
+	title_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_center.add_theme_constant_override("separation", 0)
 	row.add_child(title_center)
 	var doc: HBoxContainer = HBoxContainer.new()
 	doc.name = "DocTitle"
+	doc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	doc.alignment = BoxContainer.ALIGNMENT_CENTER
 	doc.add_theme_constant_override("separation", 8)
 	title_center.add_child(doc)
 	_doc_name = Label.new()
 	_doc_name.name = "NameLabel"
+	_doc_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_doc_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_doc_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_doc_name.clip_text = true
 	_doc_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_doc_name.add_theme_font_override("font", EvaEditorTheme.bold_font())
 	_doc_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1506,6 +1526,10 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	doc.add_child(_doc_dot)
 	_doc_file = Label.new()
 	_doc_file.name = "FileLabel"
+	_doc_file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_doc_file.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_doc_file.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_doc_file.clip_text = true
 	_doc_file.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_doc_file.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	_doc_file.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1513,13 +1537,17 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 
 	_lang_opt = OptionButton.new()
 	_lang_opt.name = "ScenarioLanguageOption"
-	_lang_opt.icon = EvaEditorTheme.icon("languages")
+	var lang_icon: Texture2D = EvaEditorTheme.icon_sized(
+		"languages",
+		EvaEditorTheme.ICON_SIZE_SMALL,
+	)
+	_lang_opt.icon = lang_icon
 	_lang_opt.focus_mode = Control.FOCUS_NONE
 	_lang_opt.fit_to_longest_item = false
 	_lang_opt.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
 	_lang_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
-		_lang_opt.add_item(str(SCENARIO_LANGUAGE_ITEMS[i][1]), i)
+		_lang_opt.add_icon_item(lang_icon, str(SCENARIO_LANGUAGE_ITEMS[i][1]), i)
 		_lang_opt.set_item_metadata(i, str(SCENARIO_LANGUAGE_ITEMS[i][0]))
 	var _cl: int = _lang_opt.item_selected.connect(_on_scenario_language_selected)
 	row.add_child(_lang_opt)

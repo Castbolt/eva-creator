@@ -64,6 +64,9 @@ var _disconnect_button: Button = null
 var _layout_button: Button = null
 var _snap_button: Button = null
 var _minimap_button: Button = null
+var _zoom_buttons: Array[Button] = []
+var _zoom_reset_button: Button = null
+var _last_zoom_percent: int = -1
 var _minimap_intent: bool = false
 var _add_at_mouse: bool = false
 var _add_mouse_graph_pos: Vector2 = Vector2.ZERO
@@ -82,17 +85,27 @@ func _ready() -> void:
 	minimap_enabled = false
 	var menu: HBoxContainer = get_menu_hbox()
 	menu.add_theme_constant_override("separation", 2)
-	var builtin: Array[Node] = menu.get_children()
+	# Godot 4.7 places a hidden Label before the three built-in zoom Buttons (out, reset, in).
 	var builtin_tips: Array[String] = ["Zoom out", "Reset zoom", "Zoom in"]
-	for i: int in range(mini(3, builtin.size())):
-		if builtin[i] is Button:
-			var zb: Button = builtin[i] as Button
-			zb.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
-			zb.tooltip_text = builtin_tips[i]
-			zb.custom_minimum_size = Vector2(
-				float(EvaEditorTheme.CANVAS_BTN),
-				float(EvaEditorTheme.CANVAS_BTN),
-			)
+	_zoom_buttons.clear()
+	for child: Node in menu.get_children():
+		if child is Button and _zoom_buttons.size() < 3:
+			_zoom_buttons.append(child as Button)
+	for i: int in range(_zoom_buttons.size()):
+		var zb: Button = _zoom_buttons[i]
+		zb.theme_type_variation = EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON
+		zb.focus_mode = Control.FOCUS_NONE
+		zb.tooltip_text = builtin_tips[i]
+		zb.custom_minimum_size = Vector2(
+			float(EvaEditorTheme.CANVAS_BTN),
+			float(EvaEditorTheme.CANVAS_BTN),
+		)
+	if _zoom_buttons.size() >= 2:
+		_zoom_reset_button = _zoom_buttons[1]
+		_zoom_reset_button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_zoom_reset_button.icon = null
+		_zoom_reset_button.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+		_sync_zoom_reset_label()
 
 	_add_menu = MenuButton.new()
 	_add_menu.name = "AddNodeMenu"
@@ -245,6 +258,21 @@ func get_minimap_button() -> Button:
 	return _minimap_button
 
 
+func get_zoom_buttons() -> Array[Button]:
+	return _zoom_buttons
+
+
+func _sync_zoom_reset_label() -> void:
+	if _zoom_reset_button == null:
+		return
+	var pct: int = roundi(zoom * 100.0)
+	if pct != _last_zoom_percent:
+		_last_zoom_percent = pct
+		_zoom_reset_button.text = "%d%%" % pct
+	if _zoom_reset_button.icon != null:
+		_zoom_reset_button.icon = null
+
+
 func is_minimap_intent() -> bool:
 	return _minimap_intent
 
@@ -389,6 +417,8 @@ func _notification(what: int) -> void:
 		_space_held = false
 		_hand_dragging = false
 		_space_dragging = false
+	elif what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_DRAW:
+		_sync_zoom_reset_label()
 
 
 func get_hand_button() -> Button:

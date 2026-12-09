@@ -40,7 +40,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_NONE
+	ok_btn.focus_mode = Control.FOCUS_ALL
 	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
 	ok_btn.custom_minimum_size = Vector2(64.0, 30.0)
 	var grid: GridContainer = GridContainer.new()

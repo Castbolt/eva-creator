@@ -23,7 +23,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_NONE
+	ok_btn.focus_mode = Control.FOCUS_ALL
 	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
 	ok_btn.custom_minimum_size = Vector2(64.0, 30.0)
 	_copy_btn = add_button("Copy version info", true, String(ACTION_COPY))
@@ -81,7 +81,7 @@ func _build() -> void:
 	name_lbl.text = "Eva Creator"
 	name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
-	name_lbl.add_theme_font_size_override("font_size", 20)
+	name_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_DIALOG_TITLE)
 	col.add_child(name_lbl)
 	_version_lbl = Label.new()
 	_version_lbl.name = "VersionLabel"

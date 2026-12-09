@@ -171,7 +171,7 @@ func _build_issues_badge(tb: TabBar) -> void:
 	_issues_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_issues_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_issues_badge_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
-	_issues_badge_lbl.add_theme_font_size_override("font_size", 10)
+	_issues_badge_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_BADGE)
 	_issues_badge_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ON_ACCENT)
 	_issues_badge.add_child(_issues_badge_lbl)
 	tb.add_child(_issues_badge)
@@ -485,7 +485,7 @@ func _refresh_commands() -> void:
 	if _project == null:
 		return
 	for c: CommandDef in _project.commands:
-		var _idx: int = _cmd_list.add_item("%s (%d mock)" % [c.id, c.mock_outputs.size()])
+		var _idx: int = _cmd_list.add_item(tr("%s (%d mock)") % [c.id, c.mock_outputs.size()])
 
 
 func _refresh_issues() -> void:

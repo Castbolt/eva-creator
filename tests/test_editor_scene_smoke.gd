@@ -276,7 +276,7 @@ func _run_assertions() -> void:
 
 
 func _check_button_focus_recursive(node: Node, violators: Array[String]) -> void:
-	if node is FileDialog:
+	if node is AcceptDialog:
 		return
 	if node is GraphEdit:
 		return
