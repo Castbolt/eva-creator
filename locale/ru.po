@@ -122,8 +122,8 @@ msgstr "Версия %s"
 msgid "Visual scenario editor for branching visual novels."
 msgstr "Визуальный редактор сценариев ветвящихся визуальных новелл."
 
-msgid "MIT License · Icons: Lucide (ISC)"
-msgstr "Лицензия MIT · Иконки: Lucide (ISC)"
+msgid "MIT License · Lucide (ISC) · IBM Plex / Archivo (OFL)"
+msgstr "Лицензия MIT · Lucide (ISC) · IBM Plex / Archivo (OFL)"
 
 msgid "Copy version info"
 msgstr "Скопировать сведения о версии"

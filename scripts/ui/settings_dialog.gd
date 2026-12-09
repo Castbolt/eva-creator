@@ -266,7 +266,6 @@ func _add_section(parent: VBoxContainer, key: String, caption: String) -> void:
 	lbl.text = caption
 	lbl.uppercase = true
 	lbl.theme_type_variation = EvaEditorTheme.VAR_SECTION_HEADER
-	lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
 	lbl.custom_minimum_size = Vector2(0.0, 34.0)
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	parent.add_child(lbl)

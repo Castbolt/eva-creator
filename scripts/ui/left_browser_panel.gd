@@ -170,9 +170,9 @@ func _build_issues_badge(tb: TabBar) -> void:
 	_issues_badge_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_issues_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_issues_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_issues_badge_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	_issues_badge_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	_issues_badge_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_BADGE)
-	_issues_badge_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ON_ACCENT)
+	_issues_badge_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
 	_issues_badge.add_child(_issues_badge_lbl)
 	tb.add_child(_issues_badge)
 
@@ -205,7 +205,6 @@ func _make_section_header(
 	lbl.text = caption
 	lbl.uppercase = true
 	lbl.theme_type_variation = EvaEditorTheme.VAR_SECTION_HEADER
-	lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(lbl)
@@ -514,8 +513,9 @@ func _refresh_issues() -> void:
 			var badge_col: Color = EvaEditorTheme.TEXT_ERROR if err_count > 0 else EvaEditorTheme.TEXT_WARN
 			_issues_badge.add_theme_stylebox_override(
 				"panel",
-				EvaEditorTheme.make_flat_box(badge_col, Color.TRANSPARENT, 0, 7, 4, 0),
+				EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, badge_col, 1, 0, 4, 0),
 			)
+			_issues_badge_lbl.add_theme_color_override("font_color", badge_col)
 			_issues_badge_lbl.text = str(_issues_badge_count)
 			_issues_badge.visible = true
 			_position_issues_badge()

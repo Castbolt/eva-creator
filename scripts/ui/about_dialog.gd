@@ -61,10 +61,14 @@ func _collect_text(node: Node, parts: Array[String]) -> void:
 
 
 func _build() -> void:
+	var root: VBoxContainer = VBoxContainer.new()
+	root.add_theme_constant_override("separation", 14)
+	root.custom_minimum_size = Vector2(420.0, 0.0)
+	add_child(root)
+
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
-	row.custom_minimum_size = Vector2(400.0, 0.0)
-	add_child(row)
+	root.add_child(row)
 
 	var app_icon: TextureRect = TextureRect.new()
 	app_icon.texture = load(APP_ICON_PATH) as Texture2D
@@ -76,6 +80,7 @@ func _build() -> void:
 
 	var col: VBoxContainer = VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var name_lbl: Label = Label.new()
 	name_lbl.text = "Eva Creator"
@@ -86,20 +91,24 @@ func _build() -> void:
 	_version_lbl = Label.new()
 	_version_lbl.name = "VersionLabel"
 	_version_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_version_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	_version_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	_version_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	col.add_child(_version_lbl)
 	var desc: Label = Label.new()
 	desc.text = "Visual scenario editor for branching visual novels."
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(300.0, 0.0)
+	desc.custom_minimum_size = Vector2(310.0, 0.0)
 	col.add_child(desc)
 	var tech: Label = Label.new()
 	tech.text = "Godot %s · %s · %s" % [_godot_version_short(), OS.get_name(), _renderer_name()]
 	tech.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	tech.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	tech.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	tech.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	col.add_child(tech)
 	var lic: Label = Label.new()
-	lic.text = "MIT License · Icons: Lucide (ISC)"
+	lic.text = "MIT License · Lucide (ISC) · IBM Plex / Archivo (OFL)"
+	lic.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	lic.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	col.add_child(lic)
 	var link: Button = Button.new()
@@ -119,6 +128,48 @@ func _build() -> void:
 				push_warning("Could not open %s (%d)" % [REPO_URL, err]),
 	)
 	col.add_child(link)
+
+	var brand_sep: HSeparator = HSeparator.new()
+	root.add_child(brand_sep)
+
+	var brand_row: HBoxContainer = HBoxContainer.new()
+	brand_row.name = "BrandAnchor"
+	brand_row.add_theme_constant_override("separation", 10)
+	brand_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	root.add_child(brand_row)
+
+	var brand_mark: TextureRect = TextureRect.new()
+	brand_mark.name = "CastboltMark"
+	brand_mark.texture = load(EvaEditorTheme.CASTBOLT_MARK_PATH) as Texture2D
+	brand_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	brand_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	brand_mark.custom_minimum_size = Vector2(28.0, 28.0)
+	brand_mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_row.add_child(brand_mark)
+
+	var brand_text: VBoxContainer = VBoxContainer.new()
+	brand_text.add_theme_constant_override("separation", 1)
+	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_row.add_child(brand_text)
+
+	var wordmark: Label = Label.new()
+	wordmark.name = "CastboltWordmark"
+	wordmark.text = "CASTBOLT"
+	wordmark.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	wordmark.add_theme_font_override("font", EvaEditorTheme.brand_font())
+	wordmark.add_theme_font_size_override("font_size", 14)
+	wordmark.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	brand_text.add_child(wordmark)
+
+	var tagline: Label = Label.new()
+	tagline.name = "CastboltTagline"
+	tagline.text = "GAMES & DEV TOOLS"
+	tagline.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	tagline.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	tagline.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
+	tagline.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	brand_text.add_child(tagline)
+
 	refresh_texts()
 
 

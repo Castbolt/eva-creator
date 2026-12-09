@@ -1531,6 +1531,8 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_doc_file.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_doc_file.clip_text = true
 	_doc_file.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_doc_file.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	_doc_file.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	_doc_file.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	_doc_file.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	doc.add_child(_doc_file)
@@ -1900,7 +1902,7 @@ func _refresh_doc_title() -> void:
 	var dot_col: Color = EvaEditorTheme.TEXT_WARN if _dirty else EvaEditorTheme.TEXT_FAINT
 	_doc_dot.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 3, 0, 0),
+		EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 0, 0, 0),
 	)
 	_doc_dot.tooltip_text = tr("Unsaved changes") if _dirty else tr("All changes saved")
 	if not _is_headless():

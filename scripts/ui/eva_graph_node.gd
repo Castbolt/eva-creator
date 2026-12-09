@@ -16,6 +16,8 @@ var _mcp_pulse_weight: float = 0.0
 var _animating_position: bool = false
 var _last_slot_count: int = 0
 var _summary_label: Label = null
+var _category_marker: PanelContainer = null
+var _category_icon: TextureRect = null
 var _voice_icon: TextureRect = null
 var _port_labels: Array[Label] = []
 var _entrance_tween: Tween = null
@@ -29,6 +31,23 @@ func _exit_tree() -> void:
 	_pulse_tween = null
 
 
+func _draw() -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb == null:
+		return
+	var tb_bottom: float = tb.position.y + tb.size.y
+	if tb_bottom <= 3.0 or size.x <= 4.0:
+		return
+	var border_col: Color = _current_outer_border_color(selected)
+	var border_w: float = float(_current_outer_border_width(selected))
+	var top_y: float = 3.0
+	var h: float = maxf(0.0, tb_bottom - top_y)
+	if h <= 0.0:
+		return
+	draw_rect(Rect2(0.0, top_y, border_w, h), border_col, true)
+	draw_rect(Rect2(size.x - border_w, top_y, border_w, h), border_col, true)
+
+
 func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "") -> void:
 	node_def_id = nd.id
 	name = graph_name if not graph_name.is_empty() else nd.id
@@ -39,6 +58,8 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 	custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title = _format_title(nd)
+	_ensure_category_marker()
+	_style_title_label()
 	_ensure_voice_icon()
 
 	_apply_node_style()
@@ -49,10 +70,13 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	node_def_id = nd.id
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	title = _format_title(nd)
+	_ensure_category_marker()
+	_style_title_label()
 	_ensure_voice_icon()
 	var desired_slots: int = maxi(1, nd.get_output_port_count())
 	if nd.node_type != _node_type or desired_slots != _last_slot_count:
 		_node_type = nd.node_type
+		_refresh_category_marker()
 		_apply_node_style()
 		_rebuild_slots(nd, project)
 		return false
@@ -65,6 +89,14 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 		_apply_summary(nd, project)
 		_refresh_audio_badge(nd)
 	return true
+
+
+func get_category_marker() -> PanelContainer:
+	return _category_marker
+
+
+func get_category_icon() -> TextureRect:
+	return _category_icon
 
 
 func set_sim_active(active: bool) -> void:
@@ -146,7 +178,56 @@ func _set_mcp_pulse_weight(weight: float) -> void:
 
 
 func _format_title(nd: NodeDef) -> String:
-	return "%s   %s" % [EvaEditorTheme.get_node_type_label(nd.node_type), nd.id]
+	return "%s  %s" % [EvaEditorTheme.get_node_type_label(nd.node_type), nd.id]
+
+
+func _ensure_category_marker() -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb != null:
+		tb.add_theme_constant_override("separation", 6)
+	if _category_marker == null:
+		_category_marker = PanelContainer.new()
+		_category_marker.name = "CategoryMarker"
+		_category_marker.custom_minimum_size = Vector2(16.0, 16.0)
+		_category_marker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_category_marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_category_icon = TextureRect.new()
+		_category_icon.name = "CategoryIcon"
+		_category_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_category_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_category_icon.custom_minimum_size = Vector2(12.0, 12.0)
+		_category_icon.modulate = EvaEditorTheme.BG_BASE
+		_category_marker.add_child(_category_icon)
+		if tb != null:
+			tb.add_child(_category_marker)
+			tb.move_child(_category_marker, 0)
+	_refresh_category_marker()
+
+
+func _refresh_category_marker() -> void:
+	if _category_marker == null:
+		return
+	var cat_col: Color = EvaEditorTheme.get_node_header_color(_node_type)
+	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(cat_col, Color.TRANSPARENT, 0, 0, 2, 2)
+	_category_marker.add_theme_stylebox_override("panel", sb)
+	if _category_icon != null:
+		_category_icon.texture = EvaEditorTheme.icon(EvaEditorTheme.get_node_icon_name(_node_type))
+		_category_icon.modulate = EvaEditorTheme.BG_BASE
+
+
+func _style_title_label() -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb == null:
+		return
+	for child: Node in tb.get_children():
+		if child is Label:
+			var lbl: Label = child as Label
+			lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
+			lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+			lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+			lbl.clip_text = true
+			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _ensure_voice_icon() -> void:
@@ -166,75 +247,79 @@ func _ensure_voice_icon() -> void:
 	_voice_icon.visible = _has_voice
 
 
-func _apply_node_style() -> void:
-	var header_col: Color = EvaEditorTheme.get_node_header_color(_node_type)
-	var base_border: Color = (
-		EvaEditorTheme.BORDER_SIM_ACTIVE if _sim_active else EvaEditorTheme.BORDER_SUBTLE
+func _current_outer_border_color(is_selected: bool) -> Color:
+	var base: Color = (
+		EvaEditorTheme.BORDER_SIM_ACTIVE
+		if _sim_active
+		else (EvaEditorTheme.BORDER_ACCENT if is_selected else EvaEditorTheme.BORDER_SUBTLE)
 	)
-	var sel_base_border: Color = (
-		EvaEditorTheme.BORDER_SIM_ACTIVE if _sim_active else EvaEditorTheme.BORDER_ACCENT
-	)
-	var border_col: Color = base_border.lerp(EvaEditorTheme.BORDER_MCP_PULSE, _mcp_pulse_weight)
-	var sel_border_col: Color = sel_base_border.lerp(
-		EvaEditorTheme.BORDER_MCP_PULSE,
-		_mcp_pulse_weight,
-	)
-	var pulse_w: int = 3 if _mcp_pulse_weight > 0.15 else (2 if _mcp_pulse_weight > 0.01 else 1)
-	var border_w: int = maxi(3 if _sim_active else 1, pulse_w)
-	var sel_border_w: int = maxi(3 if _sim_active else 2, pulse_w)
+	if _mcp_pulse_weight > 0.01:
+		return base.lerp(EvaEditorTheme.BORDER_MCP_PULSE, _mcp_pulse_weight)
+	return base
 
-	var title_bg: Color = header_col.lerp(
-		EvaEditorTheme.BORDER_MCP_PULSE.darkened(0.45),
-		_mcp_pulse_weight * 0.45,
-	)
+
+func _current_outer_border_width(is_selected: bool) -> int:
+	if _sim_active or _mcp_pulse_weight > 0.01 or is_selected:
+		return 2
+	return 1
+
+
+func _apply_node_style() -> void:
+	var cat_col: Color = EvaEditorTheme.get_node_header_color(_node_type)
+	var border_col: Color = _current_outer_border_color(false)
+	var sel_border_col: Color = _current_outer_border_color(true)
+	var border_w: int = _current_outer_border_width(false)
+	var sel_border_w: int = _current_outer_border_width(true)
+
 	var title_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		title_bg,
-		border_col,
-		border_w,
-		4,
+		EvaEditorTheme.SURFACE_RAISED,
+		Color.TRANSPARENT,
+		0,
+		0,
 		8,
 		5,
 	)
-	title_sb.corner_radius_bottom_left = 0
-	title_sb.corner_radius_bottom_right = 0
+	title_sb.border_color = cat_col
+	title_sb.border_width_top = 3
+	title_sb.content_margin_top = 7
 
 	var title_sel_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		title_bg.lightened(0.14),
-		sel_border_col,
-		sel_border_w,
-		4,
+		EvaEditorTheme.SURFACE_SELECTED,
+		Color.TRANSPARENT,
+		0,
+		0,
 		8,
 		5,
 	)
-	title_sel_sb.corner_radius_bottom_left = 0
-	title_sel_sb.corner_radius_bottom_right = 0
+	title_sel_sb.border_color = cat_col
+	title_sel_sb.border_width_top = 3
+	title_sel_sb.content_margin_top = 7
 
 	var body_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.BG_CARD,
+		EvaEditorTheme.SURFACE,
 		border_col,
 		border_w,
-		4,
+		0,
 		8,
 		6,
 	)
-	body_sb.corner_radius_top_left = 0
-	body_sb.corner_radius_top_right = 0
+	body_sb.border_width_top = 1
 
 	var body_sel_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.BG_CARD.lightened(0.06),
+		EvaEditorTheme.SURFACE,
 		sel_border_col,
 		sel_border_w,
-		4,
+		0,
 		8,
 		6,
 	)
-	body_sel_sb.corner_radius_top_left = 0
-	body_sel_sb.corner_radius_top_right = 0
+	body_sel_sb.border_width_top = 1
 
 	add_theme_stylebox_override("titlebar", title_sb)
 	add_theme_stylebox_override("titlebar_selected", title_sel_sb)
 	add_theme_stylebox_override("panel", body_sb)
 	add_theme_stylebox_override("panel_selected", body_sel_sb)
+	queue_redraw()
 
 
 func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:

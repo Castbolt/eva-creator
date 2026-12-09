@@ -182,12 +182,12 @@ func _build_ui() -> void:
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	chip.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_RAISED),
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.BORDER_SUBTLE),
 	)
 	_lang_chip_lbl = Label.new()
 	_lang_chip_lbl.text = _language.to_upper()
 	_lang_chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_lang_chip_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	_lang_chip_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	_lang_chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	chip.add_child(_lang_chip_lbl)
 	ctrl_bar.add_child(chip)
@@ -498,8 +498,15 @@ func _on_step_back_pressed() -> void:
 
 func _append_card(header: String, body: String, accent: Color) -> void:
 	var card: PanelContainer = PanelContainer.new()
-	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(EvaEditorTheme.BG_CARD, accent, 1, 4, 8, 6)
-	sb.border_width_left = 4
+	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
+		EvaEditorTheme.BG_CARD,
+		accent,
+		1,
+		EvaEditorTheme.RADIUS_CARD,
+		8,
+		6,
+	)
+	sb.border_width_left = 3
 	card.add_theme_stylebox_override("panel", sb)
 
 	var v: VBoxContainer = VBoxContainer.new()

@@ -203,12 +203,70 @@ func _test_scene(packed: PackedScene) -> void:
 	_check_focus(main, focus_violations)
 	_expect(focus_violations.is_empty(), "no focusable buttons: %s" % ", ".join(focus_violations))
 	var missing: Array[String] = []
-	_check_glyphs(main, ThemeDB.fallback_font, missing)
-	_expect(missing.is_empty(), "all glyphs in fallback font: %s" % ", ".join(missing))
+	_check_glyphs(main, LauncherTheme.base_font(), missing)
+	_expect(missing.is_empty(), "all glyphs in base_font: %s" % ", ".join(missing))
+
+	_test_castbolt_theme(main)
 
 	main.queue_free()
 	await process_frame
 	_finished = true
+
+
+func _test_castbolt_theme(main: LauncherMain) -> void:
+	var base_f: Font = LauncherTheme.base_font()
+	var bold_f: Font = LauncherTheme.bold_font()
+	var mono_f: Font = LauncherTheme.mono_font()
+	var brand_f: Font = LauncherTheme.brand_font()
+	_expect(
+		base_f != null and base_f != ThemeDB.fallback_font,
+		"Castbolt launcher: base_font loads",
+	)
+	_expect(
+		bold_f != null and bold_f != ThemeDB.fallback_font,
+		"Castbolt launcher: bold_font loads",
+	)
+	_expect(
+		mono_f != null and mono_f != ThemeDB.fallback_font,
+		"Castbolt launcher: mono_font loads",
+	)
+	_expect(
+		brand_f != null and brand_f != ThemeDB.fallback_font,
+		"Castbolt launcher: brand_font loads",
+	)
+	_expect(LauncherTheme.ACCENT == Color("#709B91"), "Castbolt launcher: ACCENT #709B91")
+	_expect(LauncherTheme.ACCENT_FILL == Color("#3F635B"), "Castbolt launcher: ACCENT_FILL #3F635B")
+	_expect(LauncherTheme.BG_BASE == Color("#161614"), "Castbolt launcher: BG_BASE #161614")
+	var built: Theme = LauncherTheme.build_theme()
+	var yellow_hits: Array[String] = []
+	var shadow_hits: Array[String] = []
+	for type_name: String in built.get_stylebox_type_list():
+		for sb_name: String in built.get_stylebox_list(type_name):
+			var sb: StyleBox = built.get_stylebox(sb_name, type_name)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if (
+					flat.bg_color == LauncherTheme.BRAND_ACCENT
+					or flat.border_color == LauncherTheme.BRAND_ACCENT
+				):
+					yellow_hits.append("%s.%s" % [type_name, sb_name])
+				if flat.shadow_size > 0:
+					shadow_hits.append("%s.%s" % [type_name, sb_name])
+	for type_name: String in built.get_color_type_list():
+		for col_name: String in built.get_color_list(type_name):
+			if built.get_color(col_name, type_name) == LauncherTheme.BRAND_ACCENT:
+				yellow_hits.append("%s.color.%s" % [type_name, col_name])
+	_expect(yellow_hits.is_empty(), "Castbolt launcher: zero Safety Yellow in working theme")
+	_expect(shadow_hits.is_empty(), "Castbolt launcher: zero drop shadows in working theme")
+	var anchor: Node = main.find_child("BrandAnchor", true, false)
+	var mark: TextureRect = main.find_child("CastboltMark", true, false) as TextureRect
+	var wordmark: Label = main.find_child("CastboltWordmark", true, false) as Label
+	_expect(anchor != null, "Castbolt launcher: BrandAnchor present")
+	_expect(mark != null and mark.texture != null, "Castbolt launcher: CastboltMark texture loads")
+	_expect(
+		wordmark != null and wordmark.text == "CASTBOLT",
+		"Castbolt launcher: wordmark CASTBOLT",
+	)
 
 
 ## The menu entry follows the option: created after an install (sync_shortcut() is what

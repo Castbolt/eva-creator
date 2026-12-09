@@ -21,6 +21,7 @@ func _run() -> void:
 	_expect(packed != null, "scene: editor_main.tscn loads")
 	if packed != null:
 		await _test_main_editor(packed)
+		await _test_castbolt_ui_system(packed)
 		await _test_settings_persistence(packed)
 		await _test_corrupted_settings(packed)
 		await _test_headless_default_settings_isolated(packed)
@@ -935,3 +936,157 @@ static func _remove_dir_recursive(abs_dir: String) -> void:
 	for sub: String in d.get_directories():
 		_remove_dir_recursive(abs_dir.path_join(sub))
 	var _rmd: Error = DirAccess.remove_absolute(abs_dir)
+
+
+func _test_castbolt_ui_system(packed: PackedScene) -> void:
+	# 1. Local SIL OFL 1.1 font bundle loads cleanly (from source or exported .pck)
+	var base_f: Font = EvaEditorTheme.base_font()
+	var bold_f: Font = EvaEditorTheme.bold_font()
+	var mono_f: Font = EvaEditorTheme.mono_font()
+	var brand_f: Font = EvaEditorTheme.brand_font()
+	_expect(
+		base_f != null and base_f != ThemeDB.fallback_font,
+		"Castbolt: base_font (IBM Plex Sans) loads",
+	)
+	_expect(
+		bold_f != null and bold_f != ThemeDB.fallback_font,
+		"Castbolt: bold_font (IBM Plex Sans SemiBold) loads",
+	)
+	_expect(
+		mono_f != null and mono_f != ThemeDB.fallback_font,
+		"Castbolt: mono_font (IBM Plex Mono) loads",
+	)
+	_expect(
+		brand_f != null and brand_f != ThemeDB.fallback_font,
+		"Castbolt: brand_font (Archivo Black) loads",
+	)
+	_expect(
+		base_f != bold_f and base_f != mono_f and base_f != brand_f,
+		"Castbolt: 4 distinct font resources",
+	)
+
+	# 2. Approved Castbolt Product Palette v2 tokens
+	_expect(
+		EvaEditorTheme.ACCENT == Color("#709B91"),
+		"Castbolt: ACCENT is Oxidized Copper #709B91",
+	)
+	_expect(
+		EvaEditorTheme.ACCENT_FILL == Color("#3F635B"),
+		"Castbolt: ACCENT_FILL is Deep Patina #3F635B",
+	)
+	_expect(EvaEditorTheme.BG_BASE == Color("#161614"), "Castbolt: BG_BASE is #161614")
+	_expect(
+		EvaEditorTheme.RADIUS_PANEL == 0 and EvaEditorTheme.RADIUS_CARD == 0,
+		"Castbolt: panel/card radius is 0 px",
+	)
+	_expect(EvaEditorTheme.RADIUS <= 2, "Castbolt: control radius <= 2 px")
+
+	# 3. Theme audit: zero BRAND_ACCENT (#F5C400) and zero drop shadows on working controls
+	var built: Theme = EvaEditorTheme.build_theme()
+	var yellow_violations: Array[String] = []
+	var shadow_violations: Array[String] = []
+	for type_name: String in built.get_stylebox_type_list():
+		for sb_name: String in built.get_stylebox_list(type_name):
+			var sb: StyleBox = built.get_stylebox(sb_name, type_name)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if (
+					flat.bg_color == EvaEditorTheme.BRAND_ACCENT
+					or flat.border_color == EvaEditorTheme.BRAND_ACCENT
+				):
+					yellow_violations.append("%s.%s" % [type_name, sb_name])
+				if flat.shadow_size > 0:
+					shadow_violations.append("%s.%s" % [type_name, sb_name])
+	for type_name: String in built.get_color_type_list():
+		for col_name: String in built.get_color_list(type_name):
+			if built.get_color(col_name, type_name) == EvaEditorTheme.BRAND_ACCENT:
+				yellow_violations.append("%s.color.%s" % [type_name, col_name])
+	_expect(
+		yellow_violations.is_empty(),
+		"Castbolt: zero Safety Yellow #F5C400 in working theme (%s)" % ", ".join(yellow_violations),
+	)
+	_expect(
+		shadow_violations.is_empty(),
+		"Castbolt: zero drop shadows in working theme (%s)" % ", ".join(shadow_violations),
+	)
+
+	# 4. Industrial Foundry graph cards for all 7 node categories
+	var all_types: Array[String] = [
+		NodeDef.TYPE_START,
+		NodeDef.TYPE_SPEECH,
+		NodeDef.TYPE_CHOICE,
+		NodeDef.TYPE_BRANCH,
+		NodeDef.TYPE_SET_VAR,
+		NodeDef.TYPE_COMMAND,
+		NodeDef.TYPE_END,
+	]
+	var proj: StoryProject = StoryProject.new()
+	for nt: String in all_types:
+		var nd: NodeDef = NodeDef.new()
+		nd.id = "cb_%s" % nt
+		nd.node_type = nt
+		var gn: EvaGraphNode = EvaGraphNode.new()
+		gn.setup_from_def(nd, proj)
+		var tb_sb: StyleBoxFlat = gn.get_theme_stylebox("titlebar") as StyleBoxFlat
+		var tb_sel_sb: StyleBoxFlat = gn.get_theme_stylebox("titlebar_selected") as StyleBoxFlat
+		var body_sb: StyleBoxFlat = gn.get_theme_stylebox("panel") as StyleBoxFlat
+		var expected_cat: Color = EvaEditorTheme.get_node_header_color(nt)
+		_expect(
+			tb_sb != null and tb_sb.bg_color == Color("#272723"),
+			"Castbolt node [%s]: unified #272723 header" % nt,
+		)
+		_expect(
+			tb_sel_sb != null and tb_sel_sb.bg_color == Color("#34342F"),
+			"Castbolt node [%s]: selected #34342F header" % nt,
+		)
+		_expect(
+			tb_sb != null and tb_sb.border_width_top == 3 and tb_sb.border_color == expected_cat,
+			"Castbolt node [%s]: 3 px category top stripe" % nt,
+		)
+		var zero_radii: bool = (
+			tb_sb != null and body_sb != null and tb_sb.corner_radius_top_left == 0
+			and tb_sb.corner_radius_top_right == 0 and tb_sb.corner_radius_bottom_left == 0
+			and tb_sb.corner_radius_bottom_right == 0 and body_sb.corner_radius_top_left == 0
+			and body_sb.corner_radius_top_right == 0
+			and body_sb.corner_radius_bottom_left == 0 and body_sb.corner_radius_bottom_right == 0
+			and tb_sb.shadow_size == 0 and body_sb.shadow_size == 0
+		)
+		_expect(zero_radii, "Castbolt node [%s]: 0 px radii and 0 shadow" % nt)
+		var marker: PanelContainer = gn.get_category_marker()
+		var marker_icon: TextureRect = gn.get_category_icon()
+		var marker_sb: StyleBoxFlat = (
+			marker.get_theme_stylebox("panel") as StyleBoxFlat if marker != null else null
+		)
+		_expect(
+			marker != null and marker.custom_minimum_size == Vector2(16.0, 16.0)
+			and marker_sb != null and marker_sb.bg_color == expected_cat
+			and marker_sb.corner_radius_top_left == 0
+			and marker_icon != null and marker_icon.texture != null,
+			"Castbolt node [%s]: 16x16 square category marker with icon" % nt,
+		)
+		gn.free()
+
+	# 5. Brand Anchor strictly inside AboutDialog
+	var cfg_path: String = _tmp_root.path_join("castbolt_about.cfg")
+	var ed: EditorMain = await _spawn_editor(packed, cfg_path)
+	var about: EvaAboutDialog = ed.get_about_dialog()
+	var anchor: Node = about.find_child("BrandAnchor", true, false)
+	var mark: TextureRect = about.find_child("CastboltMark", true, false) as TextureRect
+	var wordmark: Label = about.find_child("CastboltWordmark", true, false) as Label
+	var tagline: Label = about.find_child("CastboltTagline", true, false) as Label
+	_expect(anchor != null, "Castbolt: AboutDialog has BrandAnchor")
+	_expect(
+		mark != null and mark.texture != null,
+		"Castbolt: AboutDialog CastboltMark texture loads",
+	)
+	_expect(wordmark != null and wordmark.text == "CASTBOLT", "Castbolt: AboutDialog wordmark")
+	_expect(
+		tagline != null and tagline.text == "GAMES & DEV TOOLS",
+		"Castbolt: AboutDialog tagline",
+	)
+	_expect(
+		about.get_text_content().contains("IBM Plex / Archivo (OFL)"),
+		"Castbolt: AboutDialog license lists SIL OFL fonts",
+	)
+	ed.queue_free()
+	await process_frame

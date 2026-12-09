@@ -116,18 +116,22 @@ func _rebuild_ui() -> void:
 	var header: HBoxContainer = HBoxContainer.new()
 	header.name = "TypeHeader"
 	header.add_theme_constant_override("separation", 8)
+	var cat_col: Color = EvaEditorTheme.get_node_header_color(_node.node_type)
 	var chip: PanelContainer = PanelContainer.new()
 	chip.name = "TypeChip"
 	chip.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.get_node_header_color(_node.node_type)),
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, cat_col),
 	)
 	var chip_lbl: Label = _data_label(EvaEditorTheme.get_node_type_label(_node.node_type))
-	chip_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	chip_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
+	chip_lbl.add_theme_color_override("font_color", cat_col)
 	chip.add_child(chip_lbl)
 	header.add_child(chip)
 	var id_hint: Label = _data_label(_node.id)
+	id_hint.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	id_hint.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	id_hint.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	header.add_child(id_hint)
 	_content.add_child(header)
@@ -319,6 +323,7 @@ func _add_speech_text(lang: String, caption: String, value: String, optional_emp
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var counter: Label = _data_label("")
+	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	_update_counter_label(
 		counter,
@@ -410,6 +415,7 @@ func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: Stri
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var counter: Label = _data_label("")
+	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	var optional_empty: bool = lang == "en"
 	_update_counter_label(
@@ -501,7 +507,7 @@ func _add_port_card(caption: String, remove_tip: String, on_remove: Callable) ->
 			EvaEditorTheme.BG_CARD,
 			EvaEditorTheme.BORDER_SUBTLE,
 			1,
-			EvaEditorTheme.RADIUS,
+			EvaEditorTheme.RADIUS_CARD,
 			8,
 			8,
 		),
@@ -575,11 +581,11 @@ func _make_preview_pill() -> PanelContainer:
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.BG_SELECTED),
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.ACCENT),
 	)
 	var lbl: Label = Label.new()
 	lbl.text = "PREVIEW"
-	lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
 	lbl.add_theme_color_override("font_color", EvaEditorTheme.ACCENT)
 	pill.add_child(lbl)

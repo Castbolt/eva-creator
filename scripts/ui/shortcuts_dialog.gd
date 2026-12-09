@@ -55,7 +55,7 @@ func _ready() -> void:
 		var key_lbl: Label = Label.new()
 		key_lbl.text = keys
 		key_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		key_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+		key_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 		key_lbl.add_theme_color_override("font_color", EvaEditorTheme.ACCENT)
 		grid.add_child(key_lbl)
 		var act_lbl: Label = Label.new()

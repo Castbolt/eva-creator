@@ -328,10 +328,10 @@ func _refresh_status_tag() -> void:
 		_status_tag.add_theme_stylebox_override(
 			"panel",
 			LauncherTheme.make_flat_box(
-				Color(LauncherTheme.TEXT_OK, 0.14),
-				Color(LauncherTheme.TEXT_OK, 0.4),
+				LauncherTheme.SURFACE_RAISED,
+				LauncherTheme.TEXT_OK,
 				1,
-				4,
+				LauncherTheme.RADIUS_CARD,
 				8,
 				2,
 			),
@@ -346,10 +346,10 @@ func _refresh_status_tag() -> void:
 		_status_tag.add_theme_stylebox_override(
 			"panel",
 			LauncherTheme.make_flat_box(
-				Color(LauncherTheme.ACCENT, 0.14),
-				Color(LauncherTheme.ACCENT, 0.45),
+				LauncherTheme.SURFACE_RAISED,
+				LauncherTheme.ACCENT,
 				1,
-				4,
+				LauncherTheme.RADIUS_CARD,
 				8,
 				2,
 			),
@@ -508,7 +508,6 @@ func _build_ui() -> void:
 	_notes_header.text = "What's new"
 	_notes_header.uppercase = true
 	_notes_header.theme_type_variation = LauncherTheme.VAR_SECTION_HEADER
-	_notes_header.add_theme_font_override("font", LauncherTheme.bold_font())
 	column.add_child(_notes_header)
 
 	var notes_card: PanelContainer = PanelContainer.new()
@@ -585,9 +584,34 @@ func _build_header(parent: VBoxContainer) -> void:
 
 	var subtitle: Label = Label.new()
 	subtitle.text = "Launcher %s" % LauncherConfig.LAUNCHER_VERSION
+	subtitle.add_theme_font_override("font", LauncherTheme.mono_font())
 	subtitle.add_theme_font_size_override("font_size", LauncherTheme.FONT_SIZE_SMALL)
 	subtitle.add_theme_color_override("font_color", LauncherTheme.TEXT_MUTED)
 	title_box.add_child(subtitle)
+
+	var brand_row: HBoxContainer = HBoxContainer.new()
+	brand_row.name = "BrandAnchor"
+	brand_row.add_theme_constant_override("separation", 6)
+	brand_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(brand_row)
+
+	var brand_mark: TextureRect = TextureRect.new()
+	brand_mark.name = "CastboltMark"
+	brand_mark.texture = load(LauncherTheme.CASTBOLT_MARK_PATH) as Texture2D
+	brand_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	brand_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	brand_mark.custom_minimum_size = Vector2(18.0, 18.0)
+	brand_mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_row.add_child(brand_mark)
+
+	var brand_wordmark: Label = Label.new()
+	brand_wordmark.name = "CastboltWordmark"
+	brand_wordmark.text = "CASTBOLT"
+	brand_wordmark.add_theme_font_override("font", LauncherTheme.brand_font())
+	brand_wordmark.add_theme_font_size_override("font_size", 12)
+	brand_wordmark.add_theme_color_override("font_color", LauncherTheme.TEXT_PRIMARY)
+	brand_wordmark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	brand_row.add_child(brand_wordmark)
 
 	refresh_button = Button.new()
 	refresh_button.name = "RefreshButton"
@@ -630,12 +654,14 @@ func _build_info_card(parent: VBoxContainer) -> void:
 
 	var row1: HBoxContainer = _make_kv_row(rows, "Installed")
 	installed_label = _add_label(row1, "InstalledLabel")
+	installed_label.add_theme_font_override("font", LauncherTheme.mono_font())
 	installed_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	rows.add_child(HSeparator.new())
 
 	var row2: HBoxContainer = _make_kv_row(rows, "Latest")
 	latest_label = _add_label(row2, "LatestLabel")
+	latest_label.add_theme_font_override("font", LauncherTheme.mono_font())
 	latest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_tag = PanelContainer.new()
 	_status_tag.name = "StatusTag"
@@ -643,8 +669,8 @@ func _build_info_card(parent: VBoxContainer) -> void:
 	_status_tag.visible = false
 	_status_tag_label = Label.new()
 	_status_tag_label.name = "StatusTagLabel"
-	_status_tag_label.add_theme_font_override("font", LauncherTheme.bold_font())
-	_status_tag_label.add_theme_font_size_override("font_size", LauncherTheme.FONT_SIZE_SMALL)
+	_status_tag_label.add_theme_font_override("font", LauncherTheme.mono_font())
+	_status_tag_label.add_theme_font_size_override("font_size", LauncherTheme.FONT_SIZE_CAPS)
 	_status_tag.add_child(_status_tag_label)
 	row2.add_child(_status_tag)
 
@@ -681,7 +707,7 @@ func _build_launcher_notice(parent: VBoxContainer) -> void:
 			LauncherTheme.BG_NOTICE,
 			LauncherTheme.TEXT_WARN,
 			1,
-			LauncherTheme.RADIUS,
+			LauncherTheme.RADIUS_CARD,
 			12,
 			8,
 		),
@@ -689,8 +715,21 @@ func _build_launcher_notice(parent: VBoxContainer) -> void:
 	parent.add_child(launcher_notice)
 
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10)
 	launcher_notice.add_child(row)
+
+	var notice_icon: TextureRect = TextureRect.new()
+	notice_icon.name = "LauncherNoticeIcon"
+	notice_icon.texture = LauncherTheme.icon("download")
+	notice_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	notice_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	notice_icon.custom_minimum_size = Vector2(
+		float(LauncherTheme.ICON_SIZE),
+		float(LauncherTheme.ICON_SIZE),
+	)
+	notice_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	notice_icon.modulate = LauncherTheme.TEXT_WARN
+	row.add_child(notice_icon)
 
 	launcher_notice_label = _add_label(row, "LauncherNoticeLabel")
 	launcher_notice_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

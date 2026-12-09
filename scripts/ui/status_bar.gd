@@ -63,7 +63,7 @@ func _ready() -> void:
 	_version.mouse_filter = Control.MOUSE_FILTER_STOP
 	_version.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_version.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_version.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	_version.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	_version.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
 	_version.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	row.add_child(_version)

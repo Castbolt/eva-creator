@@ -401,14 +401,11 @@ static func _add_menu_box(bg: Color) -> StyleBoxFlat:
 
 
 static func _make_dot(col: Color) -> ImageTexture:
-	var px: int = 20
+	var px: int = 16
 	var img: Image = Image.create_empty(px, px, false, Image.FORMAT_RGBA8)
-	var c: float = (float(px) - 1.0) * 0.5
-	for y: int in range(px):
-		for x: int in range(px):
-			var d: float = Vector2(float(x) - c, float(y) - c).length()
-			var a: float = clampf(c - d + 0.5, 0.0, 1.0)
-			img.set_pixel(x, y, Color(col.lightened(0.15), a))
+	for y: int in range(2, px - 2):
+		for x: int in range(2, px - 2):
+			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
 
