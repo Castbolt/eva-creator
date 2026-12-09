@@ -309,6 +309,8 @@ func _scan_text(text: String, font: Font, missing: Array[String]) -> void:
 
 func _run_touchpad_navigation_checks() -> void:
 	var graph: EvaGraphEdit = _editor.get_graph_edit()
+	# Use the large demo episode (long chain, thousands of px wide), not the small test episodes.
+	var _switched: bool = _editor.switch_active_episode(_editor.get_project().episodes[0].id)
 	var ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
 	if graph == null or ep == null:
 		_expect(false, "Touchpad: graph and active episode available")
@@ -340,7 +342,8 @@ func _run_touchpad_navigation_checks() -> void:
 		content.size * graph.zoom,
 	)
 	_expect(
-		content.size.x > 0.0 and Rect2(Vector2.ZERO, graph.size).encloses(on_screen),
+		ep.nodes.size() > 40 and content.size.x > graph.size.x * 4.0
+		and Rect2(Vector2.ZERO, graph.size).encloses(on_screen),
 		"Touchpad: 'Fit all' shows every node (content %s, canvas %s)" % [on_screen, graph.size],
 	)
 
@@ -494,7 +497,7 @@ func _run_touchpad_navigation_checks() -> void:
 		"Touchpad: 'Disconnect' removes the selected node's connections (%d)" % removed,
 	)
 	var _undo_ok: bool = _editor.undo_last_action()
-	var undo_ep: EpisodeDef = _editor.get_project().get_episode(_editor.get_active_episode_id())
+	var undo_ep: EpisodeDef = _editor.get_project().get_episode(ep.id)
 	_expect(
 		undo_ep != null and undo_ep.connections.size() == before_conns,
 		"Touchpad: undo restores connections removed by 'Disconnect'",

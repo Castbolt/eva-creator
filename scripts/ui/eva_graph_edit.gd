@@ -14,6 +14,9 @@ signal hand_mode_changed(enabled: bool)
 
 const FIT_MARGIN_PX: float = 48.0
 const FIT_MAX_ZOOM: float = 1.0
+## Long dialogue chains are many thousands of pixels wide; the stock minimum (~0.23)
+## cannot fit them, so allow zooming further out for an overview.
+const MIN_ZOOM: float = 0.05
 const PORT_HIT_MARGIN_PX: float = 16.0
 const HAND_BUTTON_TEXT: String = "Рука"
 const FIT_BUTTON_TEXT: String = "Показать всё"
@@ -27,6 +30,7 @@ var _fit_button: Button = null
 
 func _init() -> void:
 	panning_scheme = GraphEdit.SCROLL_PANS
+	zoom_min = MIN_ZOOM
 
 
 func _ready() -> void:
