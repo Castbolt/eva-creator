@@ -3,7 +3,7 @@ extends RefCounted
 
 const PROTOCOL_VERSION: String = "2025-03-26"
 const SERVER_NAME: String = "eva-creator"
-const SERVER_VERSION: String = "0.3.0"
+const SERVER_VERSION: String = "0.3.1"
 
 var _editor: EditorMain = null
 

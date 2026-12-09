@@ -1,7 +1,7 @@
 class_name EditorMain
 extends Control
 
-const APP_VERSION: String = "0.3.0"
+const APP_VERSION: String = "0.3.1"
 const SAMPLE_PROJECT_PATH: String = "res://samples/demo_story.story.json"
 const INSPECTOR_COALESCE_MSEC: int = 800
 
