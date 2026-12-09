@@ -264,13 +264,16 @@ func set_snapping(enabled: bool) -> void:
 
 
 ## Opens the Add popup at the mouse pointer; the chosen node is created there.
-func open_add_menu_at_mouse() -> void:
+func open_add_menu_at_mouse(viewport_mouse: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	if _add_menu == null:
 		return
 	_add_at_mouse = true
-	_add_mouse_graph_pos = local_to_graph(get_local_mouse_position())
+	var mouse: Vector2 = (
+		viewport_mouse if viewport_mouse.x >= 0.0 else get_viewport().get_mouse_position()
+	)
+	var local_mouse: Vector2 = get_global_transform().affine_inverse() * mouse
+	_add_mouse_graph_pos = local_to_graph(local_mouse)
 	var popup: PopupMenu = _add_menu.get_popup()
-	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var screen_pos: Vector2 = get_viewport().get_screen_transform() * mouse
 	var win: Window = get_window()
 	popup.popup(

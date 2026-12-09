@@ -93,6 +93,7 @@ const VAR_SIDE_PANEL: StringName = &"SidePanel"
 const VAR_ICON_TABS: StringName = &"IconTabs"
 
 static var _icon_cache: Dictionary[String, Texture2D] = { }
+static var _sized_icon_cache: Dictionary[String, Texture2D] = { }
 ## Font files (OFL brand fonts can replace these); empty = Godot's default font.
 const FONT_REGULAR_PATH: String = ""
 const FONT_BOLD_PATH: String = ""
@@ -154,6 +155,25 @@ static func icon(icon_name: String) -> Texture2D:
 		return null
 	_icon_cache[icon_name] = tex
 	return tex
+
+
+## Lucide icon scaled to an exact logical pixel square for theme slots that ignore `icon_max_width`
+## (OptionButton arrow, PopupMenu check/submenu, Window close, GraphEdit zoom).
+static func icon_sized(icon_name: String, px: int = ICON_SIZE_SMALL) -> Texture2D:
+	var cache_key: String = "%s@%d" % [icon_name, px]
+	if _sized_icon_cache.has(cache_key):
+		return _sized_icon_cache[cache_key]
+	var base: Texture2D = icon(icon_name)
+	if base == null:
+		return null
+	var img: Image = base.get_image()
+	if img == null:
+		return base
+	var copy: Image = img.duplicate() as Image
+	copy.resize(px, px, Image.INTERPOLATE_LANCZOS)
+	var resized: ImageTexture = ImageTexture.create_from_image(copy)
+	_sized_icon_cache[cache_key] = resized
+	return resized
 
 
 static func get_node_header_color(node_type: String) -> Color:
@@ -261,7 +281,7 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("hover", "OptionButton", btn_hover)
 	theme.set_stylebox("pressed", "OptionButton", btn_pressed)
 	theme.set_stylebox("disabled", "OptionButton", btn_disabled)
-	theme.set_icon("arrow", "OptionButton", icon("chevron-down"))
+	theme.set_icon("arrow", "OptionButton", icon_sized("chevron-down", ICON_SIZE_SMALL))
 	theme.set_constant("arrow_margin", "OptionButton", 6)
 	theme.set_constant("icon_max_width", "OptionButton", ICON_SIZE_SMALL)
 	theme.set_color("font_color", "OptionButton", TEXT_PRIMARY)
@@ -502,9 +522,9 @@ static func _add_popups(theme: Theme) -> void:
 	theme.set_color("font_hover_color", "PopupMenu", TEXT_ON_ACCENT)
 	theme.set_color("font_accelerator_color", "PopupMenu", TEXT_MUTED)
 	theme.set_color("font_disabled_color", "PopupMenu", TEXT_FAINT)
-	theme.set_icon("checked", "PopupMenu", icon("check"))
-	theme.set_icon("radio_checked", "PopupMenu", icon("check"))
-	theme.set_icon("submenu", "PopupMenu", icon("chevron-right"))
+	theme.set_icon("checked", "PopupMenu", icon_sized("check", ICON_SIZE_SMALL))
+	theme.set_icon("radio_checked", "PopupMenu", icon_sized("check", ICON_SIZE_SMALL))
+	theme.set_icon("submenu", "PopupMenu", icon_sized("chevron-right", ICON_SIZE_SMALL))
 
 	var tip_sb: StyleBoxFlat = make_flat_box(BG_TOOLTIP, BORDER_STRONG, 1, 5, 9, 5)
 	theme.set_stylebox("panel", "TooltipPanel", tip_sb)
@@ -523,8 +543,8 @@ static func _add_popups(theme: Theme) -> void:
 	theme.set_constant("title_height", "Window", 36)
 	theme.set_font_size("title_font_size", "Window", FONT_SIZE)
 	theme.set_color("title_color", "Window", TEXT_PRIMARY)
-	theme.set_icon("close", "Window", icon("x"))
-	theme.set_icon("close_pressed", "Window", icon("x"))
+	theme.set_icon("close", "Window", icon_sized("x", ICON_SIZE_SMALL))
+	theme.set_icon("close_pressed", "Window", icon_sized("x", ICON_SIZE_SMALL))
 	theme.set_stylebox(
 		"panel",
 		"AcceptDialog",
@@ -588,8 +608,8 @@ static func _add_graph(theme: Theme) -> void:
 	menu_sb.shadow_color = SHADOW_SOFT
 	menu_sb.shadow_size = 6
 	theme.set_stylebox("menu_panel", "GraphEdit", menu_sb)
-	theme.set_icon("zoom_less", "GraphEdit", icon("zoom-out"))
-	theme.set_icon("zoom_more", "GraphEdit", icon("zoom-in"))
+	theme.set_icon("zoom_less", "GraphEdit", icon_sized("zoom-out", ICON_SIZE_SMALL))
+	theme.set_icon("zoom_more", "GraphEdit", icon_sized("zoom-in", ICON_SIZE_SMALL))
 	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 22)
 	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 26)
 	theme.set_color("selection_fill", "GraphEdit", Color(ACCENT, 0.12))

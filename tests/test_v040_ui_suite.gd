@@ -1,0 +1,872 @@
+extends SceneTree
+## Acceptance test suite for Eva Creator 0.4.0 UI redesign (spec.md §12, items 1-27 + 4a + 14a).
+
+const SCENE_PATH: String = "res://scenes/editor_main.tscn"
+
+var _passed: int = 0
+var _failures: Array[String] = []
+var _tmp_root: String = ""
+var _finished: bool = false
+
+
+func _initialize() -> void:
+	_tmp_root = ProjectSettings.globalize_path("user://eva_v040_ui_test_%d" % Time.get_ticks_usec())
+	var _mk: Error = DirAccess.make_dir_recursive_absolute(_tmp_root)
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	var packed: PackedScene = ResourceLoader.load(SCENE_PATH) as PackedScene
+	_expect(packed != null, "scene: editor_main.tscn loads")
+	if packed != null:
+		await _test_main_editor(packed)
+		await _test_settings_persistence(packed)
+		await _test_corrupted_settings(packed)
+		await _test_headless_default_settings_isolated(packed)
+	_test_ru_po_coverage()
+	_test_user_dir_migration()
+	_finished = true
+
+	_remove_dir_recursive(_tmp_root)
+	_expect(_finished, "suite ran to completion")
+	if _failures.is_empty():
+		print("V040 UI SUITE PASSED: %d checks OK, 0 failures." % _passed)
+		quit(0)
+	else:
+		printerr("V040 UI SUITE FAILED: %d passed, %d failed:" % [_passed, _failures.size()])
+		for msg: String in _failures:
+			printerr("  - %s" % msg)
+		quit(1)
+
+
+func _expect(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failures.append(label)
+
+
+func _spawn_editor(packed: PackedScene, cfg_path: String) -> EditorMain:
+	var ed: EditorMain = packed.instantiate() as EditorMain
+	ed.settings_path = cfg_path
+	root.add_child(ed)
+	await process_frame
+	await process_frame
+	return ed
+
+
+func _test_main_editor(packed: PackedScene) -> void:
+	var cfg_path: String = _tmp_root.path_join("fresh_settings.cfg")
+	var ed: EditorMain = await _spawn_editor(packed, cfg_path)
+
+	# --- AC 1: Top bar interactive children in exact order ---
+	var top_bar: Control = ed.get_top_bar()
+	var top_hbox: Node = top_bar.get_node_or_null("HBox")
+	var interactive_names: Array[String] = []
+	if top_hbox != null:
+		for child: Node in top_hbox.get_children():
+			if child is BaseButton:
+				interactive_names.append(String(child.name))
+	var expected_order: Array[String] = [
+		"MainMenuButton",
+		"NewButton",
+		"OpenButton",
+		"SaveButton",
+		"UndoButton",
+		"RedoButton",
+		"ValidateButton",
+		"RunButton",
+		"ScenarioLanguageOption",
+		"SettingsButton",
+		"HelpMenuButton",
+	]
+	_expect(
+		interactive_names == expected_order,
+		"AC 1: top bar interactive order matches spec (got %s)" % ", ".join(interactive_names),
+	)
+
+	# --- AC 2 & AC 3: Icon buttons, hit targets, shortcuts ---
+	var icon_btn_specs: Array[Array] = [
+		["NewButton", KEY_N, true, false],
+		["OpenButton", KEY_O, true, false],
+		["SaveButton", KEY_S, true, false],
+		["UndoButton", KEY_Z, true, false],
+		["RedoButton", KEY_Z, true, true],
+		["ValidateButton", KEY_F7, false, false],
+		["RunButton", KEY_F5, false, false],
+	]
+	for spec: Array in icon_btn_specs:
+		var bname: String = spec[0]
+		var key: Key = spec[1]
+		var ctrl: bool = spec[2]
+		var shift: bool = spec[3]
+		var btn: Button = top_hbox.get_node_or_null(bname) as Button
+		var min_sz: Vector2 = btn.get_combined_minimum_size() if btn != null else Vector2.ZERO
+		_expect(
+			btn != null and btn.text == "" and btn.icon != null and not btn.tooltip_text.is_empty()
+			and btn.focus_mode == Control.FOCUS_NONE and min_sz.x >= 28.0 and min_sz.y >= 28.0,
+			"AC 2: %s icon-only, tooltip, FOCUS_NONE, >=28x28 (%s)" % [bname, min_sz],
+		)
+		_expect(
+			btn != null and btn.shortcut_in_tooltip
+			and _has_shortcut_key(btn.shortcut, key, ctrl, shift),
+			"AC 3: %s has expected shortcut and shortcut_in_tooltip" % bname,
+		)
+
+	# --- AC 4: SettingsButton (plain Button, Ctrl+,) & HelpMenuButton ---
+	var settings_btn: Button = ed.get_settings_button()
+	var help_btn: MenuButton = ed.get_help_menu()
+	_expect(
+		settings_btn != null and not (settings_btn is MenuButton)
+		and settings_btn.text == "Settings" and settings_btn.icon == null
+		and _has_shortcut_key(settings_btn.shortcut, KEY_COMMA, true, false),
+		"AC 4: SettingsButton is plain Button 'Settings', no icon, Ctrl+,",
+	)
+	_expect(
+		help_btn != null and help_btn.text == "Help" and help_btn.icon == null,
+		"AC 4: HelpMenuButton is 'Help', no icon",
+	)
+	settings_btn.pressed.emit()
+	await process_frame
+	var settings_dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	_expect(settings_dlg.visible, "AC 4: pressing SettingsButton opens SettingsDialog")
+	settings_dlg.hide()
+	await process_frame
+
+	# --- AC 4a: MCP controlled only in Settings; status bar opens Settings -> MCP ---
+	var mcp_item: Button = ed.get_status_bar().get_mcp_item()
+	_expect(
+		mcp_item.tooltip_text.contains("Settings") and mcp_item.tooltip_text.contains("MCP"),
+		"AC 4a: status-bar MCP tooltip mentions Settings -> MCP (%s)" % mcp_item.tooltip_text,
+	)
+	_expect(not ed.is_mcp_running(), "AC 4a: MCP off initially")
+	mcp_item.pressed.emit()
+	await process_frame
+	_expect(
+		settings_dlg.visible and not ed.is_mcp_running(),
+		"AC 4a: clicking status-bar MCP opens Settings and does not toggle server",
+	)
+	_expect(
+		settings_dlg.get_mcp_toggle() != null and settings_dlg.get_mcp_port_spin() != null
+		and settings_dlg.get_mcp_autostart_check() != null,
+		"AC 4a: Settings dialog has McpServerToggle, port spin and autostart check",
+	)
+	var test_port: int = _find_free_port()
+	if test_port > 0:
+		settings_dlg.get_mcp_port_spin().value = float(test_port)
+		settings_dlg.get_mcp_toggle().button_pressed = true
+		await process_frame
+		_expect(
+			ed.is_mcp_running() and ed.get_mcp_port() == test_port,
+			"AC 4a: McpServerToggle starts MCP",
+		)
+		settings_dlg.get_mcp_toggle().button_pressed = false
+		await process_frame
+		_expect(not ed.is_mcp_running(), "AC 4a: McpServerToggle stops MCP")
+	settings_dlg.hide()
+	await process_frame
+
+	# --- AC 5: Help popup items & Open demo ---
+	var help_popup: PopupMenu = help_btn.get_popup()
+	_expect(
+		help_popup.item_count == 4 and help_popup.get_item_text(0) == "Open demo"
+		and help_popup.get_item_text(1) == "Keyboard and gestures"
+		and help_popup.is_item_separator(2) and help_popup.get_item_text(3) == "About Eva Creator",
+		"AC 5: Help popup has exact 4 entries",
+	)
+	var new_btn: Button = top_hbox.get_node("NewButton") as Button
+	new_btn.pressed.emit()
+	await process_frame
+	_expect(
+		ed.get_project().project_name == "New Story",
+		"AC 5: switched to New Story before Open demo",
+	)
+	help_popup.id_pressed.emit(EditorMain.HELP_DEMO)
+	await process_frame
+	_expect(
+		ed.get_project().project_name == "Cape Lighthouse",
+		"AC 5: Help -> Open demo loads Cape Lighthouse",
+	)
+
+	# --- AC 6: About dialog ---
+	ed.open_about_dialog()
+	await process_frame
+	var about_dlg: EvaAboutDialog = ed.get_about_dialog()
+	_expect(
+		about_dlg.visible
+		and about_dlg.get_text_content().contains("Version " + EditorMain.APP_VERSION),
+		"AC 6: About dialog visible and contains Version " + EditorMain.APP_VERSION,
+	)
+	about_dlg.hide()
+	await process_frame
+
+	# --- AC 7 & AC 8: Version label, StatusBar & TopBar single row at 1280x800 and 1440x960 ---
+	var ver_lbl: Label = ed.get_version_label()
+	_expect(
+		ver_lbl.text == "v" + EditorMain.APP_VERSION,
+		"AC 7: version label == v" + EditorMain.APP_VERSION,
+	)
+	for vp_size: Vector2 in [Vector2(1280.0, 800.0), Vector2(1440.0, 960.0)]:
+		ed.apply_layout_for_size(vp_size)
+		await process_frame
+		var sb_rect: Rect2 = ed.get_status_bar().get_global_rect()
+		var vp_rect: Rect2 = Rect2(Vector2.ZERO, vp_size)
+		_expect(
+			ver_lbl.is_visible_in_tree() and vp_rect.encloses(sb_rect),
+			"AC 7: status bar & version inside %.0fx%.0f (sb=%s)" % [vp_size.x, vp_size.y, sb_rect],
+		)
+	ed.apply_layout_for_size(Vector2(1280.0, 800.0))
+	await process_frame
+	var top_rect: Rect2 = top_bar.get_global_rect()
+	var max_child_x: float = 0.0
+	for child: Node in top_hbox.get_children():
+		if child is Control and (child as Control).visible:
+			max_child_x = maxf(max_child_x, (child as Control).get_global_rect().end.x)
+	_expect(
+		top_rect.size.y <= 48.0 and max_child_x <= 1280.5,
+		"AC 8: 1280x800 top bar single row (h=%.1f, max_x=%.1f)" % [top_rect.size.y, max_child_x],
+	)
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	await process_frame
+
+	# --- AC 9: Zero Cyrillic in EN UI chrome ---
+	var cyr_offenders: Array[String] = []
+	_scan_cyrillic_ui(ed, cyr_offenders)
+	_expect(
+		cyr_offenders.is_empty(),
+		"AC 9: no Cyrillic in EN UI chrome (offenders: %s)" % ", ".join(cyr_offenders),
+	)
+
+	# --- AC 10: Main menu Import & Export submenus open corresponding FileDialogs ---
+	var main_popup: PopupMenu = ed.get_main_menu().get_popup()
+	var import_menu: PopupMenu = main_popup.get_node_or_null("ImportMenu") as PopupMenu
+	var export_menu: PopupMenu = main_popup.get_node_or_null("ExportMenu") as PopupMenu
+	_expect(
+		import_menu != null and import_menu.item_count == 2
+		and import_menu.get_item_text(0) == "CSV scenario…"
+		and import_menu.get_item_text(1) == "Voice Pack (.zip)…",
+		"AC 10: Main menu Import submenu has CSV and Voice Pack",
+	)
+	_expect(
+		export_menu != null and export_menu.item_count == 2
+		and export_menu.get_item_text(0) == "scenario/ folder…"
+		and export_menu.get_item_text(1) == "Voice Job…",
+		"AC 10: Main menu Export submenu has scenario/ and Voice Job",
+	)
+	var dialogs: Dictionary[String, FileDialog] = ed.get_file_dialogs()
+	var menu_dlg_pairs: Array[Array] = [
+		[import_menu, EditorMain.MENU_IMPORT_CSV, "csv"],
+		[import_menu, EditorMain.MENU_IMPORT_VOICE_PACK, "voice_pack"],
+		[export_menu, EditorMain.MENU_EXPORT_SCENARIO, "export"],
+		[export_menu, EditorMain.MENU_EXPORT_VOICE_JOB, "voice_job"],
+	]
+	for pair: Array in menu_dlg_pairs:
+		var pm: PopupMenu = pair[0]
+		var mid: int = pair[1]
+		var dkey: String = pair[2]
+		var fd: FileDialog = dialogs[dkey]
+		pm.id_pressed.emit(mid)
+		await process_frame
+		_expect(fd.visible, "AC 10: main menu id %d opens %s FileDialog" % [mid, dkey])
+		fd.hide()
+		await process_frame
+
+	# --- AC 11: Fresh settings -> EN UI, EN scenario, no scenario key in settings.cfg ---
+	_expect(
+		ed.get_ui_language() == "en" and TranslationServer.get_locale().begins_with("en"),
+		"AC 11: fresh UI language is en",
+	)
+	_expect(ed.get_scenario_language() == "en", "AC 11: demo without editor block defaults to en")
+	_expect(
+		not ed.get_settings().has_key("general", "scenario_language")
+		and not ed.get_settings().has_key("editor", "scenario_language"),
+		"AC 11: settings.cfg has no scenario_language key",
+	)
+
+	# --- AC 12: Exactly one RU/EN language picker in open editor tree ---
+	var lang_pickers: Array[OptionButton] = []
+	_find_language_pickers(ed, lang_pickers)
+	_expect(
+		lang_pickers.size() == 1 and lang_pickers[0].name == "ScenarioLanguageOption",
+		"AC 12: exactly 1 language picker outside closed SettingsDialog (got %d)"
+		% lang_pickers.size(),
+	)
+	_expect(
+		settings_dlg.get_ui_language_option().name == "UiLanguageOption",
+		"AC 12: Settings dialog interface language picker named UiLanguageOption",
+	)
+
+	# --- AC 13: UI language switch RU <-> EN + persistence ---
+	ed.set_ui_language("ru")
+	await process_frame
+	var undo_btn: Button = top_hbox.get_node("UndoButton") as Button
+	_expect(settings_btn.text == "Настройки", "AC 13: RU SettingsButton.text == Настройки")
+	_expect(
+		undo_btn.tooltip_text.begins_with("Отменить"),
+		"AC 13: RU Undo tooltip starts with Отменить (got %s)" % undo_btn.tooltip_text,
+	)
+	var reloaded_settings: EvaEditorSettings = EvaEditorSettings.new(cfg_path, false)
+	var _rl: bool = reloaded_settings.load_file()
+	_expect(
+		reloaded_settings.get_ui_language() == "ru",
+		"AC 13: general/ui_language persisted as ru",
+	)
+	ed.set_ui_language("en")
+	await process_frame
+	_expect(
+		settings_btn.text == "Settings" and undo_btn.tooltip_text.begins_with("Undo"),
+		"AC 13: restored EN UI text",
+	)
+
+	# --- AC 14: Scenario language RU <-> EN (simulator, preview, voice job, dirty, no Undo) ---
+	var hist_before: bool = ed.can_undo()
+	ed.set_scenario_language("ru")
+	await process_frame
+	var s1_node: EvaGraphNode = ed.get_graph_node("s1_open_01")
+	_expect(ed.get_simulator_panel().get_language() == "ru", "AC 14: simulator language is ru")
+	_expect(
+		s1_node != null and s1_node.get_summary_text().contains("Вечерний туман"),
+		"AC 14: s1_open_01 preview shows RU text",
+	)
+	_expect(ed.get_voice_job_locale() == "ru-RU", "AC 14: Voice Job locale is ru-RU")
+	_expect(
+		ed.get_ui_language() == "en",
+		"AC 14: UI language unchanged after scenario language change",
+	)
+	_expect(ed.is_dirty(), "AC 14: changing scenario language marks project dirty")
+	_expect(ed.can_undo() == hist_before, "AC 14: changing scenario language adds no history entry")
+	ed.set_scenario_language("en")
+	await process_frame
+	s1_node = ed.get_graph_node("s1_open_01")
+	_expect(
+		s1_node != null and s1_node.get_summary_text().contains("Evening mist")
+		and ed.get_voice_job_locale() == "en-US",
+		"AC 14: switching back to en updates preview & Voice Job locale",
+	)
+
+	# --- AC 14a: Per-project scenario language storage + Undo preserves language ---
+	var path_a: String = _tmp_root.path_join("proj_a.story.json")
+	var path_b: String = _tmp_root.path_join("proj_b.story.json")
+	ed.set_scenario_language("ru")
+	_expect(ed.save_project_to(path_a) == OK, "AC 14a: saved project A (ru)")
+	var raw_a: Variant = JSON.parse_string(FileAccess.get_file_as_string(path_a))
+	var dict_a: Dictionary = raw_a if raw_a is Dictionary else { }
+	var ed_blk_a: Dictionary = EvaJsonUtil.get_dict(dict_a, "editor")
+	_expect(
+		EvaJsonUtil.get_str(ed_blk_a, "scenario_language", "") == "ru"
+		and EvaJsonUtil.get_int(dict_a, "schema_version", 0) == 1,
+		"AC 14a: saved A JSON has editor.scenario_language=ru and schema_version=1",
+	)
+	ed.set_scenario_language("en")
+	_expect(ed.save_project_to(path_b) == OK, "AC 14a: saved project B (en)")
+	_expect(
+		ed.open_project_file(path_a) and ed.get_scenario_language() == "ru",
+		"AC 14a: opening A restores ru",
+	)
+	_expect(
+		ed.open_project_file(path_b) and ed.get_scenario_language() == "en",
+		"AC 14a: opening B restores en",
+	)
+	# File without editor block opens as en
+	var path_no_blk: String = _tmp_root.path_join("legacy.story.json")
+	var legacy_dict: Dictionary = dict_a.duplicate(true)
+	var _erased: bool = legacy_dict.erase("editor")
+	var lf: FileAccess = FileAccess.open(path_no_blk, FileAccess.WRITE)
+	var _lw: bool = lf.store_string(JSON.stringify(legacy_dict, "  ", true))
+	lf.close()
+	_expect(
+		ed.open_project_file(path_no_blk) and ed.get_scenario_language() == "en",
+		"AC 14a: legacy file without editor block opens as en",
+	)
+	# New project defaults to en
+	ed.set_scenario_language("ru")
+	new_btn.pressed.emit()
+	await process_frame
+	_expect(ed.get_scenario_language() == "en", "AC 14a: new project defaults to en")
+	# Undo after language change keeps language
+	var graph: EvaGraphEdit = ed.get_graph_edit()
+	graph.get_add_menu().get_popup().id_pressed.emit(0)
+	await process_frame
+	ed.set_scenario_language("ru")
+	_expect(ed.undo_last_action(), "AC 14a: undo after content + language change succeeds")
+	_expect(ed.get_scenario_language() == "ru", "AC 14a: undo preserves current scenario language")
+
+	# Reload demo for canvas & panel checks
+	var _demo_ok: bool = ed.load_sample_project()
+	await process_frame
+
+	# --- AC 20: Hand & Fit buttons ---
+	var hand_btn: Button = graph.get_hand_button()
+	var fit_btn: Button = graph.get_fit_button()
+	_expect(
+		hand_btn.text == "" and hand_btn.icon != null and hand_btn.tooltip_text.contains("Hand")
+		and _has_shortcut_key(hand_btn.shortcut, KEY_H, false, false),
+		"AC 20: Hand button icon-only, tooltip mentions Hand, shortcut H",
+	)
+	_expect(
+		fit_btn.text == "" and fit_btn.icon != null and fit_btn.tooltip_text.contains("Fit")
+		and _has_shortcut_key(fit_btn.shortcut, KEY_1, false, true),
+		"AC 20: Fit button icon-only, tooltip mentions Fit, shortcut Shift+1",
+	)
+
+	# --- AC 21: GraphEdit built-ins hidden, own Snap & Minimap toggles ---
+	_expect(
+		not graph.show_grid_buttons and not graph.show_arrange_button
+		and not graph.show_minimap_button and graph.show_zoom_buttons,
+		"AC 21: GraphEdit built-in flags match spec",
+	)
+	var snap_btn: Button = graph.get_snap_button()
+	var minimap_btn: Button = graph.get_minimap_button()
+	snap_btn.button_pressed = false
+	_expect(not graph.snapping_enabled, "AC 21: Snap toggle disables snapping_enabled")
+	snap_btn.button_pressed = true
+	_expect(graph.snapping_enabled, "AC 21: Snap toggle enables snapping_enabled")
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	await process_frame
+	minimap_btn.button_pressed = true
+	_expect(
+		graph.minimap_enabled,
+		"AC 21: Minimap toggle enables minimap on wide canvas (>=900 px)",
+	)
+	minimap_btn.button_pressed = false
+	_expect(not graph.minimap_enabled, "AC 21: Minimap toggle disables minimap")
+
+	# --- AC 22: No quick-add bar; Add menu has 7 types; selecting Speech adds 1 node + history ---
+	_expect(ed.find_child("AddBarPanel", true, false) == null, "AC 22: quick-add bar removed")
+	var add_popup: PopupMenu = graph.get_add_menu().get_popup()
+	var non_sep_ids: Array[int] = []
+	for idx: int in range(add_popup.item_count):
+		if not add_popup.is_item_separator(idx):
+			non_sep_ids.append(add_popup.get_item_id(idx))
+	_expect(non_sep_ids == [0, 1, 2, 3, 4, 5, 6], "AC 22: Add menu has 7 node type ids 0..6")
+	var before_nodes: int = ed.get_graph_node_count()
+	var before_undo: bool = ed.can_undo()
+	add_popup.id_pressed.emit(0)
+	await process_frame
+	var added_id: String = ed.get_selected_node_id()
+	var added_nd: NodeDef = ed.get_project().get_episode(ed.get_active_episode_id()).get_node_by_id(
+		added_id
+	)
+	_expect(
+		ed.get_graph_node_count() == before_nodes + 1
+		and added_nd != null and added_nd.node_type == NodeDef.TYPE_SPEECH
+		and ed.can_undo() and (before_undo or ed.can_undo()),
+		"AC 22: choosing Speech adds 1 SPEECH node and pushes history",
+	)
+
+	# --- AC 23: Shift+A over canvas opens Add popup and creates node at mouse graph pos ---
+	var local_pt: Vector2 = Vector2(graph.size.x * 0.5, graph.size.y * 0.5)
+	var global_pt: Vector2 = graph.get_global_transform() * local_pt
+	var expected_graph_pos: Vector2 = graph.local_to_graph(local_pt)
+	ed.get_viewport().warp_mouse(global_pt)
+	var mm: InputEventMouseMotion = InputEventMouseMotion.new()
+	mm.position = global_pt
+	mm.global_position = global_pt
+	ed.get_viewport().push_input(mm, true)
+	await process_frame
+	var shift_a: InputEventKey = InputEventKey.new()
+	shift_a.keycode = KEY_A
+	shift_a.physical_keycode = KEY_A
+	shift_a.shift_pressed = true
+	shift_a.pressed = true
+	ed.get_viewport().push_input(shift_a, true)
+	await process_frame
+	_expect(
+		add_popup.visible,
+		"AC 23: Shift+A over canvas opens Add popup (mouse=%s, graph_rect=%s, focus=%s)"
+		% [
+			ed.get_viewport().get_mouse_position(),
+			graph.get_global_rect(),
+			ed.get_viewport().gui_get_focus_owner(),
+		],
+	)
+	add_popup.hide()
+	add_popup.id_pressed.emit(0)
+	await process_frame
+	var at_mouse_id: String = ed.get_selected_node_id()
+	var at_mouse_nd: NodeDef = ed \
+			.get_project() \
+			.get_episode(ed.get_active_episode_id()) \
+			.get_node_by_id(at_mouse_id)
+	var snap_tol: float = float(graph.snapping_distance) + 1.0
+	_expect(
+		at_mouse_nd != null and at_mouse_nd.position.distance_to(expected_graph_pos) <= snap_tol,
+		"AC 23: Shift+A creates node at mouse graph pos (got %s vs %s, tol %.0f)"
+		% [
+			at_mouse_nd.position if at_mouse_nd != null else Vector2.ZERO,
+			expected_graph_pos,
+			snap_tol,
+		],
+	)
+
+	# --- AC 24: Left panel 5 icon-only tabs fit at 220 px without offset arrows ---
+	var left: LeftBrowserPanel = ed.get_left_panel()
+	var left_tb: TabBar = left.get_tab_bar()
+	var tabs_ok: bool = left.get_tab_count() == 5
+	for i: int in range(left.get_tab_count()):
+		if (
+			not left.get_tab_title(i).is_empty() or left.get_tab_icon(i) == null
+			or left_tb.get_tab_tooltip(i).is_empty()
+		):
+			tabs_ok = false
+	_expect(tabs_ok, "AC 24: left TabContainer has 5 icon-only tabs with empty titles & tooltips")
+	ed.get_settings().set_left_width(220)
+	ed.apply_layout_for_size(Vector2(1280.0, 800.0))
+	await process_frame
+	_expect(
+		not left_tb.get_offset_buttons_visible(),
+		"AC 24: all 5 left tabs fit at 220 px without scroll arrows (left w=%.1f)" % left.size.x,
+	)
+
+	# --- AC 25: Project with 2 warnings -> Issues badge/tooltip and status bar show 2 ---
+	var warn_proj: StoryProject = StoryProject.create_starter("Warn Test")
+	var w_ep: EpisodeDef = warn_proj.episodes[0]
+	var w_sp: NodeDef = w_ep.get_node_by_id("intro_01")
+	w_sp.text_ru = "A".repeat(EvaGraphValidator.SPEECH_CHAR_LIMIT + 10)
+	w_sp.text_en = "B".repeat(EvaGraphValidator.SPEECH_CHAR_LIMIT + 10)
+	ed.load_project(warn_proj, "")
+	var w_issues: Array[Dictionary] = ed.run_validation(false)
+	await process_frame
+	var w_cnt: int = EvaGraphValidator.count_by_severity(
+		w_issues,
+		EvaGraphValidator.SEVERITY_WARNING,
+	)
+	_expect(
+		w_cnt == 2 and left.get_issues_badge_count() == 2
+		and left.get_issues_badge_label().text == "2" and left_tb.get_tab_tooltip(4).contains("2")
+		and ed.get_status_bar().get_warnings_item().text == "2",
+		"AC 25: 2 warnings reflected in Issues badge (%s), tooltip (%s) and status bar (%s)"
+		% [
+			left.get_issues_badge_label().text,
+			left_tb.get_tab_tooltip(4),
+			ed.get_status_bar().get_warnings_item().text,
+		],
+	)
+
+	# --- AC 26: Simulator icon control bar + VSplitContainer ---
+	var sim: SimulatorPanel = ed.get_simulator_panel()
+	var sim_btns: Array[Button] = sim.get_control_buttons()
+	var sim_btns_ok: bool = sim_btns.size() == 4
+	for sb: Button in sim_btns:
+		if sb == null or sb.text != "" or sb.icon == null or sb.tooltip_text.is_empty():
+			sim_btns_ok = false
+	_expect(sim_btns_ok, "AC 26: Simulator control bar buttons are icon-only with tooltips")
+	var sim_split: VSplitContainer = sim.get_split()
+	_expect(
+		sim_split != null and sim_split.find_child("VariablesGrid", true, false) != null
+		and sim_split.find_child("TranscriptColumn", true, false) != null,
+		"AC 26: Simulator transcript and variables sit in a VSplitContainer",
+	)
+
+	# --- AC 27: Inspector CHOICE option texts & SPEECH notes are wrapping TextEdits ---
+	var _reload_demo: bool = ed.load_sample_project()
+	await process_frame
+	ed.focus_node("episode_01", "s1_reply")
+	await process_frame
+	var insp: NodeInspectorPanel = ed.get_inspector_panel()
+	var opt_te: TextEdit = insp.find_child("Option1TextRU", true, false) as TextEdit
+	_expect(
+		opt_te != null and opt_te.wrap_mode != TextEdit.LINE_WRAPPING_NONE,
+		"AC 27: CHOICE option text is wrapping TextEdit",
+	)
+	ed.focus_node("episode_01", "s1_open_01")
+	await process_frame
+	var notes_te: TextEdit = insp.find_child("NotesEdit", true, false) as TextEdit
+	_expect(
+		notes_te != null and notes_te.wrap_mode != TextEdit.LINE_WRAPPING_NONE,
+		"AC 27: SPEECH Notes is wrapping TextEdit",
+	)
+
+	ed.queue_free()
+	await process_frame
+
+
+func _test_settings_persistence(packed: PackedScene) -> void:
+	# --- AC 16: snap_step, left_width, recent, mcp/port persist across re-instantiation ---
+	var cfg_path: String = _tmp_root.path_join("persist_settings.cfg")
+	var dummy_proj: String = _tmp_root.path_join("recent_demo.story.json")
+	var _save_ok: Error = StoryProject.create_starter("Recent").save_to_file(dummy_proj)
+
+	var ed1: EditorMain = await _spawn_editor(packed, cfg_path)
+	var s1: EvaEditorSettings = ed1.get_settings()
+	s1.set_snap_step(35)
+	s1.set_left_width(310)
+	s1.push_recent(dummy_proj)
+	s1.set_mcp_port(19876)
+	ed1.queue_free()
+	await process_frame
+
+	var ed2: EditorMain = await _spawn_editor(packed, cfg_path)
+	ed2.apply_layout_for_size(Vector2(1600.0, 900.0))
+	await process_frame
+	_expect(
+		ed2.get_graph_edit().snapping_distance == 35,
+		"AC 16: snap_step restored (got %d)" % ed2.get_graph_edit().snapping_distance,
+	)
+	var ws: HSplitContainer = ed2.find_child("Workspace", true, false) as HSplitContainer
+	_expect(
+		absf(ed2.get_left_panel().size.x - 310.0) <= 4.0,
+		"AC 16: left_width restored within +-4 px (got %.1f, split_offset=%d, offsets=%s, sf=%d, ws=%s, cfg=%d)"
+		% [
+			ed2.get_left_panel().size.x,
+			ws.split_offset,
+			str(ws.split_offsets),
+			ed2.get_left_panel().size_flags_horizontal,
+			ws.size,
+			ed2.get_settings().get_left_width(),
+		],
+	)
+	_expect(ed2.get_settings().get_recent().has(dummy_proj), "AC 16: paths/recent restored")
+	_expect(
+		ed2.get_mcp_port() == 19876,
+		"AC 16: mcp/port default restored (got %d)" % ed2.get_mcp_port(),
+	)
+	ed2.queue_free()
+	await process_frame
+
+
+func _test_corrupted_settings(packed: PackedScene) -> void:
+	# --- AC 17: Corrupted settings.cfg -> defaults + settings.cfg.bad ---
+	var cfg_path: String = _tmp_root.path_join("broken_settings.cfg")
+	var f: FileAccess = FileAccess.open(cfg_path, FileAccess.WRITE)
+	var _ok: bool = f.store_buffer(PackedByteArray([91, 91, 91, 0, 255, 61, 61, 10]))
+	f.close()
+
+	var ed: EditorMain = await _spawn_editor(packed, cfg_path)
+	_expect(
+		ed.get_settings().recovered_from_bad_file and ed.get_ui_language() == "en",
+		"AC 17: corrupted settings starts with defaults",
+	)
+	_expect(FileAccess.file_exists(cfg_path + ".bad"), "AC 17: corrupted settings renamed to .bad")
+	ed.queue_free()
+	await process_frame
+
+
+func _test_headless_default_settings_isolated(packed: PackedScene) -> void:
+	# --- AC 18: Headless run with default settings_path does not write user://settings.cfg ---
+	var default_abs: String = ProjectSettings.globalize_path(EvaEditorSettings.DEFAULT_PATH)
+	var existed_before: bool = FileAccess.file_exists(default_abs)
+	var mtime_before: int = FileAccess.get_modified_time(default_abs) if existed_before else 0
+
+	var ed: EditorMain = await _spawn_editor(packed, EvaEditorSettings.DEFAULT_PATH)
+	ed.get_settings().set_snap_step(45)
+	_expect(
+		not ed.get_settings().write_enabled,
+		"AC 18: headless default settings has write_enabled=false",
+	)
+	ed.queue_free()
+	await process_frame
+
+	var existed_after: bool = FileAccess.file_exists(default_abs)
+	var mtime_after: int = FileAccess.get_modified_time(default_abs) if existed_after else 0
+	_expect(
+		existed_after == existed_before and mtime_after == mtime_before,
+		"AC 18: headless default run did not create or modify user://settings.cfg",
+	)
+
+
+func _test_ru_po_coverage() -> void:
+	# --- AC 15: Every tr() in scripts/ui/*.gd (plus validator/csv _t()) has non-empty msgstr in ru.po ---
+	var po_text: String = FileAccess.get_file_as_string("res://locale/ru.po")
+	var entries: Dictionary[String, String] = _parse_po(po_text)
+	_expect(entries.size() > 100, "AC 15: ru.po parsed (%d entries)" % entries.size())
+
+	var tr_rx: RegEx = RegEx.create_from_string("\\b(?:tr|_t)\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)")
+	var files: Array[String] = [
+		"res://scripts/validator/graph_validator.gd",
+		"res://scripts/importer/csv_episode_importer.gd",
+	]
+	var ui_dir: DirAccess = DirAccess.open("res://scripts/ui")
+	if ui_dir != null:
+		for fname: String in ui_dir.get_files():
+			if fname.ends_with(".gd"):
+				files.append("res://scripts/ui".path_join(fname))
+
+	var missing: Array[String] = []
+	for path: String in files:
+		var src: String = FileAccess.get_file_as_string(path)
+		for m: RegExMatch in tr_rx.search_all(src):
+			var msgid: String = m.get_string(1)
+			if not entries.has(msgid) or entries[msgid].is_empty():
+				missing.append("%s: %s" % [path.get_file(), msgid])
+	_expect(
+		missing.is_empty(),
+		"AC 15: 100%% ru.po coverage for tr()/_t() (missing %d: %s)"
+		% [missing.size(), ", ".join(missing.slice(0, 5))],
+	)
+
+
+func _test_user_dir_migration() -> void:
+	var old_dir: String = _tmp_root.path_join("old_userdata")
+	var new_dir: String = _tmp_root.path_join("new_userdata")
+	var _m1: Error = DirAccess.make_dir_recursive_absolute(old_dir.path_join("voice_packs/demo"))
+	var _m2: Error = DirAccess.make_dir_recursive_absolute(old_dir.path_join("logs"))
+	var _m3: Error = DirAccess.make_dir_recursive_absolute(new_dir)
+	_write_file(old_dir.path_join("voice_packs/demo/clip.wav"), "wavdata")
+	_write_file(old_dir.path_join("existing.txt"), "old")
+	_write_file(old_dir.path_join("logs/godot.log"), "skip")
+	_write_file(new_dir.path_join("existing.txt"), "new")
+
+	var n1: int = EvaUserDirMigration.migrate(old_dir, new_dir)
+	_expect(n1 == 1, "Migration: copied 1 file, skipped logs and existing (got %d)" % n1)
+	_expect(
+		FileAccess.get_file_as_string(new_dir.path_join("voice_packs/demo/clip.wav")) == "wavdata",
+		"Migration: voice_packs file copied",
+	)
+	_expect(
+		FileAccess.get_file_as_string(new_dir.path_join("existing.txt")) == "new",
+		"Migration: existing file in target not overwritten",
+	)
+	_expect(
+		not FileAccess.file_exists(new_dir.path_join("logs/godot.log")),
+		"Migration: logs directory skipped",
+	)
+	_expect(
+		FileAccess.file_exists(new_dir.path_join(EvaUserDirMigration.MARKER_FILE)),
+		"Migration: marker written",
+	)
+	var n2: int = EvaUserDirMigration.migrate(old_dir, new_dir)
+	_expect(n2 == 0, "Migration: second run is a no-op")
+
+
+static func _write_file(path: String, text: String) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		var _ok: bool = f.store_string(text)
+		f.close()
+
+
+static func _parse_po(po_text: String) -> Dictionary[String, String]:
+	var out: Dictionary[String, String] = { }
+	var id_rx: RegEx = RegEx.create_from_string("^msgid \"((?:[^\"\\\\]|\\\\.)*)\"$")
+	var str_rx: RegEx = RegEx.create_from_string("^msgstr \"((?:[^\"\\\\]|\\\\.)*)\"$")
+	var cur_id: String = ""
+	var have_id: bool = false
+	for line: String in po_text.split("\n"):
+		var trimmed: String = line.strip_edges()
+		var m_id: RegExMatch = id_rx.search(trimmed)
+		if m_id != null:
+			cur_id = m_id.get_string(1)
+			have_id = true
+			continue
+		var m_str: RegExMatch = str_rx.search(trimmed)
+		if m_str != null and have_id:
+			if not cur_id.is_empty():
+				out[cur_id] = m_str.get_string(1)
+			have_id = false
+	return out
+
+
+static func _has_shortcut_key(sc: Shortcut, key: Key, ctrl: bool, shift: bool) -> bool:
+	if sc == null:
+		return false
+	for ev: Variant in sc.events:
+		if ev is InputEventKey:
+			var k: InputEventKey = ev
+			var has_ctrl: bool = k.command_or_control_autoremap or k.ctrl_pressed
+			if k.keycode == key and has_ctrl == ctrl and k.shift_pressed == shift:
+				return true
+	return false
+
+
+func _scan_cyrillic_ui(node: Node, offenders: Array[String]) -> void:
+	if node is FileDialog or node is EvaGraphNode:
+		return
+	if node is ItemList:
+		# Left browser lists contain scenario content (titles, actors, etc.).
+		return
+	if node is OptionButton and node.name == "UiLanguageOption":
+		# Native language name "Русский" is intentionally Cyrillic.
+		return
+	if node is LineEdit or node is TextEdit:
+		# Scenario data text is excluded, but check UI placeholder_text if translated.
+		var ph: String = (
+			(node as LineEdit).placeholder_text
+			if node is LineEdit
+			else (node as TextEdit).placeholder_text
+		)
+		if _has_cyrillic(ph):
+			offenders.append("%s.placeholder=%s" % [node.name, ph])
+		return
+	if node is Label:
+		var lbl: Label = node as Label
+		# Skip scenario content labels inside Simulator transcript & DocTitle project name.
+		if node.name != "NameLabel" and not _is_inside_transcript(node) and _has_cyrillic(lbl.text):
+			offenders.append("%s=%s" % [node.name, lbl.text])
+	elif node is Button:
+		var btn: Button = node as Button
+		if not _is_inside_transcript(node) and _has_cyrillic(btn.text):
+			offenders.append("%s=%s" % [node.name, btn.text])
+		if not _is_inside_transcript(node) and _has_cyrillic(btn.tooltip_text):
+			offenders.append("%s.tip=%s" % [node.name, btn.tooltip_text])
+	elif node is TabContainer:
+		var tc: TabContainer = node as TabContainer
+		var tb: TabBar = tc.get_tab_bar()
+		for i: int in range(tc.get_tab_count()):
+			if _has_cyrillic(tc.get_tab_title(i)):
+				offenders.append("%s.tab[%d]=%s" % [node.name, i, tc.get_tab_title(i)])
+			if _has_cyrillic(tb.get_tab_tooltip(i)):
+				offenders.append("%s.tabtip[%d]=%s" % [node.name, i, tb.get_tab_tooltip(i)])
+	for child: Node in node.get_children():
+		_scan_cyrillic_ui(child, offenders)
+
+
+static func _is_inside_transcript(node: Node) -> bool:
+	var p: Node = node.get_parent()
+	while p != null:
+		if p.name == "TranscriptColumn" or p.name == "VariablesGrid":
+			return true
+		p = p.get_parent()
+	return false
+
+
+static func _has_cyrillic(text: String) -> bool:
+	for i: int in range(text.length()):
+		var code: int = text.unicode_at(i)
+		if (code >= 0x0400 and code <= 0x04FF) or (code >= 0x0500 and code <= 0x052F):
+			return true
+	return false
+
+
+func _find_language_pickers(node: Node, out: Array[OptionButton]) -> void:
+	if node is EvaSettingsDialog and not (node as EvaSettingsDialog).visible:
+		return
+	if node is OptionButton:
+		var opt: OptionButton = node as OptionButton
+		var has_ru: bool = false
+		var has_en: bool = false
+		for i: int in range(opt.item_count):
+			var txt: String = opt.get_item_text(i).to_lower()
+			var meta: String = str(opt.get_item_metadata(i)).to_lower()
+			if txt.contains("russian") or txt.contains("русск") or meta == "ru":
+				has_ru = true
+			if txt.contains("english") or txt.contains("англ") or meta == "en":
+				has_en = true
+		if has_ru and has_en:
+			out.append(opt)
+	for child: Node in node.get_children():
+		_find_language_pickers(child, out)
+
+
+static func _find_free_port() -> int:
+	for port: int in range(28765, 28820):
+		var srv: TCPServer = TCPServer.new()
+		if srv.listen(port, "127.0.0.1") == OK:
+			srv.stop()
+			return port
+	return 0
+
+
+static func _remove_dir_recursive(abs_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return
+	var d: DirAccess = DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.include_hidden = true
+	for f: String in d.get_files():
+		var _rm: Error = DirAccess.remove_absolute(abs_dir.path_join(f))
+	for sub: String in d.get_directories():
+		_remove_dir_recursive(abs_dir.path_join(sub))
+	var _rmd: Error = DirAccess.remove_absolute(abs_dir)

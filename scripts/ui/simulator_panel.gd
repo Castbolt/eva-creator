@@ -212,6 +212,7 @@ func _build_ui() -> void:
 	var top: VBoxContainer = VBoxContainer.new()
 	top.name = "TranscriptColumn"
 	top.add_theme_constant_override("separation", 6)
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.custom_minimum_size = Vector2(0.0, VARS_MIN_H)
 	_split.add_child(top)
 
@@ -236,6 +237,7 @@ func _build_ui() -> void:
 
 	var bottom: VBoxContainer = VBoxContainer.new()
 	bottom.name = "VariablesColumn"
+	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bottom.custom_minimum_size = Vector2(0.0, VARS_MIN_H)
 	_split.add_child(bottom)
 	var var_title: Label = Label.new()
@@ -285,9 +287,10 @@ static func _alt_key(key: Key) -> Shortcut:
 func _apply_split_ratio() -> void:
 	if _split == null or _split.size.y <= 1.0:
 		return
-	var first: Control = _split.get_child(0) as Control
-	var target: int = roundi(_split.size.y * _split_ratio)
-	_split.split_offset = target - roundi(first.custom_minimum_size.y)
+	var sep: float = float(_split.get_theme_constant("separation"))
+	var target: int = roundi((_split.size.y - sep) * _split_ratio)
+	var half: int = floori((_split.size.y - sep) * 0.5)
+	_split.split_offset = target - half
 
 
 func _on_split_drag_ended() -> void:

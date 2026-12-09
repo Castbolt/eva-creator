@@ -63,6 +63,8 @@ var _mcp_error: String = ""
 
 var _camera_tween: Tween = null
 var _layout_tween: Tween = null
+var _last_mouse_pos: Vector2 = Vector2.ZERO
+var _has_mouse_pos: bool = false
 
 var _top_bar: PanelContainer = null
 var _main_menu: MenuButton = null
@@ -148,6 +150,10 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_last_mouse_pos = (event as InputEventMouseMotion).position
+		_has_mouse_pos = true
+		return
 	# Ctrl+Y is an extra Redo binding; Ctrl+Z / Ctrl+Shift+Z come from the button shortcuts.
 	if not (event is InputEventKey):
 		return
@@ -199,7 +205,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		key_ev.shift_pressed and not ctrl and not key_ev.alt_pressed
 		and key_ev.keycode == KEY_A and not _text_input_focused() and _pointer_over_canvas()
 	):
-		_graph_edit.open_add_menu_at_mouse()
+		_graph_edit.open_add_menu_at_mouse(_get_mouse_viewport_pos())
 	elif (
 		not ctrl and not key_ev.shift_pressed and not key_ev.alt_pressed
 		and not _text_input_focused() and _is_canvas_focused()
@@ -1305,6 +1311,7 @@ func _build_layout() -> void:
 
 	_left_panel = LeftBrowserPanel.new()
 	_left_panel.custom_minimum_size = Vector2(float(EvaEditorSettings.LEFT_WIDTH_MIN), 0.0)
+	_left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var _cep: int = _left_panel.episode_selected.connect(_on_episode_selected)
 	var _cren: int = _left_panel.episode_renamed.connect(_on_episode_renamed)
 	var _cmut: int = _left_panel.project_mutated.connect(_on_project_mutated)
@@ -1361,6 +1368,7 @@ func _build_layout() -> void:
 	_right_tabs = TabContainer.new()
 	_right_tabs.name = "RightTabs"
 	_right_tabs.custom_minimum_size = Vector2(float(EvaEditorSettings.RIGHT_WIDTH_MIN), 0.0)
+	_right_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_right_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_tabs.focus_mode = Control.FOCUS_NONE
 	_right_tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
@@ -1784,9 +1792,9 @@ func _update_responsive_splits() -> void:
 	if _settings.has_custom_widths():
 		left_w = _settings.get_left_width()
 		right_w = _settings.get_right_width()
-	var sep: int = _outer_split.get_theme_constant("separation") + _inner_split.get_theme_constant(
-		"separation"
-	)
+	var s1: int = _outer_split.get_theme_constant("separation")
+	var s2: int = _inner_split.get_theme_constant("separation")
+	var sep: int = s1 + s2
 	left_w = clampi(
 		left_w,
 		EvaEditorSettings.LEFT_WIDTH_MIN,
@@ -1803,8 +1811,14 @@ func _update_responsive_splits() -> void:
 		right_w -= cut_right
 		left_w -= mini(overflow - cut_right, left_w - EvaEditorSettings.LEFT_WIDTH_MIN)
 	var center_w: int = maxi(CANVAS_MIN_WIDTH, roundi(total_w) - left_w - right_w - sep)
-	_outer_split.split_offset = left_w - roundi(_left_panel.custom_minimum_size.x)
-	_inner_split.split_offset = center_w - roundi(_center_column.custom_minimum_size.x)
+	var outer_half: int = floori((total_w - float(s1)) * 0.5)
+	var inner_w: float = maxf(
+		float(CANVAS_MIN_WIDTH + EvaEditorSettings.RIGHT_WIDTH_MIN),
+		total_w - float(left_w) - float(s1),
+	)
+	var inner_half: int = floori((inner_w - float(s2)) * 0.5)
+	_outer_split.split_offset = left_w - outer_half
+	_inner_split.split_offset = center_w - inner_half
 
 
 func _on_split_drag_ended() -> void:
@@ -2014,10 +2028,16 @@ func _is_canvas_focused() -> bool:
 	)
 
 
+func _get_mouse_viewport_pos() -> Vector2:
+	if _has_mouse_pos:
+		return _last_mouse_pos
+	return get_viewport().get_mouse_position()
+
+
 func _pointer_over_canvas() -> bool:
 	if _graph_edit == null or not _graph_edit.is_visible_in_tree():
 		return false
-	var mouse: Vector2 = get_viewport().get_mouse_position()
+	var mouse: Vector2 = _get_mouse_viewport_pos()
 	return _graph_edit.get_global_rect().has_point(mouse)
 
 
