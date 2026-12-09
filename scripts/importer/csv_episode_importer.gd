@@ -176,6 +176,14 @@ static func delimiter_display_name(delimiter: String) -> String:
 	return "','"
 
 
+## Human-readable error for the status bar (error text is produced by the importer).
+static func localize_error(res: Dictionary, path: String) -> String:
+	var msg: String = EvaJsonUtil.get_str(res, "error", "")
+	if msg.is_empty():
+		return path.get_file()
+	return msg
+
+
 static func _fail_result(
 	error_msg: String,
 	encoding: String = "",

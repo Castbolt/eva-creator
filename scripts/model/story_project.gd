@@ -2,6 +2,9 @@ class_name StoryProject
 extends RefCounted
 
 const SCHEMA_VERSION: int = 1
+## Scenario languages the data model can show (`text_ru` / `text_en`).
+const SCENARIO_LANGUAGES: Array[String] = ["en", "ru"]
+const DEFAULT_SCENARIO_LANGUAGE: String = "en"
 
 var schema_version: int = SCHEMA_VERSION
 var project_name: String = "Untitled Story"
@@ -9,6 +12,9 @@ var actors: Array[ActorDef] = []
 var variables: Array[VarDef] = []
 var commands: Array[CommandDef] = []
 var episodes: Array[EpisodeDef] = []
+## Editor view state stored in the optional `"editor"` block of `*.story.json`. Older loaders
+## read only known keys and ignore the block, so `schema_version` stays 1.
+var editor_scenario_language: String = DEFAULT_SCENARIO_LANGUAGE
 
 
 static func create_starter(p_name: String = "New Story") -> StoryProject:
@@ -129,6 +135,7 @@ func to_dict() -> Dictionary:
 		"variables": vars_out,
 		"commands": cmds_out,
 		"episodes": eps_out,
+		"editor": { "scenario_language": editor_scenario_language },
 	}
 
 
@@ -157,7 +164,16 @@ static func from_dict(data: Dictionary) -> StoryProject:
 	for ed: Dictionary in raw_eps:
 		proj.episodes.append(EpisodeDef.from_dict(ed))
 
+	var editor_block: Dictionary = EvaJsonUtil.get_dict(data, "editor")
+	proj.editor_scenario_language = normalize_scenario_language(
+		EvaJsonUtil.get_str(editor_block, "scenario_language", DEFAULT_SCENARIO_LANGUAGE)
+	)
 	return proj
+
+
+static func normalize_scenario_language(code: String) -> String:
+	var clean: String = code.strip_edges().to_lower()
+	return clean if SCENARIO_LANGUAGES.has(clean) else DEFAULT_SCENARIO_LANGUAGE
 
 
 static func from_json_string(json_text: String) -> StoryProject:

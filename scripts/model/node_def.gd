@@ -79,20 +79,54 @@ func get_output_port_count() -> int:
 			return 0
 
 
-func get_output_port_label(port_idx: int) -> String:
+## Text of choice `idx` in `lang` ("ru" / "en"); falls back to the other language, then "".
+func get_choice_text(idx: int, lang: String) -> String:
+	if idx < 0 or idx >= choices.size():
+		return ""
+	var ch: Dictionary = choices[idx]
+	var primary: String = EvaJsonUtil.get_str(ch, "text_%s" % lang, "")
+	if not primary.is_empty():
+		return primary
+	return EvaJsonUtil.get_str(ch, "text_%s" % _other_language(lang), "")
+
+
+## True if choice `idx` has no text in `lang` but has one in the other language.
+func is_choice_text_fallback(idx: int, lang: String) -> bool:
+	if idx < 0 or idx >= choices.size():
+		return false
+	var ch: Dictionary = choices[idx]
+	return (
+		EvaJsonUtil.get_str(ch, "text_%s" % lang, "").is_empty()
+		and not EvaJsonUtil.get_str(ch, "text_%s" % _other_language(lang), "").is_empty()
+	)
+
+
+## Speech text in `lang`, falling back to the other language.
+func get_text(lang: String) -> String:
+	var primary: String = text_en if lang == "en" else text_ru
+	if not primary.is_empty():
+		return primary
+	return text_ru if lang == "en" else text_en
+
+
+func is_text_fallback(lang: String) -> bool:
+	var primary: String = text_en if lang == "en" else text_ru
+	var other: String = text_ru if lang == "en" else text_en
+	return primary.is_empty() and not other.is_empty()
+
+
+## English label of an output port (UI code translates the generic parts itself).
+func get_output_port_label(port_idx: int, lang: String = "en") -> String:
 	match node_type:
 		TYPE_START, TYPE_SPEECH, TYPE_SET_VAR, TYPE_COMMAND:
-			return "Далее"
+			return "Next"
 		TYPE_CHOICE:
 			if port_idx >= 0 and port_idx < choices.size():
-				var ch: Dictionary = choices[port_idx]
-				var txt: String = EvaJsonUtil.get_str(ch, "text_ru", "")
+				var txt: String = get_choice_text(port_idx, lang)
 				if txt.is_empty():
-					txt = EvaJsonUtil.get_str(ch, "id", "Вариант %d" % (port_idx + 1))
-				if txt.length() > 30:
-					return "%d. %s..." % [port_idx + 1, txt.substr(0, 27)]
+					txt = EvaJsonUtil.get_str(choices[port_idx], "id", "Option %d" % (port_idx + 1))
 				return "%d. %s" % [port_idx + 1, txt]
-			return "Вариант %d" % (port_idx + 1)
+			return "Option %d" % (port_idx + 1)
 		TYPE_BRANCH:
 			if port_idx >= 0 and port_idx < branches.size():
 				var br: Dictionary = branches[port_idx]
@@ -102,10 +136,14 @@ func get_output_port_label(port_idx: int) -> String:
 					return lbl
 				if not cond.is_empty():
 					return cond
-				return "Ветка %d" % (port_idx + 1)
+				return "Branch %d" % (port_idx + 1)
 			return "else"
 		_:
 			return ""
+
+
+static func _other_language(lang: String) -> String:
+	return "ru" if lang == "en" else "en"
 
 
 func has_voice_clips() -> bool:
