@@ -429,35 +429,7 @@ func _update_port_hover(local_pos: Vector2) -> void:
 	var safe_z: float = maxf(zoom, 0.01)
 	var mouse_graph: Vector2 = local_pos / safe_z
 	if _drag_active:
-		var target_node: EvaGraphNode = null
-		var target_port: int = -1
-		var target_is_output: bool = not _drag_from_output
-		var src_gn: EvaGraphNode = get_node_or_null(NodePath(_drag_from_node)) as EvaGraphNode
-		var children: Array[Node] = get_children()
-		for i: int in range(children.size() - 1, -1, -1):
-			var gn: EvaGraphNode = children[i] as EvaGraphNode
-			if gn == null or not gn.visible:
-				continue
-			var count: int = (
-				gn.get_output_port_count() if target_is_output else gn.get_input_port_count()
-			)
-			for p: int in range(count):
-				if _is_in_port_hotzone(gn, p, target_is_output, mouse_graph):
-					if _is_drag_target_valid(src_gn, gn, p):
-						target_node = gn
-						target_port = p
-					break
-			if target_node != null:
-				break
-		for child: Node in children:
-			var gn: EvaGraphNode = child as EvaGraphNode
-			if gn == null:
-				continue
-			gn.clear_port_interaction_states()
-		if src_gn != null:
-			src_gn.set_port_hot(not _drag_from_output, _drag_from_port, true)
-		if target_node != null and target_port >= 0:
-			target_node.set_port_hot(not target_is_output, target_port, true)
+		_update_drag_target(mouse_graph)
 		return
 
 	if _space_held or _space_dragging or _hand_dragging:
@@ -500,6 +472,60 @@ func _update_port_hover(local_pos: Vector2) -> void:
 		_hover_node.set_port_hot(_hover_left, _hover_port, true)
 
 
+## Marks the port under the cursor during a connection drag (spec §6.1, §6.2 steps 5-6):
+## a compatible opposite-side port is hot; an opposite-side port that fails the connection
+## check, or any same-side port (outputs never connect to outputs), is invalid (no snap).
+func _update_drag_target(mouse_graph: Vector2) -> void:
+	var target_node: EvaGraphNode = null
+	var target_port: int = -1
+	var target_left: bool = false
+	var target_ok: bool = false
+	var opposite_is_output: bool = not _drag_from_output
+	var src_gn: EvaGraphNode = get_node_or_null(NodePath(_drag_from_node)) as EvaGraphNode
+	var children: Array[Node] = get_children()
+	for i: int in range(children.size() - 1, -1, -1):
+		var gn: EvaGraphNode = children[i] as EvaGraphNode
+		if gn == null or not gn.visible:
+			continue
+		var opposite_count: int = (
+			gn.get_output_port_count() if opposite_is_output else gn.get_input_port_count()
+		)
+		for p: int in range(opposite_count):
+			if _is_in_port_hotzone(gn, p, opposite_is_output, mouse_graph):
+				target_node = gn
+				target_port = p
+				target_left = not opposite_is_output
+				target_ok = _is_drag_target_valid(src_gn, gn, p)
+				break
+		if target_node != null:
+			break
+		var same_count: int = (
+			gn.get_output_port_count() if _drag_from_output else gn.get_input_port_count()
+		)
+		for p: int in range(same_count):
+			if gn == src_gn and p == _drag_from_port:
+				continue
+			if _is_in_port_hotzone(gn, p, _drag_from_output, mouse_graph):
+				target_node = gn
+				target_port = p
+				target_left = not _drag_from_output
+				target_ok = false
+				break
+		if target_node != null:
+			break
+	for child: Node in children:
+		var gn: EvaGraphNode = child as EvaGraphNode
+		if gn != null:
+			gn.clear_port_interaction_states()
+	if src_gn != null:
+		src_gn.set_port_hot(not _drag_from_output, _drag_from_port, true)
+	if target_node != null and target_port >= 0:
+		if target_ok:
+			target_node.set_port_hot(target_left, target_port, true)
+		else:
+			target_node.set_port_invalid(target_left, target_port, true)
+
+
 func _is_drag_target_valid(src_gn: EvaGraphNode, dst_gn: EvaGraphNode, dst_port: int) -> bool:
 	if src_gn == null or dst_gn == null:
 		return false
@@ -513,7 +539,12 @@ func _is_drag_target_valid(src_gn: EvaGraphNode, dst_gn: EvaGraphNode, dst_port:
 		return false
 	var from_type: int = from_gn.get_output_port_type(from_p)
 	var to_type: int = to_gn.get_input_port_type(to_p)
-	return is_valid_connection_type(from_type, to_type)
+	# Same rule GraphEdit applies before emitting connection_request: equal port types always
+	# connect (is_valid_connection_type() only covers registered cross-type pairs).
+	return (
+		from_type == to_type or dst_gn.is_ignoring_valid_connection_type()
+		or is_valid_connection_type(from_type, to_type)
+	)
 
 
 func is_minimap_intent() -> bool:

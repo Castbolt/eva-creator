@@ -29,6 +29,7 @@ func _run() -> void:
 		await _test_step7_settings_dialog(packed)
 		await _test_step8_about_dialog(packed)
 		await _test_step10_grid_and_scrollbars(packed)
+		await _test_step11_incompatible_port_and_toggle_hover(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -1824,6 +1825,170 @@ func _test_step10_grid_and_scrollbars(packed: PackedScene) -> void:
 
 	ed.queue_free()
 	await process_frame
+
+
+func _test_step11_incompatible_port_and_toggle_hover(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step11.cfg")
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var proj: StoryProject = StoryProject.new()
+	proj.project_name = "Incompatible Test"
+	var ep: EpisodeDef = EpisodeDef.new()
+	ep.id = "ep_bad"
+	ep.title = "Bad"
+	var n_start: NodeDef = NodeDef.new()
+	n_start.id = "start"
+	n_start.node_type = NodeDef.TYPE_START
+	n_start.position = Vector2(60.0, 60.0)
+	var n_s1: NodeDef = NodeDef.new()
+	n_s1.id = "s1"
+	n_s1.node_type = NodeDef.TYPE_SPEECH
+	n_s1.position = Vector2(60.0, 300.0)
+	n_s1.text_en = "Line"
+	var n_choice: NodeDef = NodeDef.new()
+	n_choice.id = "c1"
+	n_choice.node_type = NodeDef.TYPE_CHOICE
+	n_choice.position = Vector2(420.0, 60.0)
+	n_choice.choices = [
+		{ "id": "opt_a", "text_en": "Option A" },
+		{ "id": "opt_b", "text_en": "Option B" },
+	]
+	ep.nodes = [n_start, n_s1, n_choice]
+	var _c0: bool = ep.add_connection("start", 0, "c1", 0)
+	proj.episodes = [ep]
+	ed.load_project(proj, "")
+	ge.zoom = 1.0
+	ge.scroll_offset = Vector2.ZERO
+	await process_frame
+	await process_frame
+	var gn_s1: EvaGraphNode = _find_graph_node(ge, "s1")
+	var gn_c1: EvaGraphNode = _find_graph_node(ge, "c1")
+	_expect(gn_s1 != null and gn_c1 != null, "step11: fixture nodes exist")
+	if gn_s1 == null or gn_c1 == null:
+		ed.queue_free()
+		await process_frame
+		return
+	var links_before: int = ge.get_connection_list().size()
+	var gpos: Vector2 = ge.get_global_rect().position
+	var c1_out0: Vector2 = gpos + gn_c1.position + gn_c1.get_output_port_position(0)
+	var c1_out1: Vector2 = gpos + gn_c1.position + gn_c1.get_output_port_position(1)
+	var c1_in0: Vector2 = gpos + gn_c1.position + gn_c1.get_input_port_position(0)
+	var s1_out0: Vector2 = gpos + gn_s1.position + gn_s1.get_output_port_position(0)
+	var s1_in0: Vector2 = gpos + gn_s1.position + gn_s1.get_input_port_position(0)
+
+	_push_motion(c1_out0, 0)
+	_push_button(c1_out0, true)
+	await process_frame
+	_expect(gn_c1.is_port_hot(false, 0), "step11: Choice output 0 is the hot drag source")
+	# Over a sibling output of the same Choice: invalid, not hot.
+	_push_motion(c1_out1, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_expect(
+		gn_c1.is_port_invalid(false, 1) and not gn_c1.is_port_hot(false, 1),
+		"step11: dragging Choice output over its other output marks it invalid",
+	)
+	# Over another node's output: invalid; the previous target is cleared.
+	_push_motion(s1_out0, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_expect(
+		gn_s1.is_port_invalid(false, 0) and not gn_c1.is_port_invalid(false, 1),
+		"step11: dragging over another node's output marks only that output invalid",
+	)
+	# Over the Choice's own input: the existing self-loop check fails -> invalid.
+	_push_motion(c1_in0, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_expect(
+		gn_c1.is_port_invalid(true, 0) and not gn_c1.is_port_hot(true, 0),
+		"step11: own input (self-loop) is invalid via _is_node_hover_valid",
+	)
+	# Over a compatible input elsewhere: hot, not invalid.
+	_push_motion(s1_in0, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_expect(
+		gn_s1.is_port_hot(true, 0) and not gn_s1.is_port_invalid(true, 0),
+		"step11: compatible input stays hot (valid drop target)",
+	)
+	# Drop over the incompatible output: nothing is connected, marks are cleared.
+	_push_motion(s1_out0, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_push_button(s1_out0, false)
+	await process_frame
+	_expect(
+		ge.get_connection_list().size() == links_before,
+		"step11: drop on an incompatible output does nothing (links %d -> %d)"
+		% [links_before, ge.get_connection_list().size()],
+	)
+	_expect(
+		not gn_s1.is_port_invalid(false, 0) and not gn_c1.is_port_hot(false, 0),
+		"step11: invalid and hot marks cleared after the drop",
+	)
+
+	# Toggle hover (§4.1): hover icons exist and swap in only while hovered and enabled.
+	var theme: Theme = ed.theme
+	for type_name: String in ["CheckButton", "CheckBox"]:
+		var on_hover: Texture2D = theme.get_icon(EvaEditorTheme.ICON_CHECKED_HOVER, type_name)
+		var off_hover: Texture2D = theme.get_icon(EvaEditorTheme.ICON_UNCHECKED_HOVER, type_name)
+		_expect(
+			on_hover != null and off_hover != null
+			and on_hover != theme.get_icon("checked", type_name)
+			and off_hover.get_size() == theme.get_icon("unchecked", type_name).get_size(),
+			"step11: %s has same-size hover icons" % type_name,
+		)
+	_expect(
+		theme.get_constant("icon_max_width", "CheckButton") == 0
+		and theme.get_constant("icon_max_width", "CheckBox") == 0,
+		"step11: toggle / checkbox icons are not squeezed by Button.icon_max_width",
+	)
+	var off_img: Image = EvaEditorTheme.make_toggle_icon(false, false, 1.0, true).get_image()
+	var on_img: Image = EvaEditorTheme.make_toggle_icon(true, false, 1.0, true).get_image()
+	_expect(
+		off_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.TEXT_MUTED)
+		and off_img.get_pixel(5, 10).is_equal_approx(EvaEditorTheme.TEXT_PRIMARY),
+		"step11: toggle off-hover border text2, knob primary",
+	)
+	_expect(
+		on_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.ACCENT_HOVER)
+		and on_img.get_pixel(3, 3).is_equal_approx(EvaEditorTheme.ACCENT_FILL_HOVER),
+		"step11: toggle on-hover border ACCENT_HOVER, fill ACCENT_FILL_HOVER",
+	)
+	var sw: CheckButton = CheckButton.new()
+	ed.add_child(sw)
+	EvaEditorTheme.enable_toggle_hover(sw)
+	sw.mouse_entered.emit()
+	_expect(
+		sw.get_theme_icon("unchecked")
+		== theme.get_icon(EvaEditorTheme.ICON_UNCHECKED_HOVER, "CheckButton"),
+		"step11: hovered toggle draws the hover icon",
+	)
+	sw.mouse_exited.emit()
+	_expect(
+		sw.get_theme_icon("unchecked") == theme.get_icon("unchecked", "CheckButton"),
+		"step11: toggle icon restored after hover",
+	)
+	sw.disabled = true
+	sw.mouse_entered.emit()
+	_expect(not sw.has_theme_icon_override("unchecked"), "step11: disabled toggle ignores hover")
+	sw.queue_free()
+
+	ed.queue_free()
+	await process_frame
+
+
+func _push_motion(vp_pos: Vector2, mask: int) -> void:
+	var mm: InputEventMouseMotion = InputEventMouseMotion.new()
+	mm.position = vp_pos
+	mm.global_position = vp_pos
+	mm.button_mask = mask
+	root.push_input(mm, true)
+
+
+func _push_button(vp_pos: Vector2, pressed: bool) -> void:
+	var ev: InputEventMouseButton = InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	ev.pressed = pressed
+	ev.position = vp_pos
+	ev.global_position = vp_pos
+	root.push_input(ev, true)
 
 
 func _collect_small_labels(node: Node, min_px: int, offenders: Array[String]) -> void:

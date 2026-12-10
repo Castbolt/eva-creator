@@ -713,6 +713,7 @@ func _make_switch(node_name: String) -> CheckButton:
 	sw.name = node_name
 	sw.text = ""
 	sw.focus_mode = Control.FOCUS_ALL
+	EvaEditorTheme.enable_toggle_hover(sw)
 	return sw
 
 

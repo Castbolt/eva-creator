@@ -964,6 +964,7 @@ func _build_info_card(parent: VBoxContainer) -> void:
 	channel_check.tooltip_text = "Include dev builds"
 	channel_check.focus_mode = Control.FOCUS_ALL
 	channel_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	LauncherTheme.enable_toggle_hover(channel_check)
 	var _c1: int = channel_check.toggled.connect(_on_channel_toggled)
 	row3.add_child(channel_check)
 	var channel_label: Label = Label.new()
@@ -1275,6 +1276,7 @@ func _build_footer(parent: VBoxContainer) -> void:
 	close_check.text = "Close after launch"
 	close_check.tooltip_text = "Close the launcher after starting the editor"
 	close_check.focus_mode = Control.FOCUS_ALL
+	LauncherTheme.enable_toggle_hover(close_check)
 	var _c7: int = close_check.toggled.connect(_on_close_toggled)
 	checks.add_child(close_check)
 
@@ -1283,6 +1285,7 @@ func _build_footer(parent: VBoxContainer) -> void:
 	shortcut_check.text = "App menu shortcut"
 	shortcut_check.tooltip_text = "Add Eva Creator to the application menu (Linux)"
 	shortcut_check.focus_mode = Control.FOCUS_ALL
+	LauncherTheme.enable_toggle_hover(shortcut_check)
 	var _c8: int = shortcut_check.toggled.connect(_on_shortcut_toggled)
 	checks.add_child(shortcut_check)
 

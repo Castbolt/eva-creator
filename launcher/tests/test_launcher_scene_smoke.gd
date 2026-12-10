@@ -334,6 +334,23 @@ func _test_castbolt_theme(main: LauncherMain) -> void:
 				and drag.bg_color == LauncherTheme.ACCENT
 			)
 		_expect(ok, "Pass 3 launcher: %s grabber 8 px hit / 4 px painted, C3 colours" % bar_type)
+	# Spec §4.1 toggle hover: the hover icon swaps in while hovered and is restored on exit.
+	var ch: CheckButton = main.channel_check
+	ch.mouse_entered.emit()
+	var hover_ok: bool = (
+		ch.get_theme_icon("unchecked")
+		== th.get_icon(LauncherTheme.ICON_UNCHECKED_HOVER, "CheckButton")
+	)
+	ch.mouse_exited.emit()
+	_expect(
+		hover_ok and not ch.has_theme_icon_override("unchecked"),
+		"Pass 3 launcher: channel toggle swaps to the hover icon and back",
+	)
+	var cb: CheckBox = main.close_check
+	cb.mouse_entered.emit()
+	var cb_hover_ok: bool = cb.has_theme_icon_override("checked")
+	cb.mouse_exited.emit()
+	_expect(cb_hover_ok, "Pass 3 launcher: footer checkbox has a hover icon")
 
 
 ## The menu entry follows the option: created after an install (sync_shortcut() is what

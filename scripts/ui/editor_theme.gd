@@ -57,6 +57,9 @@ const ACCENT: Color = Color("#709B91")
 const ACCENT_HOVER: Color = Color("#83AEA4")
 const ACCENT_FILL: Color = Color("#3F635B")
 const ACCENT_FILL_HOVER: Color = Color("#497269")
+## Custom theme icon names for the toggle / checkbox hover state (see enable_toggle_hover).
+const ICON_CHECKED_HOVER: StringName = &"checked_hover"
+const ICON_UNCHECKED_HOVER: StringName = &"unchecked_hover"
 const ACCENT_FILL_PRESSED: Color = Color("#32514A")
 ## Compatibility aliases.
 const ACCENT_STRONG: Color = ACCENT_FILL
@@ -378,16 +381,54 @@ static func set_line_edit_readonly(le: LineEdit, readonly: bool) -> void:
 
 
 ## Procedural square CheckButton icon (36x20 at 1x) built at effective UI scale for pixel-exact edges.
-static func make_toggle_icon(on: bool, disabled: bool, scale: float = 1.0) -> ImageTexture:
+## Toggle / checkbox fill and border (spec §4 table): hover lifts the off border to text2 and
+## the on state to ACCENT_FILL_HOVER + ACCENT_HOVER.
+static func _check_fill(on: bool, hover: bool) -> Color:
+	if not on:
+		return BG_DEEP
+	return ACCENT_FILL_HOVER if hover else ACCENT_FILL
+
+
+static func _check_border(on: bool, hover: bool) -> Color:
+	if on:
+		return ACCENT_HOVER if hover else ACCENT
+	return TEXT_MUTED if hover else BORDER_STRONG
+
+
+## Godot has no hover icon for CheckButton / CheckBox (spec §4.1), so the theme carries
+## ICON_CHECKED_HOVER / ICON_UNCHECKED_HOVER and they are swapped in while the pointer is over
+## an enabled button.
+static func enable_toggle_hover(btn: Button) -> void:
+	var _entered: int = btn.mouse_entered.connect(_apply_toggle_hover.bind(btn, true))
+	var _exited: int = btn.mouse_exited.connect(_apply_toggle_hover.bind(btn, false))
+
+
+static func _apply_toggle_hover(btn: Button, hovered: bool) -> void:
+	if hovered and not btn.disabled:
+		btn.add_theme_icon_override("checked", btn.get_theme_icon(ICON_CHECKED_HOVER))
+		btn.add_theme_icon_override("unchecked", btn.get_theme_icon(ICON_UNCHECKED_HOVER))
+	else:
+		btn.remove_theme_icon_override("checked")
+		btn.remove_theme_icon_override("unchecked")
+
+
+static func make_toggle_icon(
+	on: bool,
+	disabled: bool,
+	scale: float = 1.0,
+	hover: bool = false,
+) -> ImageTexture:
 	var s: float = maxf(scale, 1.0)
 	var w: int = roundi(36.0 * s)
 	var h: int = roundi(20.0 * s)
 	var b: int = maxi(1, roundi(1.0 * s))
 	var knob: int = maxi(4, roundi(12.0 * s))
 	var inset: int = maxi(b + 1, roundi(4.0 * s))
-	var bg: Color = BG_BASE if disabled else (ACCENT_FILL if on else BG_DEEP)
-	var border: Color = BG_DISABLED_BORDER if disabled else (ACCENT if on else BORDER_STRONG)
-	var knob_col: Color = ICON_DISABLED if disabled else (TEXT_PRIMARY if on else ICON_NORMAL)
+	var bg: Color = BG_BASE if disabled else _check_fill(on, hover)
+	var border: Color = BG_DISABLED_BORDER if disabled else _check_border(on, hover)
+	var knob_col: Color = (
+		ICON_DISABLED if disabled else (TEXT_PRIMARY if on or hover else ICON_NORMAL)
+	)
 	var img: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(border)
 	img.fill_rect(Rect2i(b, b, w - b * 2, h - b * 2), bg)
@@ -398,12 +439,17 @@ static func make_toggle_icon(on: bool, disabled: bool, scale: float = 1.0) -> Im
 
 
 ## Procedural square CheckBox icon (16x16 at 1x) with blitted Lucide check glyph when checked.
-static func make_check_icon(checked: bool, disabled: bool, scale: float = 1.0) -> ImageTexture:
+static func make_check_icon(
+	checked: bool,
+	disabled: bool,
+	scale: float = 1.0,
+	hover: bool = false,
+) -> ImageTexture:
 	var s: float = maxf(scale, 1.0)
 	var box_px: int = roundi(16.0 * s)
 	var b: int = maxi(1, roundi(1.0 * s))
-	var bg: Color = BG_BASE if disabled else (ACCENT_FILL if checked else BG_DEEP)
-	var border: Color = BG_DISABLED_BORDER if disabled else (ACCENT if checked else BORDER_STRONG)
+	var bg: Color = BG_BASE if disabled else _check_fill(checked, hover)
+	var border: Color = BG_DISABLED_BORDER if disabled else _check_border(checked, hover)
 	var img: Image = Image.create_empty(box_px, box_px, false, Image.FORMAT_RGBA8)
 	img.fill(border)
 	img.fill_rect(Rect2i(b, b, box_px - b * 2, box_px - b * 2), bg)
@@ -1108,6 +1154,10 @@ static func _add_misc(theme: Theme, ui_scale: float) -> void:
 	theme.set_color("font_disabled_color", "CheckButton", TEXT_FAINT)
 	theme.set_constant("h_separation", "CheckBox", SP_8)
 	theme.set_constant("h_separation", "CheckButton", SP_8)
+	# CheckBox/CheckButton fall back to the Button type: its 16 px icon_max_width squeezed the
+	# 36x20 toggle track. 0 = no limit, the generated textures are drawn at their own size.
+	theme.set_constant("icon_max_width", "CheckBox", 0)
+	theme.set_constant("icon_max_width", "CheckButton", 0)
 	for state_name: String in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
 		theme.set_stylebox(state_name, "CheckBox", make_empty_box(2, 2))
 		theme.set_stylebox(state_name, "CheckButton", make_empty_box(2, 2))
@@ -1127,6 +1177,14 @@ static func _add_misc(theme: Theme, ui_scale: float) -> void:
 	theme.set_icon("unchecked", "CheckBox", make_check_icon(false, false, ui_scale))
 	theme.set_icon("checked_disabled", "CheckBox", make_check_icon(true, true, ui_scale))
 	theme.set_icon("unchecked_disabled", "CheckBox", make_check_icon(false, true, ui_scale))
+	theme.set_icon(ICON_CHECKED_HOVER, "CheckButton", make_toggle_icon(true, false, ui_scale, true))
+	theme.set_icon(
+		ICON_UNCHECKED_HOVER,
+		"CheckButton",
+		make_toggle_icon(false, false, ui_scale, true),
+	)
+	theme.set_icon(ICON_CHECKED_HOVER, "CheckBox", make_check_icon(true, false, ui_scale, true))
+	theme.set_icon(ICON_UNCHECKED_HOVER, "CheckBox", make_check_icon(false, false, ui_scale, true))
 
 
 static func _make_scrollbar_grabber(col: Color, vertical: bool) -> StyleBoxFlat:
