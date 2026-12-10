@@ -43,6 +43,8 @@ func _run() -> void:
 	_test_archive_links()
 	_test_labels()
 	_test_markdown()
+	_test_strip_leading_heading()
+	_test_scenario_matrix()
 	await _test_stall_watchdog()
 	_test_backup_scenario_a()
 	_test_backup_scenario_b()
@@ -1216,6 +1218,188 @@ func _test_markdown() -> void:
 	_expect(not label.get_parsed_text().contains("**"), "md: no raw markdown left")
 	label.free()
 	_expect(LauncherLogic.markdown_to_bbcode("").is_empty(), "md: empty")
+
+
+## UI spec §12: the release body's own "What's new" H1/H2 is dropped (the launcher has a header).
+func _test_strip_leading_heading() -> void:
+	_expect(
+		LauncherLogic.strip_leading_heading("# What's new in v0.4.0\n\n- Item") == "- Item",
+		"strip heading: H1 What's new removed",
+	)
+	_expect(
+		LauncherLogic.strip_leading_heading("\n## WHAT’S NEW\n- Item") == "- Item",
+		"strip heading: H2, curly apostrophe, case-insensitive, leading blank line",
+	)
+	_expect(
+		LauncherLogic.strip_leading_heading("- Item\n# What's new") == "- Item\n# What's new",
+		"strip heading: no leading heading, text unchanged",
+	)
+	_expect(
+		LauncherLogic.strip_leading_heading("# Fixed\n- Item") == "# Fixed\n- Item",
+		"strip heading: a different heading is kept",
+	)
+	_expect(
+		LauncherLogic.strip_leading_heading("### What's new\n- Item") == "### What's new\n- Item",
+		"strip heading: H3 is not treated as the release title",
+	)
+	var bb: String = LauncherLogic.markdown_to_bbcode("# What's new in v0.4.0\n- **A**")
+	_expect(bb == "• [b]A[/b]", "strip heading: applied before BBCode conversion (%s)" % bb)
+
+
+## UI spec §0.8: scenario -> footer hierarchy for every applicable row (critical deferred to 0.5).
+func _test_scenario_matrix() -> void:
+	var stable: ReleaseInfo = ReleaseInfo.new()
+	stable.tag = "v0.4.0"
+	var dev: ReleaseInfo = ReleaseInfo.new()
+	dev.tag = "v0.5.0-dev.1"
+	dev.prerelease = true
+	var act: Dictionary[String, LauncherLogic.InstallAction] = {
+		"update": LauncherLogic.InstallAction.UPDATE,
+		"install": LauncherLogic.InstallAction.INSTALL,
+		"same": LauncherLogic.InstallAction.REINSTALL,
+		"newer": LauncherLogic.InstallAction.NEWER_INSTALLED,
+		"none": LauncherLogic.InstallAction.NONE,
+	}
+	var no_fail: LauncherLogic.CheckFailure = LauncherLogic.CheckFailure.NONE
+	var pck: String = LauncherConfig.KIND_PCK
+	var full: String = LauncherConfig.KIND_FULL
+	var scenarios: Dictionary[String, LauncherLogic.Scenario] = {
+		"quick": LauncherLogic.launcher_scenario(act["update"], stable, pck, false, no_fail),
+		"quick, kind unknown": LauncherLogic.launcher_scenario(
+			act["update"],
+			stable,
+			"",
+			false,
+			no_fail,
+		),
+		"full": LauncherLogic.launcher_scenario(act["update"], stable, full, false, no_fail),
+		"dev": LauncherLogic.launcher_scenario(act["update"], dev, pck, false, no_fail),
+		"first install": LauncherLogic.launcher_scenario(
+			act["install"],
+			stable,
+			pck,
+			false,
+			no_fail,
+		),
+		"up to date": LauncherLogic.launcher_scenario(act["same"], stable, pck, false, no_fail),
+		"newer installed": LauncherLogic.launcher_scenario(act["newer"], stable, "", false, no_fail),
+		"downloading": LauncherLogic.launcher_scenario(act["update"], stable, pck, true, no_fail),
+		"network error": LauncherLogic.launcher_scenario(
+			act["none"],
+			null,
+			"",
+			false,
+			LauncherLogic.CheckFailure.NETWORK,
+		),
+		"offline": LauncherLogic.launcher_scenario(
+			act["none"],
+			null,
+			"",
+			false,
+			LauncherLogic.CheckFailure.OFFLINE,
+		),
+		"idle": LauncherLogic.launcher_scenario(act["none"], null, "", false, no_fail),
+	}
+	var expected: Dictionary[String, LauncherLogic.Scenario] = {
+		"quick": LauncherLogic.Scenario.QUICK_UPDATE,
+		"quick, kind unknown": LauncherLogic.Scenario.QUICK_UPDATE,
+		"full": LauncherLogic.Scenario.FULL_UPDATE,
+		"dev": LauncherLogic.Scenario.FULL_UPDATE,
+		"first install": LauncherLogic.Scenario.FIRST_INSTALL,
+		"up to date": LauncherLogic.Scenario.UP_TO_DATE,
+		"newer installed": LauncherLogic.Scenario.UP_TO_DATE,
+		"downloading": LauncherLogic.Scenario.DOWNLOADING,
+		"network error": LauncherLogic.Scenario.NETWORK_ERROR,
+		"offline": LauncherLogic.Scenario.OFFLINE,
+		"idle": LauncherLogic.Scenario.IDLE,
+	}
+	for key: String in expected:
+		_expect(
+			scenarios[key] == expected[key],
+			"scenario: %s -> %d (got %d)" % [key, expected[key], scenarios[key]],
+		)
+	_expect(
+		LauncherLogic.check_failure_kind(LauncherLogic.OFFLINE_MESSAGE)
+		== LauncherLogic.CheckFailure.OFFLINE,
+		"scenario: offline message classified as offline",
+	)
+	_expect(
+		LauncherLogic.check_failure_kind("GitHub is temporarily unavailable (HTTP 503).")
+		== LauncherLogic.CheckFailure.NETWORK,
+		"scenario: other check errors classified as network errors",
+	)
+	_expect(
+		LauncherLogic.check_failure_kind("") == LauncherLogic.CheckFailure.NONE,
+		"scenario: no message, no failure",
+	)
+
+	var a: Dictionary[String, LauncherFooterPlan.Action] = {
+		"none": LauncherFooterPlan.Action.NONE,
+		"launch": LauncherFooterPlan.Action.LAUNCH,
+		"install": LauncherFooterPlan.Action.INSTALL,
+		"cancel": LauncherFooterPlan.Action.CANCEL,
+		"retry": LauncherFooterPlan.Action.RETRY,
+		"rollback": LauncherFooterPlan.Action.ROLLBACK,
+	}
+	var sec: LauncherFooterPlan.Style = LauncherFooterPlan.Style.SECONDARY
+	var ghost: LauncherFooterPlan.Style = LauncherFooterPlan.Style.GHOST
+	# [scenario, primary, secondary, secondary style, focus]
+	var rows: Array[Array] = [
+		[LauncherLogic.Scenario.QUICK_UPDATE, a["install"], a["launch"], sec, a["install"]],
+		[LauncherLogic.Scenario.FULL_UPDATE, a["launch"], a["install"], sec, a["launch"]],
+		[LauncherLogic.Scenario.FIRST_INSTALL, a["install"], a["launch"], sec, a["install"]],
+		[LauncherLogic.Scenario.DOWNLOADING, a["launch"], a["cancel"], sec, a["cancel"]],
+		[LauncherLogic.Scenario.NETWORK_ERROR, a["launch"], a["retry"], sec, a["launch"]],
+		[LauncherLogic.Scenario.OFFLINE, a["launch"], a["retry"], ghost, a["launch"]],
+		[LauncherLogic.Scenario.UP_TO_DATE, a["launch"], a["rollback"], ghost, a["launch"]],
+		[LauncherLogic.Scenario.IDLE, a["launch"], a["none"], sec, a["launch"]],
+	]
+	for row: Array in rows:
+		var row_scenario: LauncherLogic.Scenario = row[0]
+		var plan: LauncherFooterPlan = LauncherLogic.footer_plan(row_scenario)
+		var p_primary: LauncherFooterPlan.Action = row[1]
+		var p_secondary: LauncherFooterPlan.Action = row[2]
+		var p_style: LauncherFooterPlan.Style = row[3]
+		var p_focus: LauncherFooterPlan.Action = row[4]
+		_expect(
+			plan.primary == p_primary and plan.secondary == p_secondary
+			and plan.secondary_style == p_style and plan.focus == p_focus,
+			"footer plan: scenario %d -> primary %d, second %d (style %d), focus %d"
+			% [row_scenario, p_primary, p_secondary, p_style, p_focus],
+		)
+		_expect(
+			plan.style_of(plan.primary) == LauncherFooterPlan.Style.PRIMARY
+			and plan.primary != plan.secondary,
+			"footer plan: scenario %d has exactly one Primary" % row_scenario,
+		)
+	_expect(
+		LauncherLogic.install_label(
+			LauncherLogic.Scenario.FULL_UPDATE,
+			LauncherLogic.InstallAction.UPDATE,
+			"v0.5.0-dev.1",
+		)
+		== "Download v0.5.0-dev.1",
+		"footer plan: full/dev build is offered as a download",
+	)
+	_expect(
+		LauncherLogic.install_label(
+			LauncherLogic.Scenario.QUICK_UPDATE,
+			LauncherLogic.InstallAction.UPDATE,
+			"v0.4.0",
+		)
+		== "Update to v0.4.0",
+		"footer plan: quick update label unchanged",
+	)
+	var launch_state: LauncherState = LauncherState.new()
+	_expect(
+		LauncherLogic.launch_button_text(launch_state) == "Launch",
+		"launch label: nothing installed",
+	)
+	var _r: PackedStringArray = launch_state.record_install(_entry("v0.3.1"))
+	_expect(
+		LauncherLogic.launch_button_text(launch_state) == "Launch v0.3.1",
+		"launch label: names the installed version",
+	)
 
 
 ## [M-13] A stalled download is aborted by the watchdog without freezing the main loop.

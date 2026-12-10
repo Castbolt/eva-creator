@@ -10,10 +10,31 @@ enum InstallAction {
 	NEWER_INSTALLED,
 }
 
+## Launcher screen scenario (UI spec §0.8). The `critical` update tier is deferred to 0.5: it needs
+## a release-metadata flag that does not exist yet.
+enum Scenario {
+	IDLE,
+	FIRST_INSTALL,
+	QUICK_UPDATE,
+	FULL_UPDATE,
+	DOWNLOADING,
+	NETWORK_ERROR,
+	OFFLINE,
+	UP_TO_DATE,
+}
+
+## Why the last update check failed.
+enum CheckFailure {
+	NONE,
+	NETWORK,
+	OFFLINE,
+}
+
 const BOM_CODE: int = 0xFEFF
 const SHA256_HEX_LENGTH: int = 64
 const RUNNER_BASENAME: String = "eva-creator"
 const OFFLINE_MESSAGE: String = "No internet connection or GitHub is unreachable. You can still launch the installed version."
+const WHATS_NEW_HEADING_PREFIXES: PackedStringArray = ["what's new", "what’s new"]
 
 # --- Releases -------------------------------------------------------------------------------
 
@@ -182,6 +203,133 @@ static func rollback_button_text(state: LauncherState) -> String:
 		verb = "Return to"
 	return "%s %s" % [verb, state.previous.display_name()]
 
+# --- Scenarios (UI spec §0.8) ----------------------------------------------------------------
+
+
+static func check_failure_kind(message: String) -> CheckFailure:
+	if message.is_empty():
+		return CheckFailure.NONE
+	return CheckFailure.OFFLINE if message == OFFLINE_MESSAGE else CheckFailure.NETWORK
+
+
+## `install_kind` is LauncherConfig.KIND_PCK / KIND_FULL from the latest release metadata, or ""
+## while it is unknown. A dev build or a full build is never pushed as the Primary action.
+static func launcher_scenario(
+	action: InstallAction,
+	latest: ReleaseInfo,
+	install_kind: String,
+	downloading: bool,
+	failure: CheckFailure,
+) -> Scenario:
+	if downloading:
+		return Scenario.DOWNLOADING
+	if latest == null:
+		match failure:
+			CheckFailure.OFFLINE:
+				return Scenario.OFFLINE
+			CheckFailure.NETWORK:
+				return Scenario.NETWORK_ERROR
+			_:
+				return Scenario.IDLE
+	match action:
+		InstallAction.INSTALL:
+			return Scenario.FIRST_INSTALL
+		InstallAction.UPDATE:
+			if latest.prerelease or install_kind == LauncherConfig.KIND_FULL:
+				return Scenario.FULL_UPDATE
+			return Scenario.QUICK_UPDATE
+		InstallAction.REINSTALL, InstallAction.NEWER_INSTALLED:
+			return Scenario.UP_TO_DATE
+		_:
+			return Scenario.IDLE
+
+
+## Footer hierarchy for a scenario (UI spec §0.8 matrix, without the deferred critical row).
+static func footer_plan(scenario: Scenario) -> LauncherFooterPlan:
+	var a_launch: LauncherFooterPlan.Action = LauncherFooterPlan.Action.LAUNCH
+	var a_install: LauncherFooterPlan.Action = LauncherFooterPlan.Action.INSTALL
+	var secondary: LauncherFooterPlan.Style = LauncherFooterPlan.Style.SECONDARY
+	var ghost: LauncherFooterPlan.Style = LauncherFooterPlan.Style.GHOST
+	match scenario:
+		Scenario.FIRST_INSTALL:
+			return LauncherFooterPlan.make(a_install, a_launch, secondary, a_install)
+		Scenario.QUICK_UPDATE:
+			return LauncherFooterPlan.make(a_install, a_launch, secondary, a_install)
+		Scenario.FULL_UPDATE:
+			return LauncherFooterPlan.make(a_launch, a_install, secondary, a_launch)
+		Scenario.DOWNLOADING:
+			return LauncherFooterPlan.make(
+				a_launch,
+				LauncherFooterPlan.Action.CANCEL,
+				secondary,
+				LauncherFooterPlan.Action.CANCEL,
+			)
+		Scenario.NETWORK_ERROR:
+			return LauncherFooterPlan.make(
+				a_launch,
+				LauncherFooterPlan.Action.RETRY,
+				secondary,
+				a_launch,
+			)
+		Scenario.OFFLINE:
+			return LauncherFooterPlan.make(
+				a_launch,
+				LauncherFooterPlan.Action.RETRY,
+				ghost,
+				a_launch,
+			)
+		Scenario.UP_TO_DATE:
+			return LauncherFooterPlan.make(
+				a_launch,
+				LauncherFooterPlan.Action.ROLLBACK,
+				ghost,
+				a_launch,
+			)
+		_:
+			return LauncherFooterPlan.make(
+				a_launch,
+				LauncherFooterPlan.Action.NONE,
+				secondary,
+				a_launch,
+			)
+
+
+## Install button label for the scenario: a full or dev build is offered as a download.
+static func install_label(scenario: Scenario, action: InstallAction, latest_tag: String) -> String:
+	if scenario == Scenario.FULL_UPDATE:
+		return "Download %s" % latest_tag
+	return install_button_text(action, latest_tag)
+
+
+## "Launch v0.3.1", or "Launch" when nothing is installed.
+static func launch_button_text(state: LauncherState) -> String:
+	if state == null or state.current == null:
+		return "Launch"
+	return "Launch %s" % state.current.display_name()
+
+
+## Drops a leading "# What's new…" / "## What's new…" line: the launcher already shows its own
+## WHAT'S NEW header, so the release body must not repeat it. Other headings are kept.
+static func strip_leading_heading(markdown: String) -> String:
+	var lines: PackedStringArray = strip_bom(markdown).replace("\r", "").split("\n")
+	var first: int = 0
+	while first < lines.size() and lines[first].strip_edges().is_empty():
+		first += 1
+	if first >= lines.size():
+		return markdown
+	var heading: RegEx = RegEx.create_from_string("^#{1,2}\\s+(.*)$")
+	var found: RegExMatch = heading.search(lines[first].strip_edges())
+	if found == null:
+		return markdown
+	var title: String = found.get_string(1).strip_edges().to_lower()
+	var is_whats_new: bool = false
+	for prefix: String in WHATS_NEW_HEADING_PREFIXES:
+		is_whats_new = is_whats_new or title.begins_with(prefix)
+	if not is_whats_new:
+		return markdown
+	var rest: PackedStringArray = lines.slice(first + 1)
+	return "\n".join(rest).strip_edges()
+
 
 ## Minimal Markdown -> BBCode for release notes: headings, bold, italics, inline code, lists,
 ## links (text kept). Any BBCode in the source is escaped first.
@@ -195,7 +343,8 @@ static func markdown_to_bbcode(markdown: String) -> String:
 	var code_mark: String = String.chr(1)
 	var open_mark: String = String.chr(2)
 	var lines: PackedStringArray = PackedStringArray()
-	for raw_line: String in strip_bom(markdown).replace("\r", "").split("\n"):
+	var source: String = strip_leading_heading(strip_bom(markdown))
+	for raw_line: String in source.replace("\r", "").split("\n"):
 		var line: String = raw_line.replace("[", open_mark).replace("]", "[rb]").replace(
 			open_mark,
 			"[lb]",

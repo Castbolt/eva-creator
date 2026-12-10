@@ -4,6 +4,9 @@ extends RefCounted
 
 const ICON_DIR: String = "res://assets/icons/"
 const APP_ICON_PNG: String = "res://assets/icons/eva-creator-128.png"
+const APP_ICON_PNG_PATTERN: String = "res://assets/icons/eva-creator-%d.png"
+## Raster sizes shipped in assets/icons (16 = micro, 24–32 = small drawing, 48+ = master).
+const APP_ICON_SIZES: PackedInt32Array = [16, 24, 32, 48, 64, 128, 256, 512]
 const CASTBOLT_MARK_PATH: String = "res://assets/icons/castbolt-mark.svg"
 
 # Surfaces (Castbolt Product UI System v2 — warm charcoal)
@@ -103,6 +106,7 @@ const FONT_BRAND_PATH: String = "res://assets/fonts/ArchivoBlack-Regular.ttf"
 static var _icon_cache: Dictionary[String, Texture2D] = { }
 static var _sized_icon_cache: Dictionary[String, Texture2D] = { }
 static var _app_icon: Texture2D = null
+static var _app_icon_by_size: Dictionary[int, Texture2D] = { }
 static var _base_font: Font = null
 static var _bold_font: Font = null
 static var _mono_font: Font = null
@@ -189,6 +193,28 @@ static func app_icon() -> Texture2D:
 		return null
 	_app_icon = ImageTexture.create_from_image(img)
 	return _app_icon
+
+
+## App icon for a logical size at a UI scale: the raster is picked by **device** size (UI spec
+## §0.10), so 32 logical px use the small drawing at 1x and the master drawing at 2x.
+static func app_icon_for(logical_px: int, ui_scale: float = 1.0) -> Texture2D:
+	var device_px: int = roundi(float(logical_px) * maxf(ui_scale, 1.0))
+	var chosen: int = APP_ICON_SIZES[APP_ICON_SIZES.size() - 1]
+	for candidate: int in APP_ICON_SIZES:
+		if candidate >= device_px:
+			chosen = candidate
+			break
+	if _app_icon_by_size.has(chosen):
+		return _app_icon_by_size[chosen]
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(APP_ICON_PNG_PATTERN % chosen)
+	if raw.is_empty():
+		return app_icon()
+	var img: Image = Image.new()
+	if img.load_png_from_buffer(raw) != OK:
+		return app_icon()
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_app_icon_by_size[chosen] = tex
+	return tex
 
 
 static func make_flat_box(
@@ -490,6 +516,10 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	built.set_color("font_disabled_color", "CheckButton", TEXT_FAINT)
 	built.set_constant("h_separation", "CheckBox", SP_8)
 	built.set_constant("h_separation", "CheckButton", SP_8)
+	# CheckBox/CheckButton fall back to the Button type: its 16 px icon_max_width squeezed the
+	# 36x20 toggle track. 0 = no limit, the generated textures are drawn at their own size.
+	built.set_constant("icon_max_width", "CheckBox", 0)
+	built.set_constant("icon_max_width", "CheckButton", 0)
 	var toggle_on: ImageTexture = make_toggle_icon(true, false, ui_scale)
 	var toggle_off: ImageTexture = make_toggle_icon(false, false, ui_scale)
 	var toggle_on_dis: ImageTexture = make_toggle_icon(true, true, ui_scale)
@@ -551,6 +581,35 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 		5,
 	)
 	built.set_stylebox("panel", "TooltipPanel", tip_sb)
+
+	# Modal dialogs (rollback confirmation), synced with EvaEditorTheme window styling.
+	# The title strip is raised; its frame uses the contextual BORDER_ON_RAISED (§0.1 C4).
+	var win_sb: StyleBoxFlat = make_flat_box(
+		SURFACE_RAISED,
+		BORDER_ON_RAISED,
+		1,
+		RADIUS_PANEL,
+		0,
+		0,
+	)
+	win_sb.expand_margin_top = 40.0
+	win_sb.expand_margin_left = 1.0
+	win_sb.expand_margin_right = 1.0
+	win_sb.expand_margin_bottom = 1.0
+	built.set_stylebox("embedded_border", "Window", win_sb)
+	built.set_stylebox("embedded_unfocused_border", "Window", win_sb)
+	built.set_constant("title_height", "Window", 40)
+	built.set_font("title_font", "Window", bold_font())
+	built.set_font_size("title_font_size", "Window", FONT_BODY)
+	built.set_color("title_color", "Window", TEXT_PRIMARY)
+	built.set_icon("close", "Window", icon_sized("x", ICON_SIZE))
+	built.set_icon("close_pressed", "Window", icon_sized("x", ICON_SIZE))
+	built.set_stylebox(
+		"panel",
+		"AcceptDialog",
+		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, SP_24, SP_16),
+	)
+	built.set_constant("buttons_separation", "AcceptDialog", SP_8)
 	built.set_font_size("font_size", "TooltipLabel", FONT_SIZE_SMALL)
 	built.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
 	return built

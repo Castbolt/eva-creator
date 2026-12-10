@@ -26,6 +26,7 @@ func _run() -> void:
 	if packed != null:
 		await _test_scene(packed)
 		await _test_corrupted_state(packed)
+		await _test_pass3_scenarios(packed)
 	_expect(_finished, "scene suite ran to completion")
 	_expect(LauncherFs.remove_tree(_tmp, "user://"), "temp dir removed")
 	if _failures.is_empty():
@@ -84,8 +85,8 @@ func _test_scene(packed: PackedScene) -> void:
 		"v1.2.0: RefreshButton is icon-only with tooltip 'Check for updates'",
 	)
 	_expect(
-		main.launch_button.text == "Launch" and main.launch_button.icon != null,
-		"v1.2.0: LaunchButton has play icon and text 'Launch'",
+		main.launch_button.text.begins_with("Launch") and main.launch_button.icon != null,
+		"v1.2.0: LaunchButton has play icon and text 'Launch…'",
 	)
 	_expect(main.launch_button.disabled, "launch disabled without install")
 	_expect(main.install_button.disabled, "install disabled before check")
@@ -116,7 +117,7 @@ func _test_scene(packed: PackedScene) -> void:
 	await process_frame
 	_expect(main.state.channel == LauncherConfig.CHANNEL_DEV, "channel switched to dev")
 	_expect(main.latest != null and main.latest.tag == "v0.3.0-dev.2", "dev latest shown")
-	_expect(main.latest_label.text.contains("dev build"), "dev release marked")
+	_expect(main.latest_detail_label.text.contains("dev build"), "dev release marked")
 	var saved: LauncherState = LauncherState.load_from(_tmp.path_join(LauncherConfig.STATE_FILE))
 	_expect(saved.channel == LauncherConfig.CHANNEL_DEV, "channel persisted")
 	main.channel_check.button_pressed = false
@@ -201,7 +202,11 @@ func _test_scene(packed: PackedScene) -> void:
 
 	var focus_violations: Array[String] = []
 	_check_focus(main, focus_violations)
-	_expect(focus_violations.is_empty(), "no focusable buttons: %s" % ", ".join(focus_violations))
+	_expect(
+		focus_violations.is_empty(),
+		"Pass 3 focus: toolbar buttons FOCUS_NONE, dialog controls FOCUS_ALL: %s"
+		% ", ".join(focus_violations),
+	)
 	var missing: Array[String] = []
 	_check_glyphs(main, LauncherTheme.base_font(), missing)
 	_expect(missing.is_empty(), "all glyphs in base_font: %s" % ", ".join(missing))
@@ -399,6 +404,306 @@ func _test_corrupted_state(packed: PackedScene) -> void:
 	await process_frame
 
 
+## Pass 3 (UI spec §0.8, §12, step 9 acceptance): scenario hierarchy, focus, cards and rollback.
+func _test_pass3_scenarios(packed: PackedScene) -> void:
+	var base: String = _tmp.path_join("pass3")
+	_expect(LauncherFs.ensure_dir(base), "Pass 3 launcher: base dir created")
+	var main: LauncherMain = packed.instantiate() as LauncherMain
+	main.auto_check_on_ready = false
+	main.base_dir = base
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var footer_sb: StyleBoxFlat = main.footer.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect(
+		footer_sb != null and footer_sb.bg_color == LauncherTheme.BG_BASE,
+		"Pass 3 launcher: footer background is BG_BASE",
+	)
+	var icon_1x: Texture2D = LauncherTheme.app_icon_for(32, 1.0)
+	var icon_2x: Texture2D = LauncherTheme.app_icon_for(32, 2.0)
+	_expect(
+		icon_1x != null and icon_1x.get_width() == 32
+		and icon_2x != null and icon_2x.get_width() == 64,
+		"Pass 3 launcher: header icon raster picked by device size (32 at 1x, 64 at 2x)",
+	)
+	_expect(
+		(main.notes_view.size_flags_vertical & Control.SIZE_EXPAND) == 0
+		and (main.notes_card.size_flags_vertical & Control.SIZE_EXPAND) == 0,
+		"Pass 3 launcher: NotesView and its card are not SIZE_EXPAND_FILL",
+	)
+	_expect(
+		not main.status_row.visible and main.status_label.text == "Click Check for updates.",
+		"Pass 3 launcher: StatusRow hidden while idle (text kept)",
+	)
+
+	var releases: Array[ReleaseInfo] = LauncherLogic \
+			.parse_releases(FileAccess.get_file_as_string(_fixtures.path_join("releases.json"))) \
+			.releases
+	var _r1: PackedStringArray = main.state.record_install(_entry("v0.1.1"))
+	main.apply_releases(releases, false)
+	await process_frame
+	_expect(
+		main.scenario == LauncherLogic.Scenario.QUICK_UPDATE,
+		"Pass 3 launcher: stable update with unknown kind is a quick update",
+	)
+	_expect_hierarchy(main, main.install_button, main.launch_button, "quick update")
+	_expect(
+		main.launch_button.text == "Launch v0.1.1"
+		and main.install_button.text == "Update to v0.2.0",
+		"Pass 3 launcher: quick update labels (%s / %s)"
+		% [main.launch_button.text, main.install_button.text],
+	)
+	_expect(
+		not main.status_row.visible and main.status_label.text == "Version v0.2.0 is available.",
+		"Pass 3 launcher: StatusRow hidden for 'update available' (text kept)",
+	)
+	_expect(
+		main.notes_version_label.visible and main.notes_version_label.text == "v0.2.0",
+		"Pass 3 launcher: WHAT'S NEW shows the confirmed version once",
+	)
+
+	main.apply_latest_meta(
+		ReleaseMeta.parse(
+			FileAccess.get_file_as_string(_fixtures.path_join("release_meta_new_engine.json"))
+		)
+	)
+	await process_frame
+	_expect(
+		main.scenario == LauncherLogic.Scenario.FULL_UPDATE,
+		"Pass 3 launcher: full build available",
+	)
+	_expect_hierarchy(main, main.launch_button, main.install_button, "full build")
+	_expect(
+		main.install_button.text == "Download v0.2.0",
+		"Pass 3 launcher: full build offered as download (%s)" % main.install_button.text,
+	)
+	_expect(
+		main.launcher_notice.visible and main.launcher_notice_hint.text.contains("1.2.0")
+		and main.launcher_notice.tooltip_text.contains("release page"),
+		"Pass 3 launcher: notice with muted 'you have' hint and file hint in tooltip",
+	)
+
+	await _test_downloading_cancel(main)
+
+	var _r2: PackedStringArray = main.state.record_install(_entry("v0.2.0"))
+	main.apply_releases(releases, false)
+	await process_frame
+	_expect(main.scenario == LauncherLogic.Scenario.UP_TO_DATE, "Pass 3 launcher: up to date")
+	_expect_hierarchy(main, main.launch_button, main.rollback_button, "up to date")
+	_expect(
+		main.rollback_button.theme_type_variation == LauncherTheme.VAR_GHOST_BUTTON,
+		"Pass 3 launcher: roll back is a Ghost button",
+	)
+	_expect(
+		not main.status_row.visible and main.status_label.text == "You have the latest version.",
+		"Pass 3 launcher: StatusRow hidden for 'up to date' (text kept)",
+	)
+
+	await _test_rollback_confirm(main)
+
+	main.show_check_error("GitHub is temporarily unavailable (HTTP 503). Try again later.")
+	await process_frame
+	_expect(main.scenario == LauncherLogic.Scenario.NETWORK_ERROR, "Pass 3 launcher: network error")
+	_expect_hierarchy(main, main.launch_button, main.retry_button, "network error")
+	var error_sb: StyleBoxFlat = main.status_row.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect(
+		main.status_row.visible and main.status_kind == LauncherMain.StatusKind.ERROR
+		and error_sb != null and error_sb.border_color == LauncherTheme.TEXT_ERROR
+		and main.status_title_label.visible and not main.status_title_label.text.is_empty(),
+		"Pass 3 launcher: network error card with error border, title and reason",
+	)
+	var reason_color: Color = main.status_label.get_theme_color("font_color")
+	_expect(
+		reason_color != LauncherTheme.TEXT_ERROR,
+		"Pass 3 launcher: C2 error text is not error-coloured",
+	)
+	var error_icon: TextureRect = main.find_child("StatusIcon", true, false) as TextureRect
+	_expect(
+		error_icon != null and error_icon.visible
+		and error_icon.texture == LauncherTheme.icon("circle-x")
+		and error_icon.modulate == LauncherTheme.TEXT_ERROR,
+		"Pass 3 launcher: network error card has the circle-x icon",
+	)
+	_expect(
+		main.latest_label.text == "Unknown" and not main.notes_version_label.visible
+		and main.notes_placeholder.visible and not main.notes_card.visible,
+		"Pass 3 launcher: with no confirmed latest, WHAT'S NEW shows no version",
+	)
+
+	main.show_check_error(LauncherLogic.OFFLINE_MESSAGE)
+	await process_frame
+	_expect(main.scenario == LauncherLogic.Scenario.OFFLINE, "Pass 3 launcher: offline")
+	_expect_hierarchy(main, main.launch_button, main.retry_button, "offline")
+	_expect(
+		main.retry_button.theme_type_variation == LauncherTheme.VAR_GHOST_BUTTON,
+		"Pass 3 launcher: offline Retry is a Ghost button",
+	)
+	_expect(
+		main.status_row.visible and main.status_kind == LauncherMain.StatusKind.OFFLINE
+		and error_icon.texture == LauncherTheme.icon("wifi-off"),
+		"Pass 3 launcher: offline notice with wifi-off icon",
+	)
+	var offline_text: String = main.status_label.text.to_lower()
+	_expect(
+		not offline_text.contains("cache") and not offline_text.contains("last known")
+		and not offline_text.contains("latest release"),
+		"Pass 3 launcher: offline notice makes no claim about cached release data",
+	)
+
+	main.queue_free()
+	await process_frame
+
+
+## Exactly one visible PrimaryButton (= `primary`), `second` is visible and the focus is on the plan's
+## focus action.
+func _expect_hierarchy(main: LauncherMain, primary: Button, second: Button, label: String) -> void:
+	var buttons: Control = main.find_child("Buttons", true, false) as Control
+	var primaries: Array[String] = []
+	for child: Node in buttons.get_children():
+		var button: Button = child as Button
+		if button.visible and button.theme_type_variation == LauncherTheme.VAR_PRIMARY_BUTTON:
+			primaries.append(String(button.name))
+	_expect(
+		primaries.size() == 1 and primaries[0] == String(primary.name),
+		"Pass 3 launcher (%s): exactly one Primary = %s (%s)"
+		% [label, primary.name, ", ".join(primaries)],
+	)
+	_expect(
+		second.visible and second.get_index() == primary.get_index() + 1,
+		"Pass 3 launcher (%s): %s follows the Primary" % [label, second.name],
+	)
+	var focus_owner: Control = main.get_viewport().gui_get_focus_owner()
+	var expected_focus: Button = primary if not primary.disabled else second
+	if main.scenario == LauncherLogic.Scenario.DOWNLOADING:
+		expected_focus = main.cancel_button
+	_expect(
+		focus_owner == expected_focus,
+		"Pass 3 launcher (%s): focus on %s (got %s)"
+		% [label, expected_focus.name, focus_owner.name if focus_owner != null else "none"],
+	)
+
+
+## Downloading (14d): Launch disabled, Cancel focused; cancel keeps the installed version.
+func _test_downloading_cancel(main: LauncherMain) -> void:
+	var server: TCPServer = TCPServer.new()
+	_expect(server.listen(0, "127.0.0.1") == OK, "Pass 3 cancel: stalling server listening")
+	var url: String = "http://127.0.0.1:%d/" % server.get_local_port()
+	var release: ReleaseInfo = ReleaseInfo.new()
+	release.tag = "v0.2.0"
+	release.assets = {
+		LauncherConfig.META_ASSET: url + LauncherConfig.META_ASSET,
+		LauncherConfig.SUMS_ASSET: url + LauncherConfig.SUMS_ASSET,
+	}
+	var before: String = main.state.current.tag
+	main.latest = release
+	main.install_latest()
+	for _i: int in range(5):
+		await process_frame
+	var peers: Array[StreamPeerTCP] = []
+	if server.is_connection_available():
+		peers.append(server.take_connection())
+	_expect(
+		main.scenario == LauncherLogic.Scenario.DOWNLOADING,
+		"Pass 3 cancel: downloading scenario",
+	)
+	_expect(main.launch_button.disabled, "Pass 3 cancel: Launch disabled while downloading")
+	_expect(
+		main.cancel_button.visible and not main.cancel_button.disabled
+		and not main.install_button.visible and not main.rollback_button.visible,
+		"Pass 3 cancel: Cancel shown, install and roll back hidden",
+	)
+	_expect(
+		main.get_viewport().gui_get_focus_owner() == main.cancel_button,
+		"Pass 3 cancel: Cancel has focus",
+	)
+	var progress_sb: StyleBoxFlat = main.status_row.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect(
+		main.status_row.visible and main.status_kind == LauncherMain.StatusKind.PROGRESS
+		and main.progress_bar.visible and progress_sb != null
+		and progress_sb.bg_color == LauncherTheme.BG_BASE,
+		"Pass 3 cancel: progress card visible",
+	)
+	main.cancel_button.pressed.emit()
+	var waited: int = 0
+	while main.scenario == LauncherLogic.Scenario.DOWNLOADING and waited < 120:
+		await process_frame
+		waited += 1
+	_expect(main.scenario != LauncherLogic.Scenario.DOWNLOADING, "Pass 3 cancel: download ended")
+	_expect(
+		main.state.current != null and main.state.current.tag == before,
+		"Pass 3 cancel: installed version unchanged",
+	)
+	_expect(
+		main.status_label.text == LauncherMain.CANCELLED_TEXT and main.status_row.visible,
+		"Pass 3 cancel: cancellation reported (%s)" % main.status_label.text,
+	)
+	_expect(
+		not main.launch_button.disabled and not main.cancel_button.visible
+		and main.install_button.visible and not main.install_button.disabled,
+		"Pass 3 cancel: buttons restored",
+	)
+	var saved: LauncherState = LauncherState.load_from(
+		_tmp.path_join("pass3").path_join(LauncherConfig.STATE_FILE)
+	)
+	_expect(
+		saved.current == null or saved.current.tag == before,
+		"Pass 3 cancel: saved state not switched to the cancelled version",
+	)
+	for peer: StreamPeerTCP in peers:
+		peer.disconnect_from_host()
+	server.stop()
+
+
+## Rollback confirmation (14h): safe focus on Cancel, Esc cancels, neutral wording, OK rolls back.
+func _test_rollback_confirm(main: LauncherMain) -> void:
+	var before: String = main.state.current.tag
+	main.rollback_button.pressed.emit()
+	await process_frame
+	await process_frame
+	var dialog: ConfirmationDialog = main.rollback_dialog
+	_expect(dialog.visible, "Pass 3 rollback: confirmation opens instead of rolling back")
+	_expect(main.state.current.tag == before, "Pass 3 rollback: nothing changed before confirming")
+	_expect(
+		dialog.gui_get_focus_owner() == dialog.get_cancel_button(),
+		"Pass 3 rollback: initial focus on Cancel",
+	)
+	_expect(
+		dialog.get_ok_button().theme_type_variation == LauncherTheme.VAR_PRIMARY_BUTTON
+		and dialog.get_cancel_button().theme_type_variation == LauncherTheme.VAR_GHOST_BUTTON,
+		"Pass 3 rollback: Roll back is Primary, Cancel is Ghost",
+	)
+	var note: String = main.rollback_dialog_note.text
+	_expect(
+		note.contains("project files are not touched") and note.contains("may not open")
+		and not note.contains("settings are not changed"),
+		"Pass 3 rollback: neutral wording without a compatibility guarantee",
+	)
+	var esc: InputEventKey = InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	main.get_viewport().push_input(esc)
+	await process_frame
+	await process_frame
+	_expect(not dialog.visible, "Pass 3 rollback: Esc closes the confirmation")
+	_expect(main.state.current.tag == before, "Pass 3 rollback: Esc keeps the current version")
+	main.rollback_button.pressed.emit()
+	await process_frame
+	dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_expect(
+		main.state.current.tag != before and not dialog.visible,
+		"Pass 3 rollback: confirming rolls back",
+	)
+	_expect(
+		main.status_row.visible and main.status_kind == LauncherMain.StatusKind.SUCCESS,
+		"Pass 3 rollback: success message visible (%s)" % main.status_label.text,
+	)
+	main.rollback()
+	await process_frame
+
+
 func _entry(tag: String) -> InstalledVersion:
 	return InstalledVersion.create(
 		tag,
@@ -409,9 +714,18 @@ func _entry(tag: String) -> InstalledVersion:
 	)
 
 
+## UI spec §4.2: toolbar buttons stay FOCUS_NONE (F5 shortcut), every other button and check is
+## keyboard-reachable so that the Primary can hold focus and Enter triggers it.
 func _check_focus(node: Node, violations: Array[String]) -> void:
-	if node is BaseButton and (node as BaseButton).focus_mode != Control.FOCUS_NONE:
-		violations.append(String(node.name))
+	if node is BaseButton:
+		var button: BaseButton = node as BaseButton
+		var is_tool: bool = (
+			button is Button
+			and (button as Button).theme_type_variation == LauncherTheme.VAR_TOOL_BUTTON
+		)
+		var wanted: Control.FocusMode = Control.FOCUS_NONE if is_tool else Control.FOCUS_ALL
+		if button.focus_mode != wanted:
+			violations.append(String(node.name))
 	for child: Node in node.get_children():
 		_check_focus(child, violations)
 
