@@ -701,6 +701,10 @@ func _test_downloading_cancel(main: LauncherMain) -> void:
 ## Rollback confirmation (14h): safe focus on Cancel, Esc cancels, neutral wording, OK rolls back.
 func _test_rollback_confirm(main: LauncherMain) -> void:
 	var before: String = main.state.current.tag
+	# Reproduce a never-laid-out dialog: wrapped labels shaped at ~0 px width report a minimum
+	# height of hundreds of px until they are resized (QA Pass 4: 14h was a full-height blank).
+	main.rollback_dialog_summary.size = Vector2(1.0, 0.0)
+	main.rollback_dialog_note.size = Vector2(1.0, 0.0)
 	main.rollback_button.pressed.emit()
 	await process_frame
 	await process_frame
@@ -711,6 +715,31 @@ func _test_rollback_confirm(main: LauncherMain) -> void:
 		dialog.gui_get_focus_owner() == dialog.get_cancel_button(),
 		"Pass 3 rollback: initial focus on Cancel",
 	)
+	# The dialog height follows its content (wrapped labels must not inflate it) and the whole
+	# dialog, with its text and both buttons, stays inside the launcher window.
+	_expect_rollback_dialog_fits(main, "first open")
+	# Stale layout mid-flight: an inflated size is capped by max_size at once and shrinks back to
+	# the content as soon as the wrapped labels re-shape at the dialog width.
+	dialog.size = Vector2i(LauncherMain.ROLLBACK_DIALOG_SIZE.x, 3000)
+	_expect(
+		dialog.size.y <= LauncherMain.ROLLBACK_DIALOG_MAX_H,
+		"Pass 3 rollback: max_size caps an inflated dialog (%s)" % dialog.size,
+	)
+	# Content height changing after popup (labels re-shaping late) refits the dialog both ways.
+	var summary_text: String = main.rollback_dialog_summary.text
+	main.rollback_dialog_summary.text = " ".join(
+		PackedStringArray([summary_text, summary_text, summary_text])
+	)
+	await process_frame
+	await process_frame
+	_expect(
+		dialog.size.y == ceili(dialog.get_contents_minimum_size().y),
+		"Pass 3 rollback: dialog grows with late content (%s)" % dialog.size,
+	)
+	main.rollback_dialog_summary.text = summary_text
+	await process_frame
+	await process_frame
+	_expect_rollback_dialog_fits(main, "after late re-shape")
 	_expect(
 		dialog.get_ok_button().theme_type_variation == LauncherTheme.VAR_PRIMARY_BUTTON
 		and dialog.get_cancel_button().theme_type_variation == LauncherTheme.VAR_GHOST_BUTTON,
@@ -733,6 +762,12 @@ func _test_rollback_confirm(main: LauncherMain) -> void:
 	_expect(main.state.current.tag == before, "Pass 3 rollback: Esc keeps the current version")
 	main.rollback_button.pressed.emit()
 	await process_frame
+	await process_frame
+	_expect_rollback_dialog_fits(main, "second open")
+	_expect(
+		dialog.gui_get_focus_owner() == dialog.get_cancel_button(),
+		"Pass 3 rollback: focus on Cancel again after reopening",
+	)
 	dialog.get_ok_button().pressed.emit()
 	await process_frame
 	_expect(
@@ -745,6 +780,45 @@ func _test_rollback_confirm(main: LauncherMain) -> void:
 	)
 	main.rollback()
 	await process_frame
+
+
+func _expect_rollback_dialog_fits(main: LauncherMain, ctx: String) -> void:
+	var dialog: ConfirmationDialog = main.rollback_dialog
+	var win_rect: Rect2i = Rect2i(Vector2i.ZERO, Vector2i(main.get_viewport_rect().size))
+	var dlg_rect: Rect2i = Rect2i(dialog.position, dialog.size)
+	var content_h: int = ceili(dialog.get_contents_minimum_size().y)
+	_expect(
+		dialog.size.x == LauncherMain.ROLLBACK_DIALOG_SIZE.x and dialog.size.y <= content_h + 1
+		and dialog.size.y <= LauncherMain.ROLLBACK_DIALOG_MAX_H,
+		"Pass 3 rollback (%s): height follows content (size=%s, content=%d)"
+		% [ctx, dialog.size, content_h],
+	)
+	_expect(
+		win_rect.encloses(dlg_rect),
+		"Pass 3 rollback (%s): dialog %s inside window %s" % [ctx, dlg_rect, win_rect],
+	)
+	var inner: Rect2 = Rect2(Vector2.ZERO, Vector2(dialog.size))
+	var parts: Array[Control] = [
+		main.rollback_dialog_summary,
+		main.rollback_dialog_note,
+		dialog.get_ok_button(),
+		dialog.get_cancel_button(),
+	]
+	var all_inside: bool = true
+	for part: Control in parts:
+		var r: Rect2 = Rect2(part.get_global_position(), part.size)
+		if not part.is_visible_in_tree() or not inner.encloses(r) or r.size.y <= 0.0:
+			all_inside = false
+	_expect(
+		all_inside,
+		"Pass 3 rollback (%s): summary, note, Cancel and Roll back are visible inside the dialog"
+		% ctx,
+	)
+	_expect(
+		main.rollback_dialog_summary.get_line_count() == 1
+		and main.rollback_dialog_note.get_line_count() <= 4,
+		"Pass 3 rollback (%s): labels wrap at the dialog width" % ctx,
+	)
 
 
 func _entry(tag: String) -> InstalledVersion:

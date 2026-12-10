@@ -30,6 +30,10 @@ const STRIPE_W: float = 3.0
 const TAG_ICON: int = 12
 const HEADER_ICON_LOGICAL: int = 32
 const ROLLBACK_DIALOG_SIZE: Vector2i = Vector2i(480, 160)
+## Hard cap for the rollback dialog height; the real height follows the wrapped text.
+const ROLLBACK_DIALOG_MAX_H: int = 400
+## Minimum gap between the rollback dialog and the launcher window edge.
+const ROLLBACK_DIALOG_MARGIN: int = 24
 
 ## Disabled by tests so that the scene never touches the network.
 @export var auto_check_on_ready: bool = true
@@ -317,12 +321,24 @@ func request_rollback() -> void:
 	rollback_dialog.ok_button_text = "Roll back" if older else "Return"
 	rollback_dialog.popup_centered(ROLLBACK_DIALOG_SIZE)
 	rollback_dialog.get_cancel_button().grab_focus.call_deferred()
-	# Wrapped labels report their real height only after the first layout at the dialog width.
-	await get_tree().process_frame
-	if rollback_dialog.visible:
-		rollback_dialog.size = Vector2i(ROLLBACK_DIALOG_SIZE.x, 0)
-		rollback_dialog.reset_size()
-		rollback_dialog.move_to_center()
+	fit_rollback_dialog()
+
+
+## Shrinks the open rollback dialog to its content at the fixed width and re-centres it.
+## Wrapped labels shaped before their first layout report a minimum height of hundreds of px
+## (one word per line), so this also runs whenever the body's minimum size changes; max_size
+## keeps any intermediate frame inside the window.
+func fit_rollback_dialog() -> void:
+	if not rollback_dialog.visible:
+		return
+	var max_h: int = mini(
+		ROLLBACK_DIALOG_MAX_H,
+		roundi(get_viewport_rect().size.y) - ROLLBACK_DIALOG_MARGIN * 2,
+	)
+	rollback_dialog.max_size = Vector2i(ROLLBACK_DIALOG_SIZE.x, max_h)
+	var content_h: int = ceili(rollback_dialog.get_contents_minimum_size().y)
+	rollback_dialog.size = Vector2i(ROLLBACK_DIALOG_SIZE.x, clampi(content_h, 1, max_h))
+	rollback_dialog.move_to_center()
 
 
 func rollback() -> void:
@@ -1304,6 +1320,7 @@ func _build_rollback_dialog() -> void:
 	rollback_dialog.exclusive = true
 	rollback_dialog.ok_button_text = "Roll back"
 	rollback_dialog.cancel_button_text = "Cancel"
+	rollback_dialog.max_size = Vector2i(ROLLBACK_DIALOG_SIZE.x, ROLLBACK_DIALOG_MAX_H)
 	add_child(rollback_dialog)
 
 	var body: VBoxContainer = VBoxContainer.new()
@@ -1318,6 +1335,10 @@ func _build_rollback_dialog() -> void:
 	var gap: Control = Control.new()
 	gap.custom_minimum_size = Vector2(0.0, float(LauncherTheme.SP_8))
 	body.add_child(gap)
+	var _bm: int = body.minimum_size_changed.connect(_on_rollback_body_min_changed)
+	# Label minimum height changes on resize without always propagating minimum_size_changed.
+	var _sr: int = rollback_dialog_summary.resized.connect(_on_rollback_body_min_changed)
+	var _nr: int = rollback_dialog_note.resized.connect(_on_rollback_body_min_changed)
 
 	var ok: Button = rollback_dialog.get_ok_button()
 	ok.theme_type_variation = LauncherTheme.VAR_PRIMARY_BUTTON
@@ -1330,6 +1351,10 @@ func _build_rollback_dialog() -> void:
 	cancel.custom_minimum_size = Vector2(0.0, float(LauncherTheme.CONTROL_H))
 	var _cc: int = rollback_dialog.confirmed.connect(rollback)
 	var _cv: int = rollback_dialog.visibility_changed.connect(_on_rollback_dialog_visibility)
+
+
+func _on_rollback_body_min_changed() -> void:
+	fit_rollback_dialog.call_deferred()
 
 
 func _ui_scale() -> float:
