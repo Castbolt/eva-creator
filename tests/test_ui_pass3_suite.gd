@@ -1203,7 +1203,8 @@ func _test_step6_node_anatomy(packed: PackedScene) -> void:
 			all_combos_ok = false
 			combo_errors.append("%s title='%s'!=%s" % [nt, gn.title, want_title])
 		if (
-			id_lbl == null or id_lbl.text != expected_id or not id_lbl.clip_text
+			id_lbl == null or gn.get_node_id_text() != expected_id
+			or id_lbl.tooltip_text != expected_id or not id_lbl.clip_text
 			or id_lbl.text_overrun_behavior != TextServer.OVERRUN_TRIM_ELLIPSIS
 		):
 			all_combos_ok = false
@@ -1292,6 +1293,10 @@ func _test_step6_node_anatomy(packed: PackedScene) -> void:
 						combo_errors.append(
 							"%s[%d%d%d] tag visibility mismatch" % [nt, sel_i, live_i, mcp_i]
 						)
+					var elide_err: String = _node_id_elision_error(gn, expected_id)
+					if not elide_err.is_empty():
+						all_combos_ok = false
+						combo_errors.append("%s[%d%d%d] %s" % [nt, sel_i, live_i, mcp_i, elide_err])
 					if is_live and is_mcp:
 						var tb_box: HBoxContainer = gn.get_titlebar_hbox()
 						var live_end: float = live_tag.position.x + live_tag.size.x
@@ -1566,6 +1571,28 @@ func _test_step7_settings_dialog(packed: PackedScene) -> void:
 
 	ed.queue_free()
 	await process_frame
+
+
+## QA Pass 4 B-05: the header ID is cut first, always with an ellipsis, and never under the tags.
+func _node_id_elision_error(gn: EvaGraphNode, full_id: String) -> String:
+	var lbl: Label = gn.get_node_id_label()
+	var font: Font = lbl.get_theme_font("font")
+	var font_size: int = lbl.get_theme_font_size("font_size")
+	var shown: String = lbl.text
+	var shown_w: float = font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if shown_w > lbl.size.x + 0.5:
+		return "ID '%s' (%.1f px) overflows its %.1f px label" % [shown, shown_w, lbl.size.x]
+	if shown != full_id:
+		var head: String = shown.trim_suffix(lbl.ellipsis_char)
+		if not shown.ends_with(lbl.ellipsis_char) or not full_id.begins_with(head):
+			return "ID cut without an ellipsis ('%s')" % shown
+		if head.is_empty():
+			return "ID shows no characters ('%s', label %.1f px)" % [shown, lbl.size.x]
+	var id_end: float = lbl.position.x + lbl.size.x
+	for tag: PanelContainer in [gn.get_live_tag(), gn.get_mcp_tag()]:
+		if tag.visible and id_end > tag.position.x + 0.5:
+			return "ID label ends at %.1f under %s at %.1f" % [id_end, tag.name, tag.position.x]
+	return ""
 
 
 func _test_step8_about_dialog(packed: PackedScene) -> void:

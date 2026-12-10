@@ -29,6 +29,8 @@ var _summary_label: Label = null
 var _category_marker: PanelContainer = null
 var _category_icon: TextureRect = null
 var _node_id_label: Label = null
+## Full node ID; the label shows it elided with an ellipsis when the header is narrow.
+var _node_id_full: String = ""
 var _voice_icon: TextureRect = null
 var _live_tag: PanelContainer = null
 var _mcp_tag: PanelContainer = null
@@ -454,10 +456,62 @@ func _ensure_node_id_label(id_text: String) -> void:
 		_node_id_label.custom_minimum_size = Vector2(0.0, 0.0)
 		_node_id_label.clip_text = true
 		_node_id_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var _cr: int = _node_id_label.resized.connect(_elide_node_id)
 		if tb != null:
 			tb.add_child(_node_id_label)
-	_node_id_label.text = id_text
+	_node_id_full = id_text
 	_node_id_label.tooltip_text = id_text
+	_elide_node_id()
+
+
+## Full node ID shown (possibly elided) in the header.
+func get_node_id_text() -> String:
+	return _node_id_full
+
+
+## Longest prefix of `full` that fits `max_w` with `ellipsis` appended, or `full` if it fits.
+## The engine's own TRIM_ELLIPSIS drops the ellipsis when fewer than 6 characters remain
+## (QA Pass 4 B-05: "sel_li" next to LIVE + MCP), so the header elides the ID itself.
+static func elide_text(
+	full: String,
+	font: Font,
+	font_size: int,
+	max_w: float,
+	ellipsis: String = "…",
+) -> String:
+	if (
+		font == null
+		or font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_w
+	):
+		return full
+	for n: int in range(full.length() - 1, 0, -1):
+		var candidate: String = full.left(n) + ellipsis
+		var w: float = font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		if w <= max_w:
+			return candidate
+	if font.get_string_size(ellipsis, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_w:
+		return ellipsis
+	return ""
+
+
+func _elide_node_id() -> void:
+	if _node_id_label == null:
+		return
+	var avail: float = _node_id_label.size.x
+	var sb: StyleBox = _node_id_label.get_theme_stylebox("normal")
+	if sb != null:
+		avail -= sb.get_minimum_size().x
+	if avail <= 0.0:
+		# Not laid out yet: keep the full ID; the next resize elides it.
+		_node_id_label.text = _node_id_full
+		return
+	_node_id_label.text = elide_text(
+		_node_id_full,
+		_node_id_label.get_theme_font("font"),
+		_node_id_label.get_theme_font_size("font_size"),
+		avail,
+		_node_id_label.ellipsis_char,
+	)
 
 
 func _ensure_voice_icon() -> void:
