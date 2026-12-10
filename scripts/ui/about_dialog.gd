@@ -26,6 +26,7 @@ var _footer_bar: HBoxContainer = null
 var _footer_stylebox: StyleBoxFlat = null
 var _copied_timer: Timer = null
 var _copied_active: bool = false
+var _fit: EvaDialogFit = null
 
 
 func _init() -> void:
@@ -34,7 +35,6 @@ func _init() -> void:
 	ok_button_text = "Close"
 	exclusive = true
 	transient = true
-	min_size = Vector2i(CONTENT_WIDTH, 0)
 
 
 func _ready() -> void:
@@ -64,6 +64,8 @@ func _ready() -> void:
 	add_child(_copied_timer)
 
 	_build()
+	# Wrapped labels make the pre-layout minimum height huge; keep the dialog at its content.
+	_fit = EvaDialogFit.attach(self, CONTENT_WIDTH)
 
 
 ## Plain-text version line, e.g. "Eva Creator 0.4.0 / Godot 4.7.2.stable / Linux / GL Compatibility".
@@ -102,6 +104,10 @@ func get_copy_button() -> Button:
 
 func get_repo_link() -> Button:
 	return _repo_link
+
+
+func get_fit() -> EvaDialogFit:
+	return _fit
 
 
 func get_copied_feedback_text() -> String:

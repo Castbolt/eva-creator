@@ -28,6 +28,8 @@ func _run() -> void:
 		await _test_step6_node_anatomy(packed)
 		await _test_step7_settings_dialog(packed)
 		await _test_step8_about_dialog(packed)
+		await _test_about_dialog_fits_content(packed, "en")
+		await _test_about_dialog_fits_content(packed, "ru")
 		await _test_step10_grid_and_scrollbars(packed)
 		await _test_step11_incompatible_port_and_toggle_hover(packed)
 
@@ -1693,6 +1695,91 @@ func _test_step8_about_dialog(packed: PackedScene) -> void:
 	await process_frame
 	ed.queue_free()
 	await process_frame
+
+
+## QA Pass 4 B-01: About opened at 480x1390 (EN) / 582x1588 (RU) because its wrapped description
+## was measured before layout; Close, Copy version info and the footer were off-screen.
+func _test_about_dialog_fits_content(packed: PackedScene, lang: String) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "about_fit_%s.cfg" % lang)
+	ed.set_ui_language(lang)
+	await process_frame
+	var about: EvaAboutDialog = ed.get_about_dialog()
+	var desc: Label = about.find_child("AppDescLabel", true, false) as Label
+	# Reproduce a never-laid-out dialog: a wrapped label at ~0 px width is one word per line.
+	desc.size = Vector2(1.0, 0.0)
+	ed.open_about_dialog()
+	# The very first frame must already be inside the window (max_size cap).
+	_expect_about_inside_window(ed, about, "%s first open, frame 0" % lang)
+	await process_frame
+	await process_frame
+	_expect_about_fits(ed, about, "%s first open" % lang)
+	about.hide()
+	await process_frame
+	ed.open_about_dialog()
+	_expect_about_inside_window(ed, about, "%s second open, frame 0" % lang)
+	await process_frame
+	await process_frame
+	_expect_about_fits(ed, about, "%s second open" % lang)
+	about.hide()
+	ed.set_ui_language("en")
+	await process_frame
+	ed.queue_free()
+	await process_frame
+
+
+func _expect_about_inside_window(ed: EditorMain, about: EvaAboutDialog, ctx: String) -> void:
+	var win_rect: Rect2i = Rect2i(
+		Vector2i.ZERO,
+		Vector2i(ed.get_viewport().get_visible_rect().size),
+	)
+	var title_h: int = about.get_theme_constant("title_height")
+	var dlg_rect: Rect2i = Rect2i(
+		about.position - Vector2i(0, title_h),
+		about.size + Vector2i(0, title_h),
+	)
+	_expect(
+		about.visible and win_rect.encloses(dlg_rect),
+		"B-01 About (%s): dialog with title bar %s inside window %s" % [ctx, dlg_rect, win_rect],
+	)
+
+
+func _expect_about_fits(ed: EditorMain, about: EvaAboutDialog, ctx: String) -> void:
+	_expect_about_inside_window(ed, about, ctx)
+	var content: Vector2i = Vector2i(about.get_contents_minimum_size().ceil())
+	_expect(
+		about.size.y <= content.y + 1
+		and about.size.x <= maxi(EvaAboutDialog.CONTENT_WIDTH, content.x) + 1
+		and about.size.x >= EvaAboutDialog.CONTENT_WIDTH,
+		"B-01 About (%s): size %s follows the laid-out content %s" % [ctx, about.size, content],
+	)
+	_expect(
+		about.size.y < 600,
+		"B-01 About (%s): height %d stays near the 414 px content, not the pre-layout height"
+		% [ctx, about.size.y],
+	)
+	var inner: Rect2 = Rect2(Vector2.ZERO, Vector2(about.size))
+	var parts: Array[Control] = [
+		about.get_ok_button(),
+		about.get_copy_button(),
+		about.get_repo_link(),
+		about.get_metadata_table(),
+		about.get_footer_bar(),
+		about.find_child("BrandAnchor", true, false) as Control,
+		about.find_child("AppDescLabel", true, false) as Control,
+	]
+	var hidden: Array[String] = []
+	for part: Control in parts:
+		var r: Rect2 = Rect2(part.get_global_position(), part.size)
+		if not part.is_visible_in_tree() or r.size.x <= 0.0 or r.size.y <= 0.0:
+			hidden.append("%s(hidden)" % part.name)
+		elif not inner.grow(0.5).encloses(r):
+			hidden.append("%s%s" % [part.name, r])
+	_expect(
+		hidden.is_empty(),
+		"B-01 About (%s): Close, Copy, Source, table, footer and BrandAnchor visible inside %s: %s"
+		% [ctx, inner, ", ".join(PackedStringArray(hidden))],
+	)
+	_expect(about.get_ok_button().has_focus(), "B-01 About (%s): Close has focus" % ctx)
 
 
 func _test_step10_grid_and_scrollbars(packed: PackedScene) -> void:
