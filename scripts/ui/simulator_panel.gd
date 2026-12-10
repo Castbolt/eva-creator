@@ -187,8 +187,9 @@ func _build_ui() -> void:
 	_lang_chip_lbl = Label.new()
 	_lang_chip_lbl.text = _language.to_upper()
 	_lang_chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_lang_chip_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	_lang_chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+	_lang_chip_lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+	_lang_chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
+	_lang_chip_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	chip.add_child(_lang_chip_lbl)
 	ctrl_bar.add_child(chip)
 	add_child(ctrl_bar)
@@ -198,6 +199,7 @@ func _build_ui() -> void:
 	_status_lbl.text = tr("Press Restart (F5) to start a run.")
 	_status_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	_status_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	add_child(_status_lbl)
 

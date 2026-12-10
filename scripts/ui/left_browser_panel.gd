@@ -32,34 +32,134 @@ var _issues_badge: PanelContainer = null
 var _issues_badge_lbl: Label = null
 
 # Episodes tab
-var _ep_list: ItemList = null
+var _ep_list: _BrowserItemList = null
 var _ep_id_edit: LineEdit = null
 var _ep_title_edit: LineEdit = null
+var _ep_error_row: HBoxContainer = null
 var _ep_error_lbl: Label = null
 
 # Actors tab
-var _actor_list: ItemList = null
+var _actor_list: _BrowserItemList = null
 var _actor_id_edit: LineEdit = null
 var _actor_name_edit: LineEdit = null
 var _actor_emos_edit: LineEdit = null
 var _actor_color_edit: LineEdit = null
 
 # Variables tab
-var _var_list: ItemList = null
+var _var_list: _BrowserItemList = null
 var _var_id_edit: LineEdit = null
 var _var_type_opt: OptionButton = null
 var _var_def_edit: LineEdit = null
 
 # Commands tab
-var _cmd_list: ItemList = null
+var _cmd_list: _BrowserItemList = null
 var _cmd_id_edit: LineEdit = null
 var _cmd_desc_edit: LineEdit = null
 var _cmd_mocks_edit: TextEdit = null
+var _cmd_error_row: HBoxContainer = null
 var _cmd_error_lbl: Label = null
 
 # Issues tab
 var _issues_summary: Label = null
-var _issues_list: ItemList = null
+var _issues_list: _BrowserItemList = null
+
+
+## ItemList with right-aligned Mono 12 row counters using TEXT_MUTED_SELECTED on selected/hovered rows (§0.1 C5).
+class _BrowserItemList:
+	extends ItemList
+
+	var _counters: Array[String] = []
+	var _hovered_index: int = -1
+
+
+	func clear_rows() -> void:
+		clear()
+		_counters.clear()
+		_hovered_index = -1
+
+
+	func add_row(
+		label_text: String,
+		counter_text: String = "",
+		tooltip_str: String = "",
+		icon_tex: Texture2D = null,
+	) -> int:
+		var idx: int = add_item(label_text, icon_tex)
+		_counters.append(counter_text)
+		set_item_tooltip(idx, tooltip_str if not tooltip_str.is_empty() else label_text)
+		return idx
+
+
+	func get_counter_text(index: int) -> String:
+		if index < 0 or index >= _counters.size():
+			return ""
+		return _counters[index]
+
+
+	func get_counter_color(index: int, hovered_override: bool = false) -> Color:
+		if hovered_override or is_selected(index) or index == _hovered_index:
+			return EvaEditorTheme.TEXT_MUTED_SELECTED
+		return EvaEditorTheme.TEXT_MUTED
+
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion:
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			var hit: int = get_item_at_position(mm.position, true)
+			if hit != _hovered_index:
+				_hovered_index = hit
+				queue_redraw()
+
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_MOUSE_EXIT and _hovered_index != -1:
+			_hovered_index = -1
+			queue_redraw()
+
+
+	func _draw() -> void:
+		if _counters.is_empty():
+			return
+		var font: Font = EvaEditorTheme.mono_font()
+		var font_size: int = EvaEditorTheme.FONT_DATA
+		var vbar: VScrollBar = get_v_scroll_bar()
+		var scroll_y: float = vbar.value if vbar != null and vbar.visible else 0.0
+		var right_edge: float = size.x - (vbar.size.x if vbar != null and vbar.visible else 0.0) - 8.0
+		for i: int in range(mini(item_count, _counters.size())):
+			var cnt: String = _counters[i]
+			if cnt.is_empty():
+				continue
+			var rect: Rect2 = get_item_rect(i, true)
+			var y_top: float = rect.position.y - scroll_y
+			if y_top + rect.size.y < 0.0 or y_top > size.y:
+				continue
+			var text_sz: Vector2 = font.get_string_size(
+				cnt,
+				HORIZONTAL_ALIGNMENT_RIGHT,
+				-1.0,
+				font_size,
+			)
+			var is_hi: bool = is_selected(i) or i == _hovered_index
+			var bg_col: Color = EvaEditorTheme.SURFACE_SELECTED if is_hi else EvaEditorTheme.SURFACE
+			var pad_rect: Rect2 = Rect2(
+				right_edge - text_sz.x - 6.0,
+				y_top + 1.0,
+				text_sz.x + 10.0,
+				maxf(rect.size.y - 2.0, 0.0),
+			)
+			draw_rect(pad_rect, bg_col, true)
+			var baseline_y: float = y_top + (rect.size.y - text_sz.y) * 0.5 + font.get_ascent(
+				font_size
+			)
+			draw_string(
+				font,
+				Vector2(right_edge - text_sz.x, baseline_y),
+				cnt,
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1.0,
+				font_size,
+				get_counter_color(i),
+			)
 
 
 func _ready() -> void:
@@ -160,6 +260,18 @@ func get_cmd_error_text() -> String:
 	return _cmd_error_lbl.text if _cmd_error_lbl != null else ""
 
 
+func get_episode_counter_color(index: int, hovered: bool = false) -> Color:
+	if _ep_list == null:
+		return EvaEditorTheme.TEXT_MUTED
+	return _ep_list.get_counter_color(index, hovered)
+
+
+func get_episode_counter_text(index: int) -> String:
+	if _ep_list == null:
+		return ""
+	return _ep_list.get_counter_text(index)
+
+
 func _build_issues_badge(tb: TabBar) -> void:
 	_issues_badge = PanelContainer.new()
 	_issues_badge.name = "IssuesBadge"
@@ -171,7 +283,7 @@ func _build_issues_badge(tb: TabBar) -> void:
 	_issues_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_issues_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_issues_badge_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	_issues_badge_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_BADGE)
+	_issues_badge_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 	_issues_badge_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
 	_issues_badge.add_child(_issues_badge_lbl)
 	tb.add_child(_issues_badge)
@@ -252,12 +364,45 @@ func _make_icon_button(icon_name: String, tip: String, callback: Callable) -> Bu
 	return btn
 
 
-func _make_data_list(node_name: String) -> ItemList:
-	var list: ItemList = ItemList.new()
+func _make_data_list(node_name: String) -> _BrowserItemList:
+	var list: _BrowserItemList = _BrowserItemList.new()
 	list.name = node_name
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return list
+
+
+func _make_error_row(row_name: String, label_name: String) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = row_name
+	row.add_theme_constant_override("separation", EvaEditorTheme.SP_4)
+	row.visible = false
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.texture = EvaEditorTheme.icon_sized("circle-x", 12)
+	icon_rect.custom_minimum_size = Vector2(12.0, 12.0)
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.modulate = EvaEditorTheme.TEXT_ERROR
+	row.add_child(icon_rect)
+	var lbl: Label = Label.new()
+	lbl.name = label_name
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
+	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	row.add_child(lbl)
+	return row
+
+
+func _make_id_edit(node_name: String, placeholder: String) -> LineEdit:
+	var le: LineEdit = LineEdit.new()
+	le.name = node_name
+	le.placeholder_text = placeholder
+	le.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	le.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
+	return le
 
 
 func _make_inset_form(node_name: String) -> VBoxContainer:
@@ -292,9 +437,7 @@ func _build_episodes_tab() -> void:
 	var form: VBoxContainer = _make_inset_form("EpisodeForm")
 	box.add_child(form.get_parent())
 
-	_ep_id_edit = LineEdit.new()
-	_ep_id_edit.name = "EpisodeIdEdit"
-	_ep_id_edit.placeholder_text = "Episode ID"
+	_ep_id_edit = _make_id_edit("EpisodeIdEdit", "Episode ID")
 	form.add_child(_ep_id_edit)
 
 	_ep_title_edit = LineEdit.new()
@@ -302,12 +445,9 @@ func _build_episodes_tab() -> void:
 	_ep_title_edit.placeholder_text = "Title"
 	form.add_child(_ep_title_edit)
 
-	_ep_error_lbl = Label.new()
-	_ep_error_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_ep_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ep_error_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
-	_ep_error_lbl.visible = false
-	form.add_child(_ep_error_lbl)
+	_ep_error_row = _make_error_row("EpisodeErrorRow", "EpisodeErrorLabel")
+	_ep_error_lbl = _ep_error_row.get_node("EpisodeErrorLabel") as Label
+	form.add_child(_ep_error_row)
 
 	form.add_child(
 		_make_form_actions(
@@ -334,9 +474,7 @@ func _build_actors_tab() -> void:
 	var form: VBoxContainer = _make_inset_form("ActorForm")
 	box.add_child(form.get_parent())
 
-	_actor_id_edit = LineEdit.new()
-	_actor_id_edit.name = "ActorIdEdit"
-	_actor_id_edit.placeholder_text = "Actor ID (guest_01)"
+	_actor_id_edit = _make_id_edit("ActorIdEdit", "Actor ID (guest_01)")
 	form.add_child(_actor_id_edit)
 
 	_actor_name_edit = LineEdit.new()
@@ -372,9 +510,7 @@ func _build_variables_tab() -> void:
 	var form: VBoxContainer = _make_inset_form("VariableForm")
 	box.add_child(form.get_parent())
 
-	_var_id_edit = LineEdit.new()
-	_var_id_edit.name = "VarIdEdit"
-	_var_id_edit.placeholder_text = "Variable ID"
+	_var_id_edit = _make_id_edit("VarIdEdit", "Variable ID")
 	form.add_child(_var_id_edit)
 
 	_var_type_opt = OptionButton.new()
@@ -409,9 +545,7 @@ func _build_commands_tab() -> void:
 	var form: VBoxContainer = _make_inset_form("CommandForm")
 	box.add_child(form.get_parent())
 
-	_cmd_id_edit = LineEdit.new()
-	_cmd_id_edit.name = "CmdIdEdit"
-	_cmd_id_edit.placeholder_text = "Command ID (select_lens)"
+	_cmd_id_edit = _make_id_edit("CmdIdEdit", "Command ID (select_lens)")
 	form.add_child(_cmd_id_edit)
 
 	_cmd_desc_edit = LineEdit.new()
@@ -421,6 +555,7 @@ func _build_commands_tab() -> void:
 
 	var mock_lbl: Label = Label.new()
 	mock_lbl.text = "Mock outputs (JSON array)"
+	mock_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	mock_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	form.add_child(mock_lbl)
 
@@ -431,12 +566,9 @@ func _build_commands_tab() -> void:
 	_cmd_mocks_edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	form.add_child(_cmd_mocks_edit)
 
-	_cmd_error_lbl = Label.new()
-	_cmd_error_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_cmd_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cmd_error_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
-	_cmd_error_lbl.visible = false
-	form.add_child(_cmd_error_lbl)
+	_cmd_error_row = _make_error_row("CmdErrorRow", "CmdErrorLabel")
+	_cmd_error_lbl = _cmd_error_row.get_node("CmdErrorLabel") as Label
+	form.add_child(_cmd_error_row)
 
 	form.add_child(
 		_make_form_actions(
@@ -460,6 +592,7 @@ func _build_issues_tab() -> void:
 	_issues_summary.name = "IssuesSummary"
 	_issues_summary.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_issues_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_issues_summary.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	_issues_summary.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	box.add_child(_issues_summary)
 
@@ -473,12 +606,14 @@ func _build_issues_tab() -> void:
 
 
 func _refresh_episodes() -> void:
-	_ep_list.clear()
+	_ep_list.clear_rows()
 	if _project == null:
 		return
 	for i: int in range(_project.episodes.size()):
 		var ep: EpisodeDef = _project.episodes[i]
-		var idx: int = _ep_list.add_item("%s — %s (%d)" % [ep.id, ep.title, ep.nodes.size()])
+		var full_label: String = "%s — %s" % [ep.id, ep.title]
+		var count_str: String = str(ep.nodes.size())
+		var idx: int = _ep_list.add_row(full_label, count_str, "%s (%s)" % [full_label, count_str])
 		if ep.id == _active_episode_id:
 			_ep_list.select(idx)
 			_ep_id_edit.text = ep.id
@@ -486,33 +621,34 @@ func _refresh_episodes() -> void:
 
 
 func _refresh_actors() -> void:
-	_actor_list.clear()
+	_actor_list.clear_rows()
 	if _project == null:
 		return
 	for a: ActorDef in _project.actors:
-		var _idx: int = _actor_list.add_item("%s (%s)" % [a.id, a.display_name])
+		var _idx: int = _actor_list.add_row("%s (%s)" % [a.id, a.display_name])
 
 
 func _refresh_variables() -> void:
-	_var_list.clear()
+	_var_list.clear_rows()
 	if _project == null:
 		return
 	for v: VarDef in _project.variables:
-		var _idx: int = _var_list.add_item("%s : %s = %s" % [v.id, v.var_type, v.default_value])
+		var _idx: int = _var_list.add_row("%s : %s = %s" % [v.id, v.var_type, v.default_value])
 
 
 func _refresh_commands() -> void:
-	_cmd_list.clear()
+	_cmd_list.clear_rows()
 	if _project == null:
 		return
 	for c: CommandDef in _project.commands:
-		var _idx: int = _cmd_list.add_item(tr("%s (%d mock)") % [c.id, c.mock_outputs.size()])
+		var full_tip: String = tr("%s (%d mock)") % [c.id, c.mock_outputs.size()]
+		var _idx: int = _cmd_list.add_row(c.id, str(c.mock_outputs.size()), full_tip)
 
 
 func _refresh_issues() -> void:
 	if _issues_list == null:
 		return
-	_issues_list.clear()
+	_issues_list.clear_rows()
 	var err_count: int = EvaGraphValidator.count_by_severity(
 		_issues,
 		EvaGraphValidator.SEVERITY_ERROR,
@@ -537,7 +673,10 @@ func _refresh_issues() -> void:
 				"panel",
 				EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, badge_col, 1, 0, 4, 0),
 			)
-			_issues_badge_lbl.add_theme_color_override("font_color", badge_col)
+			_issues_badge_lbl.add_theme_color_override(
+				"font_color",
+				EvaEditorTheme.TEXT_PRIMARY if err_count > 0 else EvaEditorTheme.TEXT_WARN,
+			)
 			_issues_badge_lbl.text = str(_issues_badge_count)
 			_issues_badge.visible = true
 			_position_issues_badge()
@@ -558,7 +697,7 @@ func _refresh_issues() -> void:
 		_issues_summary.text = tr("Validation: %d errors, %d warnings") % [err_count, warn_count]
 		_issues_summary.add_theme_color_override(
 			"font_color",
-			EvaEditorTheme.TEXT_ERROR if err_count > 0 else EvaEditorTheme.TEXT_WARN,
+			EvaEditorTheme.TEXT_PRIMARY if err_count > 0 else EvaEditorTheme.TEXT_WARN,
 		)
 
 	var err_icon: Texture2D = EvaEditorTheme.icon("circle-x")
@@ -567,10 +706,11 @@ func _refresh_issues() -> void:
 		var sev: String = EvaJsonUtil.get_str(item, "severity", EvaGraphValidator.SEVERITY_ERROR)
 		var is_err: bool = sev == EvaGraphValidator.SEVERITY_ERROR
 		var msg: String = EvaJsonUtil.get_str(item, "message", "")
-		var idx: int = _issues_list.add_item(msg, err_icon if is_err else warn_icon)
-		var col: Color = EvaEditorTheme.TEXT_ERROR if is_err else EvaEditorTheme.TEXT_WARN
-		_issues_list.set_item_custom_fg_color(idx, col)
-		_issues_list.set_item_icon_modulate(idx, col)
+		var idx: int = _issues_list.add_row(msg, "", msg, err_icon if is_err else warn_icon)
+		var icon_col: Color = EvaEditorTheme.TEXT_ERROR if is_err else EvaEditorTheme.TEXT_WARN
+		var text_col: Color = EvaEditorTheme.TEXT_PRIMARY if is_err else EvaEditorTheme.TEXT_WARN
+		_issues_list.set_item_custom_fg_color(idx, text_col)
+		_issues_list.set_item_icon_modulate(idx, icon_col)
 
 
 func _on_ep_list_selected(index: int) -> void:
@@ -580,14 +720,14 @@ func _on_ep_list_selected(index: int) -> void:
 	_active_episode_id = ep.id
 	_ep_id_edit.text = ep.id
 	_ep_title_edit.text = ep.title
-	_ep_error_lbl.visible = false
+	_ep_error_row.visible = false
 	episode_selected.emit(ep.id)
 
 
 func _apply_add_episode() -> String:
 	if _project == null:
 		return ""
-	_ep_error_lbl.visible = false
+	_ep_error_row.visible = false
 	var requested_id: String = _ep_id_edit.text.strip_edges()
 	var base_id: String = requested_id
 	if base_id.is_empty() or _project.has_episode(base_id) or not EpisodeDef.is_valid_id(base_id):
@@ -623,7 +763,7 @@ func _apply_save_episode() -> bool:
 	var ep: EpisodeDef = _project.get_episode(_active_episode_id)
 	if ep == null:
 		return false
-	_ep_error_lbl.visible = false
+	_ep_error_row.visible = false
 	var old_id: String = ep.id
 	var new_id: String = _ep_id_edit.text.strip_edges()
 	var new_title: String = _ep_title_edit.text.strip_edges()
@@ -632,12 +772,12 @@ func _apply_save_episode() -> bool:
 	if new_id != old_id:
 		if not EpisodeDef.is_valid_id(new_id):
 			_ep_error_lbl.text = tr("Episode ID: only A-Z, a-z, 0-9, _ and - are allowed.")
-			_ep_error_lbl.visible = true
+			_ep_error_row.visible = true
 			status_message.emit(_ep_error_lbl.text)
 			return false
 		if _project.has_episode(new_id):
 			_ep_error_lbl.text = tr("An episode with ID '%s' already exists.") % new_id
-			_ep_error_lbl.visible = true
+			_ep_error_row.visible = true
 			status_message.emit(_ep_error_lbl.text)
 			return false
 		if _project.rename_episode(old_id, new_id):
@@ -815,7 +955,7 @@ func _on_prepare_new_cmd() -> void:
 	_cmd_id_edit.text = candidate
 	_cmd_desc_edit.text = ""
 	_cmd_mocks_edit.text = "[]"
-	_cmd_error_lbl.visible = false
+	_cmd_error_row.visible = false
 	_cmd_error_lbl.text = ""
 	_cmd_id_edit.grab_focus()
 
@@ -827,7 +967,7 @@ func _on_cmd_selected(index: int) -> void:
 	_cmd_id_edit.text = c.id
 	_cmd_desc_edit.text = c.description
 	_cmd_mocks_edit.text = JSON.stringify(c.mock_outputs, "  ", true)
-	_cmd_error_lbl.visible = false
+	_cmd_error_row.visible = false
 	_cmd_error_lbl.text = ""
 
 
@@ -848,7 +988,7 @@ func _apply_save_cmd() -> bool:
 				tr("JSON error in mock outputs (line %d): %s. Existing mocks were kept.")
 				% [parser.get_error_line(), parser.get_error_message()]
 			)
-			_cmd_error_lbl.visible = true
+			_cmd_error_row.visible = true
 			status_message.emit(_cmd_error_lbl.text)
 			return false
 		var arr: Array = parser.data
@@ -857,13 +997,13 @@ func _apply_save_cmd() -> bool:
 				_cmd_error_lbl.text = (
 					tr("Mock outputs error: item #%d must be a JSON object.") % (i + 1)
 				)
-				_cmd_error_lbl.visible = true
+				_cmd_error_row.visible = true
 				status_message.emit(_cmd_error_lbl.text)
 				return false
 			var item_d: Dictionary = arr[i]
 			mocks.append(item_d.duplicate(true))
 
-	_cmd_error_lbl.visible = false
+	_cmd_error_row.visible = false
 	_cmd_error_lbl.text = ""
 	var existing: CommandDef = _project.get_command(cid)
 	if existing != null:

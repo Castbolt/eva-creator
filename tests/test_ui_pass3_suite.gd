@@ -24,6 +24,7 @@ func _run() -> void:
 		await _test_step2_ports_wires_hotzone(packed)
 		await _test_step3_tokens_and_surfaces(packed)
 		await _test_step4_components_and_keyboard(packed)
+		await _test_step5_typography_contrast_counters(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -898,6 +899,268 @@ func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
 
 	ed.queue_free()
 	await process_frame
+
+
+func _test_step5_typography_contrast_counters(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step5.cfg")
+	var theme: Theme = ed.theme
+	_expect(theme != null, "step5: editor theme exists")
+
+	# 1. §2.3 Type scale constants and caps_font()
+	_expect(
+		EvaEditorTheme.FONT_TITLE == 20 and EvaEditorTheme.FONT_SECTION == 16
+		and EvaEditorTheme.FONT_BODY == 14 and EvaEditorTheme.FONT_LABEL == 12
+		and EvaEditorTheme.FONT_DATA == 12 and EvaEditorTheme.FONT_CAPS == 11,
+		"step5: §2.3 type scale constants 20/16/14/12/12/11",
+	)
+	var caps_f: FontVariation = EvaEditorTheme.caps_font() as FontVariation
+	_expect(
+		caps_f != null and caps_f.base_font == EvaEditorTheme.mono_font()
+		and caps_f.spacing_glyph == 1,
+		"step5: caps_font() is FontVariation on mono_font() with spacing_glyph == 1",
+	)
+	_expect(
+		theme.get_font("font", EvaEditorTheme.VAR_SECTION_HEADER) == EvaEditorTheme.caps_font()
+		and theme.get_font_size("font_size", EvaEditorTheme.VAR_SECTION_HEADER) == 11,
+		"step5: SectionHeader uses caps_font() at 11 px",
+	)
+
+	# 2. Font import flags: grayscale AA, light hinting, auto subpixel positioning
+	var font_names: Array[String] = [
+		"IBMPlexSans-Regular",
+		"IBMPlexSans-SemiBold",
+		"IBMPlexMono-Medium",
+		"ArchivoBlack-Regular",
+	]
+	var font_objs: Array[Font] = [
+		EvaEditorTheme.base_font(),
+		EvaEditorTheme.bold_font(),
+		EvaEditorTheme.mono_font(),
+		EvaEditorTheme.brand_font(),
+	]
+	for fi: int in range(font_names.size()):
+		var fname: String = font_names[fi]
+		var ff: FontFile = font_objs[fi] as FontFile
+		_expect(
+			ff != null and ff.antialiasing == TextServer.FONT_ANTIALIASING_GRAY
+			and ff.hinting == TextServer.HINTING_LIGHT
+			and ff.subpixel_positioning == TextServer.SUBPIXEL_POSITIONING_AUTO,
+			"step5: %s import flags are grayscale AA, light hinting, auto subpixel" % fname,
+		)
+
+	# 3. Focus a SPEECH node with voice clip & validate issues badge to inspect all labels
+	var proj: StoryProject = ed.get_project()
+	var ep: EpisodeDef = proj.episodes[0]
+	var sp_nd: NodeDef = ep.get_node_by_id("s1_open_01")
+	_expect(sp_nd != null, "step5: demo s1_open_01 node found")
+	if sp_nd != null:
+		sp_nd.voice_clips["en-US"] = "user://sample.wav"
+		ed.focus_node(ep.id, sp_nd.id)
+		await process_frame
+
+	# Add a second episode so we can check selected vs unselected row counter colours (C5)
+	var left: LeftBrowserPanel = ed.get_left_panel()
+	var ep2_id: String = left.add_new_episode_from_fields("ep_second", "Second Episode")
+	var _sw_back: bool = ed.switch_active_episode(ep.id)
+	await process_frame
+	_expect(not ep2_id.is_empty(), "step5: added second episode for C5 check")
+	_expect(
+		left.get_episode_counter_color(0, false) == EvaEditorTheme.TEXT_MUTED_SELECTED,
+		"step5: C5 selected episode row counter uses TEXT_MUTED_SELECTED",
+	)
+	_expect(
+		left.get_episode_counter_color(1, false) == EvaEditorTheme.TEXT_MUTED,
+		"step5: C5 unselected episode row counter uses TEXT_MUTED",
+	)
+	_expect(
+		left.get_episode_counter_color(1, true) == EvaEditorTheme.TEXT_MUTED_SELECTED,
+		"step5: C5 hovered episode row counter uses TEXT_MUTED_SELECTED",
+	)
+	var il_hov: StyleBoxFlat = theme.get_stylebox("hovered", "ItemList") as StyleBoxFlat
+	_expect(
+		il_hov != null and il_hov.bg_color == EvaEditorTheme.SURFACE_SELECTED
+		and theme.get_color("font_accelerator_color", "PopupMenu")
+		== EvaEditorTheme.TEXT_MUTED_SELECTED,
+		"step5: C5 ItemList hover is SURFACE_SELECTED and PopupMenu shortcuts use TEXT_MUTED_SELECTED",
+	)
+
+	# Trigger warnings so IssuesBadge is visible and verified >= 11 px
+	if sp_nd != null:
+		sp_nd.text_en = "E".repeat(EvaGraphValidator.SPEECH_CHAR_LIMIT + 5)
+	var _issues: Array[Dictionary] = ed.run_validation(false)
+	await process_frame
+	var badge_lbl: Label = left.get_issues_badge_label()
+	_expect(
+		badge_lbl != null and badge_lbl.get_theme_font_size("font_size") >= 11,
+		"step5: IssuesBadgeLabel font_size >= 11 (got %d)"
+		% (badge_lbl.get_theme_font_size("font_size") if badge_lbl != null else 0),
+	)
+
+	# 4. Zero 10 px (or smaller) labels across entire live editor tree
+	if sp_nd != null:
+		ed.focus_node(ep.id, sp_nd.id)
+		await process_frame
+	var small_labels: Array[String] = []
+	_collect_small_labels(ed, 11, small_labels)
+	_expect(
+		small_labels.is_empty(),
+		"step5: zero Labels with font_size < 11 in editor (%s)" % ", ".join(small_labels),
+	)
+
+	# 5. Inspector caption labels are 12 + TEXT_MUTED, flat layout preserved (no Inspector B groups)
+	var insp: NodeInspectorPanel = ed.get_inspector_panel()
+	var expected_captions: Array[String] = [
+		"ID",
+		"Actor",
+		"Emotion",
+		"Text · RU",
+		"Text · EN",
+		"Notes",
+		"Voice",
+	]
+	var found_captions: Dictionary[String, bool] = { }
+	var bad_captions: Array[String] = []
+	var group_b_found: bool = false
+	_inspect_labels_recursive(
+		insp,
+		func(lbl: Label) -> void:
+			if lbl.text in ["Identity", "Dialogue", "Metadata"]:
+				group_b_found = true
+			if expected_captions.has(lbl.text):
+				found_captions[lbl.text] = true
+				var fsz: int = lbl.get_theme_font_size("font_size")
+				var fcol: Color = lbl.get_theme_color("font_color")
+				if fsz != 12 or fcol != EvaEditorTheme.TEXT_MUTED:
+					bad_captions.append("%s(sz=%d,col=%s)" % [lbl.text, fsz, fcol.to_html(false)]),
+	)
+	_expect(
+		found_captions.size() == expected_captions.size() and bad_captions.is_empty(),
+		"step5: Inspector captions are 12 px TEXT_MUTED (found=%d/%d, bad=%s)"
+		% [found_captions.size(), expected_captions.size(), ", ".join(bad_captions)],
+	)
+	_expect(not group_b_found, "step5: Inspector keeps flat layout (variant B not applied)")
+
+	# 6. C7: PREVIEW chip is neutral (BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps)
+	var preview_pill: PanelContainer = insp.find_child("PreviewPill", true, false) as PanelContainer
+	var preview_sb: StyleBoxFlat = (
+		preview_pill.get_theme_stylebox("panel") as StyleBoxFlat if preview_pill != null else null
+	)
+	var preview_lbl: Label = (
+		preview_pill.find_child("PreviewLabel", true, false) as Label if preview_pill != null else null
+	)
+	_expect(
+		preview_pill != null and preview_sb != null
+		and preview_sb.border_color == EvaEditorTheme.BORDER_SUBTLE and preview_lbl != null
+		and preview_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
+		and preview_lbl.get_theme_font_size("font_size") == 11
+		and preview_lbl.get_theme_font("font") == EvaEditorTheme.caps_font(),
+		"step5: C7 PREVIEW chip is neutral BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps",
+	)
+
+	# 7. C8: Inspector text counters — normal (TEXT_MUTED), >=90% (TEXT_WARN), over limit (circle-x + ivory + error border)
+	var te_en: TextEdit = insp.find_child("TextENEdit", true, false) as TextEdit
+	var cnt_en: Label = insp.find_child("CounterEN", true, false) as Label
+	var icon_en: TextureRect = insp.find_child("CounterIconEN", true, false) as TextureRect
+	_expect(
+		te_en != null and cnt_en != null and icon_en != null,
+		"step5: C8 TextENEdit, CounterEN, CounterIconEN exist",
+	)
+	if te_en != null and cnt_en != null and icon_en != null:
+		# Over limit (already > 200 from step above)
+		var over_sb: StyleBoxFlat = te_en.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(
+			icon_en.visible and icon_en.modulate == EvaEditorTheme.TEXT_ERROR
+			and cnt_en.get_theme_color("font_color") == EvaEditorTheme.TEXT_PRIMARY
+			and over_sb != null and over_sb.border_color == EvaEditorTheme.TEXT_ERROR,
+			"step5: C8 over-limit shows circle-x (TEXT_ERROR), ivory number (TEXT_PRIMARY) and error border",
+		)
+		# >= 90% warning (180 / 200)
+		te_en.text = "W".repeat(180)
+		te_en.text_changed.emit()
+		await process_frame
+		var warn_sb: StyleBoxFlat = te_en.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(
+			not icon_en.visible and cnt_en.get_theme_color("font_color") == EvaEditorTheme.TEXT_WARN
+			and warn_sb != null and warn_sb.border_color != EvaEditorTheme.TEXT_ERROR,
+			"step5: C8 >=90%% shows TEXT_WARN without error icon or error border",
+		)
+		# Normal (< 90%, e.g. 40 / 200) -> TEXT_MUTED (no green TEXT_OK)
+		te_en.text = "N".repeat(40)
+		te_en.text_changed.emit()
+		await process_frame
+		_expect(
+			not icon_en.visible
+			and cnt_en.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
+			and cnt_en.get_theme_color("font_color") != EvaEditorTheme.TEXT_OK,
+			"step5: C8 normal count uses TEXT_MUTED (green TEXT_OK removed)",
+		)
+
+	# 8. Glyph coverage for EN and RU using each control's resolved theme font
+	for lang_code: String in ["en", "ru"]:
+		ed.set_ui_language(lang_code)
+		await process_frame
+		var missing_glyphs: Array[String] = []
+		_check_resolved_glyphs(ed, missing_glyphs)
+		_expect(
+			missing_glyphs.is_empty(),
+			"step5: glyph coverage passes in %s (missing: %s)"
+			% [lang_code.to_upper(), ", ".join(missing_glyphs)],
+		)
+	ed.set_ui_language("en")
+	await process_frame
+
+	ed.queue_free()
+	await process_frame
+
+
+func _collect_small_labels(node: Node, min_px: int, offenders: Array[String]) -> void:
+	if node is Label:
+		var lbl: Label = node as Label
+		var fsz: int = lbl.get_theme_font_size("font_size")
+		if fsz < min_px:
+			offenders.append("%s(sz=%d,txt='%s')" % [String(lbl.name), fsz, lbl.text.left(20)])
+	for child: Node in node.get_children():
+		_collect_small_labels(child, min_px, offenders)
+
+
+func _inspect_labels_recursive(node: Node, visitor: Callable) -> void:
+	if node is Label:
+		visitor.call(node as Label)
+	for child: Node in node.get_children():
+		_inspect_labels_recursive(child, visitor)
+
+
+func _check_resolved_glyphs(node: Node, missing: Array[String]) -> void:
+	if node is Label:
+		var lbl: Label = node as Label
+		_scan_font_glyphs(lbl.text, lbl.get_theme_font("font"), missing)
+	elif node is Button:
+		var btn: Button = node as Button
+		_scan_font_glyphs(btn.text, btn.get_theme_font("font"), missing)
+	elif node is TabContainer:
+		var tc: TabContainer = node as TabContainer
+		var f: Font = tc.get_theme_font("font")
+		for i: int in range(tc.get_tab_count()):
+			_scan_font_glyphs(tc.get_tab_title(i), f, missing)
+	elif node is GraphNode:
+		var gn: GraphNode = node as GraphNode
+		_scan_font_glyphs(gn.title, gn.get_theme_font("title_font"), missing)
+	for child: Node in node.get_children():
+		_check_resolved_glyphs(child, missing)
+
+
+func _scan_font_glyphs(text: String, font: Font, missing: Array[String]) -> void:
+	if font == null:
+		return
+	for i: int in range(text.length()):
+		var ch: String = text[i]
+		var code: int = ch.unicode_at(0)
+		if code <= 32:
+			continue
+		if not font.has_char(code):
+			var desc: String = "'%s'(U+%04X)" % [ch, code]
+			if not missing.has(desc):
+				missing.append(desc)
 
 
 func _collect_border_strong_on_raised(root_node: Node) -> Array[String]:

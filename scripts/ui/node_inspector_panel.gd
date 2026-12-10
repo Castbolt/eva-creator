@@ -33,11 +33,20 @@ func _ready() -> void:
 	_audio_player.name = "VoicePreviewPlayer"
 	add_child(_audio_player)
 
+	var margin: MarginContainer = MarginContainer.new()
+	margin.name = "ContentMargin"
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", EvaEditorTheme.SP_4)
+	margin.add_theme_constant_override("margin_right", EvaEditorTheme.SP_4)
+	margin.add_theme_constant_override("margin_top", EvaEditorTheme.SP_4)
+	margin.add_theme_constant_override("margin_bottom", EvaEditorTheme.SP_4)
+	add_child(margin)
+
 	_content = VBoxContainer.new()
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 6)
-	add_child(_content)
+	margin.add_child(_content)
 	var _cr: int = resized.connect(_update_actor_columns)
 	_show_empty()
 
@@ -100,6 +109,7 @@ func _show_empty() -> void:
 	lbl.name = "EmptyState"
 	lbl.text = "Select a node on the canvas to edit it."
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	_content.add_child(lbl)
 
@@ -124,14 +134,14 @@ func _rebuild_ui() -> void:
 		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, cat_col),
 	)
 	var chip_lbl: Label = _data_label(EvaEditorTheme.get_node_type_label(_node.node_type))
-	chip_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
+	chip_lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+	chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 	chip_lbl.add_theme_color_override("font_color", cat_col)
 	chip.add_child(chip_lbl)
 	header.add_child(chip)
 	var id_hint: Label = _data_label(_node.id)
 	id_hint.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	id_hint.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+	id_hint.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	id_hint.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	header.add_child(id_hint)
 	_content.add_child(header)
@@ -142,47 +152,65 @@ func _rebuild_ui() -> void:
 	var id_edit: LineEdit = LineEdit.new()
 	id_edit.name = "IdEdit"
 	id_edit.text = _node.id
+	id_edit.custom_minimum_size.x = 120.0
 	id_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	id_edit.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	id_edit.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	id_row.add_child(id_edit)
 
+	var rename_err_row: HBoxContainer = HBoxContainer.new()
+	rename_err_row.name = "RenameErrorRow"
+	rename_err_row.add_theme_constant_override("separation", EvaEditorTheme.SP_4)
+	rename_err_row.visible = false
+	var rename_err_icon: TextureRect = _make_error_icon("RenameErrorIcon")
+	rename_err_row.add_child(rename_err_icon)
 	var rename_err: Label = Label.new()
+	rename_err.name = "RenameErrorLabel"
+	rename_err.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rename_err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rename_err.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	rename_err.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
-	rename_err.visible = false
+	rename_err.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
+	rename_err.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	rename_err_row.add_child(rename_err)
 
 	var rename_btn: Button = Button.new()
 	rename_btn.name = "RenameButton"
 	rename_btn.text = "Rename"
 	rename_btn.focus_mode = Control.FOCUS_NONE
+	rename_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var _cr: int = rename_btn.pressed.connect(
 		func() -> void:
 			var old_id: String = _node.id
 			var new_id: String = id_edit.text.strip_edges()
 			if new_id == old_id:
-				rename_err.visible = false
+				rename_err_row.visible = false
+				id_edit.remove_theme_stylebox_override("normal")
 				return
 			if not EpisodeDef.is_valid_id(new_id):
 				rename_err.text = tr("Node ID: only A-Z, a-z, 0-9, _ and - are allowed.")
-				rename_err.visible = true
+				rename_err_row.visible = true
+				id_edit.add_theme_stylebox_override("normal", _make_error_field_box())
 				return
 			if _episode.has_node(new_id):
 				rename_err.text = tr("A node with ID '%s' already exists.") % new_id
-				rename_err.visible = true
+				rename_err_row.visible = true
+				id_edit.add_theme_stylebox_override("normal", _make_error_field_box())
 				return
 			if _episode.rename_node(old_id, new_id):
-				rename_err.visible = false
+				rename_err_row.visible = false
+				id_edit.remove_theme_stylebox_override("normal")
 				node_renamed.emit(old_id, new_id),
 	)
 	id_row.add_child(rename_btn)
 	_content.add_child(id_row)
-	_content.add_child(rename_err)
+	_content.add_child(rename_err_row)
 
 	match _node.node_type:
 		NodeDef.TYPE_START:
 			var info: Label = Label.new()
 			info.text = "Episode entry point. Each episode needs exactly one START node."
 			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 			info.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 			_content.add_child(info)
 		NodeDef.TYPE_SPEECH:
@@ -280,6 +308,7 @@ func _build_speech_fields() -> void:
 	if _node.voice_clips.is_empty():
 		var no_voice: Label = Label.new()
 		no_voice.text = "No clips bound."
+		no_voice.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 		no_voice.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 		_content.add_child(no_voice)
 		return
@@ -292,6 +321,8 @@ func _build_speech_fields() -> void:
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		var loc_lbl: Label = _data_label(loc_key)
+		loc_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
+		loc_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 		loc_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 		row.add_child(loc_lbl)
 		var info_lbl: Label = _data_label(clip_path.get_file())
@@ -313,7 +344,8 @@ func _build_speech_fields() -> void:
 		_content.add_child(row)
 
 
-func _add_speech_text(lang: String, caption: String, value: String, optional_empty: bool) -> void:
+func _add_speech_text(lang: String, caption: String, value: String, _optional_empty: bool) -> void:
+	var upper: String = lang.to_upper()
 	var head: HBoxContainer = HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(_make_caption(caption))
@@ -322,31 +354,37 @@ func _add_speech_text(lang: String, caption: String, value: String, optional_emp
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
+	var err_icon: TextureRect = _make_error_icon("CounterIcon%s" % upper)
+	err_icon.visible = false
+	head.add_child(err_icon)
 	var counter: Label = _data_label("")
+	counter.name = "Counter%s" % upper
 	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
-	_update_counter_label(
-		counter,
-		value.length(),
-		EvaGraphValidator.SPEECH_CHAR_LIMIT,
-		optional_empty,
-	)
+	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	head.add_child(counter)
 	_content.add_child(head)
 
 	var edit: TextEdit = _make_text_edit(value, SPEECH_TEXT_MIN_H)
-	edit.name = "Text%sEdit" % lang.to_upper()
+	edit.name = "Text%sEdit" % upper
+	_update_counter_state(
+		err_icon,
+		counter,
+		edit,
+		value.length(),
+		EvaGraphValidator.SPEECH_CHAR_LIMIT,
+	)
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
 			if lang == "ru":
 				_node.text_ru = edit.text
 			else:
 				_node.text_en = edit.text
-			_update_counter_label(
+			_update_counter_state(
+				err_icon,
 				counter,
+				edit,
 				edit.text.length(),
 				EvaGraphValidator.SPEECH_CHAR_LIMIT,
-				optional_empty,
 			)
 			node_modified.emit(_node.id),
 	)
@@ -406,36 +444,42 @@ func _build_choice_fields() -> void:
 
 
 func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: String) -> void:
+	var upper: String = lang.to_upper()
 	var head: HBoxContainer = HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
-	head.add_child(_make_caption("Text · %s" % lang.to_upper()))
+	head.add_child(_make_caption("Text · %s" % upper))
 	if lang == _scenario_language:
 		head.add_child(_make_preview_pill())
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
+	var err_icon: TextureRect = _make_error_icon("Option%dCounterIcon%s" % [idx + 1, upper])
+	err_icon.visible = false
+	head.add_child(err_icon)
 	var counter: Label = _data_label("")
+	counter.name = "Option%dCounter%s" % [idx + 1, upper]
 	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
-	var optional_empty: bool = lang == "en"
-	_update_counter_label(
-		counter,
-		value.length(),
-		EvaGraphValidator.CHOICE_CHAR_LIMIT,
-		optional_empty,
-	)
+	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	head.add_child(counter)
 	parent.add_child(head)
 	var edit: TextEdit = _make_text_edit(value, OPTION_TEXT_MIN_H)
-	edit.name = "Option%dText%s" % [idx + 1, lang.to_upper()]
+	edit.name = "Option%dText%s" % [idx + 1, upper]
+	_update_counter_state(
+		err_icon,
+		counter,
+		edit,
+		value.length(),
+		EvaGraphValidator.CHOICE_CHAR_LIMIT,
+	)
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
 			_node.choices[idx]["text_%s" % lang] = edit.text
-			_update_counter_label(
+			_update_counter_state(
+				err_icon,
 				counter,
+				edit,
 				edit.text.length(),
 				EvaGraphValidator.CHOICE_CHAR_LIMIT,
-				optional_empty,
 			)
 			node_modified.emit(_node.id),
 	)
@@ -478,6 +522,7 @@ func _build_branch_fields() -> void:
 	else_lbl.text = tr("Port %d: else (no condition matched)") % _node.branches.size()
 	else_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	else_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	else_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	_content.add_child(else_lbl)
 
@@ -539,6 +584,8 @@ func _make_data_option() -> OptionButton:
 	opt.focus_mode = Control.FOCUS_NONE
 	opt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	opt.clip_text = true
 	return opt
 
@@ -581,13 +628,14 @@ func _make_preview_pill() -> PanelContainer:
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override(
 		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.ACCENT),
+		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.BORDER_SUBTLE),
 	)
 	var lbl: Label = Label.new()
+	lbl.name = "PreviewLabel"
 	lbl.text = "PREVIEW"
-	lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_CAPS)
-	lbl.add_theme_color_override("font_color", EvaEditorTheme.ACCENT)
+	lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
+	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	pill.add_child(lbl)
 	return pill
 
@@ -595,6 +643,7 @@ func _make_preview_pill() -> PanelContainer:
 func _make_caption(text: String) -> Label:
 	var lbl: Label = Label.new()
 	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	return lbl
 
@@ -767,24 +816,48 @@ func _populate_emotion_option(opt: OptionButton, actor_id: String, current_emoti
 
 
 func _add_label(text: String) -> void:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	var lbl: Label = _make_caption(text)
 	_content.add_child(lbl)
 
 
-func _update_counter_label(
+static func _make_error_icon(node_name: String) -> TextureRect:
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.name = node_name
+	icon_rect.texture = EvaEditorTheme.icon_sized("circle-x", 12)
+	icon_rect.custom_minimum_size = Vector2(12.0, 12.0)
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.modulate = EvaEditorTheme.TEXT_ERROR
+	return icon_rect
+
+
+static func _make_error_field_box() -> StyleBoxFlat:
+	return EvaEditorTheme.make_flat_box(
+		EvaEditorTheme.BG_INPUT,
+		EvaEditorTheme.TEXT_ERROR,
+		1,
+		EvaEditorTheme.RADIUS,
+		EvaEditorTheme.SP_8,
+		7,
+	)
+
+
+func _update_counter_state(
+	err_icon: TextureRect,
 	lbl: Label,
+	edit: TextEdit,
 	cur_len: int,
 	limit: int,
-	optional_empty: bool = false,
 ) -> void:
 	lbl.text = "%d / %d" % [cur_len, limit]
 	if cur_len > limit:
-		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_WARN)
-	elif cur_len == 0 and not optional_empty:
-		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
-	elif cur_len == 0:
-		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		err_icon.visible = true
+		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+		edit.add_theme_stylebox_override("normal", _make_error_field_box())
 	else:
-		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_OK)
+		err_icon.visible = false
+		edit.remove_theme_stylebox_override("normal")
+		if cur_len * 10 >= limit * 9:
+			lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_WARN)
+		else:
+			lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)

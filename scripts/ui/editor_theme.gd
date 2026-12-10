@@ -107,11 +107,16 @@ const CONTROL_H_SMALL: int = 28
 const TABSTRIP_H: int = 40
 const FOCUS_W: int = 2
 const FOCUS_OFFSET: int = 2
-const FONT_SIZE: int = 14
-const FONT_SIZE_SMALL: int = 12
-const FONT_SIZE_CAPS: int = 11
-const FONT_SIZE_BADGE: int = 10
-const FONT_SIZE_DIALOG_TITLE: int = 20
+const FONT_TITLE: int = 20
+const FONT_SECTION: int = 16
+const FONT_BODY: int = 14
+const FONT_LABEL: int = 12
+const FONT_DATA: int = 12
+const FONT_CAPS: int = 11
+const FONT_SIZE: int = FONT_BODY
+const FONT_SIZE_SMALL: int = FONT_LABEL
+const FONT_SIZE_CAPS: int = FONT_CAPS
+const FONT_SIZE_DIALOG_TITLE: int = FONT_TITLE
 const TOPBAR_H: int = 44
 const STATUSBAR_H: int = 28
 const ICON_BTN: int = CONTROL_H
@@ -156,6 +161,7 @@ static var _sized_icon_cache: Dictionary[String, Texture2D] = { }
 static var _base_font: Font = null
 static var _bold_font: Font = null
 static var _mono_font: Font = null
+static var _caps_font: FontVariation = null
 static var _brand_font: Font = null
 static var _italic_font: FontVariation = null
 
@@ -179,6 +185,15 @@ static func mono_font() -> Font:
 	if _mono_font == null:
 		_mono_font = _load_font(FONT_MONO_PATH)
 	return _mono_font
+
+
+## Uppercase tracked monospace variant (+0.06 em ≈ 1 px glyph spacing at 11 px).
+static func caps_font() -> Font:
+	if _caps_font == null:
+		_caps_font = FontVariation.new()
+		_caps_font.base_font = mono_font()
+		_caps_font.spacing_glyph = 1
+	return _caps_font
 
 
 ## Brand display typeface (Archivo Black — strictly for English CASTBOLT wordmark only).
@@ -514,7 +529,7 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	theme.set_stylebox(
 		"hovered",
 		"ItemList",
-		make_flat_box(SURFACE_RAISED, Color.TRANSPARENT, 0, RADIUS_CARD),
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
 	)
 	theme.set_stylebox(
 		"hovered_selected",
@@ -846,11 +861,11 @@ static func _add_panels(theme: Theme) -> void:
 
 static func _add_labels(theme: Theme) -> void:
 	theme.set_type_variation(VAR_SECTION_HEADER, &"Label")
-	theme.set_font("font", VAR_SECTION_HEADER, mono_font())
-	theme.set_font_size("font_size", VAR_SECTION_HEADER, FONT_SIZE_CAPS)
+	theme.set_font("font", VAR_SECTION_HEADER, caps_font())
+	theme.set_font_size("font_size", VAR_SECTION_HEADER, FONT_CAPS)
 	theme.set_color("font_color", VAR_SECTION_HEADER, TEXT_MUTED)
 	theme.set_type_variation(VAR_HINT_LABEL, &"Label")
-	theme.set_font_size("font_size", VAR_HINT_LABEL, FONT_SIZE_SMALL)
+	theme.set_font_size("font_size", VAR_HINT_LABEL, FONT_LABEL)
 	theme.set_color("font_color", VAR_HINT_LABEL, TEXT_MUTED)
 
 

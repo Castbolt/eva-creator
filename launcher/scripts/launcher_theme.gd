@@ -69,10 +69,16 @@ const CONTROL_H: int = 32
 const CONTROL_H_SMALL: int = 28
 const FOCUS_W: int = 2
 const FOCUS_OFFSET: int = 2
-const FONT_SIZE: int = 14
+const FONT_TITLE: int = 20
+const FONT_SECTION: int = 16
+const FONT_BODY: int = 14
+const FONT_LABEL: int = 12
+const FONT_DATA: int = 12
+const FONT_CAPS: int = 11
+const FONT_SIZE: int = FONT_BODY
 const FONT_SIZE_TITLE: int = 17
-const FONT_SIZE_SMALL: int = 12
-const FONT_SIZE_CAPS: int = 11
+const FONT_SIZE_SMALL: int = FONT_LABEL
+const FONT_SIZE_CAPS: int = FONT_CAPS
 const HEADER_H: int = 64
 const BUTTON_H: int = 40
 const ICON_BTN: int = 32
@@ -100,6 +106,7 @@ static var _app_icon: Texture2D = null
 static var _base_font: Font = null
 static var _bold_font: Font = null
 static var _mono_font: Font = null
+static var _caps_font: FontVariation = null
 static var _brand_font: Font = null
 
 
@@ -119,6 +126,14 @@ static func mono_font() -> Font:
 	if _mono_font == null:
 		_mono_font = _load_font(FONT_MONO_PATH)
 	return _mono_font
+
+
+static func caps_font() -> Font:
+	if _caps_font == null:
+		_caps_font = FontVariation.new()
+		_caps_font.base_font = mono_font()
+		_caps_font.spacing_glyph = 1
+	return _caps_font
 
 
 static func brand_font() -> Font:
@@ -460,8 +475,8 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	built.set_constant("icon_max_width", VAR_TOOL_BUTTON, ICON_SIZE)
 
 	built.set_type_variation(VAR_SECTION_HEADER, &"Label")
-	built.set_font("font", VAR_SECTION_HEADER, mono_font())
-	built.set_font_size("font_size", VAR_SECTION_HEADER, FONT_SIZE_CAPS)
+	built.set_font("font", VAR_SECTION_HEADER, caps_font())
+	built.set_font_size("font_size", VAR_SECTION_HEADER, FONT_CAPS)
 	built.set_color("font_color", VAR_SECTION_HEADER, TEXT_MUTED)
 
 	for state_name: String in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
