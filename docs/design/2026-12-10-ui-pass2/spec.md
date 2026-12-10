@@ -735,7 +735,11 @@ The global brand book (`brand-ui-system.md`) is not changed in this pass (A9).
 
 ## 14. Implementation plan (godot-developer)
 
-*Pass 3 additions are marked **P3**. They change acceptance, not the order of steps. Nothing starts until the operator answers §13.2.*
+*Pass 3 additions are marked **P3**. Review clarifications applied after operator design review are marked **P3-rev** and override earlier draft wording where they differ.*
+
+**Scope boundaries for 0.4.x (deferred / gated):**
+- **Deferred to 0.5:** Launcher `critical` update tier (requires release metadata change), header-only node LOD below 50 % zoom, left-panel tab shortcuts, and optional port hover tooltip.
+- **Pending scenario-writer confirmation:** Inspector variant B (`07_inspector_ab_1280.png`) is held until explicitly approved; keep the current Inspector layout and field structure without regrouping.
 
 Every step is one commit with green tests (`godot --headless --path . --script res://tests/<suite>.gd` for all suites, `launcher/tests/*`, formatter, zero warnings). Do not change functionality or data. If a step would need that, stop and report.
 
@@ -747,29 +751,31 @@ Every step is one commit with green tests (`godot --headless --path . --script r
      - new `assets/icon/eva-creator-16.svg`.
 
      The same copies are in `docs/design/2026-12-10-ui-pass2/src/assets/`.
-   - `tools/render_icons.sh`: 16 ← `-16.svg`; 32 ← `-small.svg`; 48–512 ← master. Update the header comment.
+   - **P3-rev** `tools/render_icons.sh`: generate `16 24 32 48 64 128 256 512` PNGs (`16` ← `-16.svg`; `24` and `32` ← `-small.svg`; `48–512` ← master). Update the header comment and `.desktop`/hicolor icon installation if applicable.
    - Run the script, then commit the PNGs, `.import` files and `assets/LICENSES.md` (Bolt Notch is original work under the project licence).
-   - *Accept:* the PNGs `launcher/assets/icons/eva-creator-{16,32,48,64,128,256,512}.png` and `assets/icon/eva-creator-128.png` match the new drawing. Check the SHA changed and view a 4-up at 16/24/32/48 against mockup 14. The `.pck` check `verify_release_assets.sh` passes. The About and launcher screenshots show the new icon.
-2. **Ports and wires (D01, without the incompatible state).** §6.1–6.4, steps 1–5.
+   - *Accept:* the PNGs `launcher/assets/icons/eva-creator-{16,24,32,48,64,128,256,512}.png` and `assets/icon/eva-creator-128.png` match the new drawing. Check the SHA changed and view a 4-up at 16/24/32/48 against mockup 14. The `.pck` check `verify_release_assets.sh` passes. The About and launcher screenshots show the new icon.
+2. **Ports and wires (D01, without the incompatible state).** §6.1–6.4, steps 1–5, plus Hotzone B (§0.4).
    - *Accept (headless):*
      - the theme `GraphNode.port` icon is 8×8;
      - `port_hotzone_inner_extent == 12`, `outer == 16`;
      - `connection_lines_thickness == 2.0`;
      - after connecting `start→s1`, `EvaGraphNode.is_port_connected(false, 0)` is true for start's output and false for an unconnected output;
+     - **P3-rev** multiple-input port check: connecting two outputs to the same input and removing one link keeps the input port connected until the last link is removed;
      - a viewport screenshot pixel at the port centre equals the port colour (connected) or `BG_DEEP` (free), on all 7 node types;
      - at zoom 0.5 / 1.0 / 2.0 the wire end is within 1 px of the port centre (`get_output_port_position` vs the curve end).
-     - **P3** hit area at zoom 0.4 / 0.8 / 1.0 / 1.5 / 2.0, as a headless test with synthetic `InputEventMouseButton`:
+     - **P3-rev** Hotzone B formula and synthetic `InputEventMouseButton` tests at zoom `0.4 / 0.5 / 0.8 / 1.0 / 1.5 / 2.0`:
+       - verify the exact formula (`outer = min(16 / min(z, 1), 24)`, `inner = min(12 / min(z, 1), 40)` graph units; e.g. 54 graph px = 21.6 screen px at 40 %, 28 screen px at 80 % and 100 %);
        - a press 1 px inside the on-screen zone edge starts a connection drag;
        - a press 2 px outside it selects the node or pans;
-       - zone widths match the §0.4 table for the chosen variant ±1 px;
-       - neighbouring row zones never overlap.
-     - **P3** screenshots at the five zoom levels: wire width and port outline visible.
+       - zone widths match the §0.4 table ±1 px (and note 56 px at 200 % is verified visually rather than assumed optimal);
+       - neighbouring row boundary uses **nearest port centre wins**; the "never overlap" test verifies effective resolved hit zones (each point maps to at most one port), not raw unclipped bounding boxes.
+     - **P3** screenshots at the zoom levels (`40 / 50 / 80 / 100 / 150 / 200 %`): wire width and port outline visible.
      - **P3** every filled port in the fixture screenshot has a wire (`is_port_connected` ⇔ a connection in `get_connection_list()`); after disconnect the output pixel at the centre is `BG_DEEP`.
 
 ### P1: about 2–3 days
 3. **Theme tokens and surfaces (D03).**
-   - Tasks: §2 alias changes, §3 seams, `Background` → deep, split bar, status bar 28 raised, canvas toolbar raised.
-   - *Accept:* `GraphEdit.panel.bg_color == BG_DEEP`; `StatusBarPanel` height 28 and colour raised; no `BORDER_STRONG` bordered control inside a raised panel (test walks the tree: a Button with variation "" or a LineEdit whose ancestor `PanelContainer` has bg raised → fail).
+   - Tasks: §2 alias changes (`PRIMARY_HOVER_BORDER`, `SCROLL_GRABBER`, `SCROLL_GRABBER_HOVER`, `BORDER_ON_RAISED`, `BG_FOOTER`), §3 seams, `Background` → deep, split bar, status bar 28 raised, canvas toolbar raised.
+   - *Accept:* `GraphEdit.panel.bg_color == BG_DEEP`; `StatusBarPanel` height 28 and colour raised; canvas toolbar raised; **P3-rev** tree-walk test checks the **actual immediately adjacent painted surface** behind each `BORDER_STRONG`-bordered control (not merely any `raised` ancestor anywhere up the tree): a control with `BORDER_STRONG` directly on a `SURFACE_RAISED` background fails, while controls sitting inside an intermediate `SURFACE` / `BG_BASE` / `BG_DEEP` panel or using the contextual `BORDER_ON_RAISED` (`#828078`) pass.
 4. **Components (D05).**
    - Tasks: §4 table, new variations `GhostButton`, `DestructiveButton` and `ToolbarSelect`, a single `focus_ring()` on all listed types, generated toggle and checkbox icons, keyboard rules. Mirror the changes in `launcher_theme.gd`.
    - *Accept:*
@@ -778,9 +784,9 @@ Every step is one commit with green tests (`godot --headless --path . --script r
      - the CheckButton `unchecked` icon is 36×20 × scale, with its corner pixel border strong and its centre-left pixel `ICON_NORMAL`;
      - `checked` has knob pixels on the right;
      - Tab-key traversal in Settings visits every control in visual order.
-     - **P3** Primary hover stylebox: bg `ACCENT_FILL`, border 1 `ACCENT_HOVER`.
+     - **P3-rev** Primary hover stylebox: bg `ACCENT_FILL`, 1 px inset border `ACCENT_HOVER` (no `ACCENT_FILL_HOVER`). Verify real rendered pixels against default and focus at 1× and fractional UI scales; do not introduce candidate `#456D64` unless real-pixel verification fails.
      - **P3** read-only LineEdit: bg `BG_BASE`, border `BORDER_SUBTLE`, font colour `TEXT_PRIMARY`, `lock` icon present.
-     - **P3** no `BORDER_STRONG` border on a raised ancestor (tree walk), and no `TEXT_MUTED` label on a selected row (theme check).
+     - **P3-rev** no `BORDER_STRONG` border directly on a `SURFACE_RAISED` adjacent surface (tree walk checking nearest painted surface, allowing `BORDER_ON_RAISED`), and no `TEXT_MUTED` label on a selected row (theme check).
      - **P3** focus ring not clipped: a screenshot of the first and last control in each `ScrollContainer` shows all 4 sides of the ring.
 5. **Typography (D04).**
    - Tasks: §2.3 constants, `caps_font()`, inspector and left-panel labels to 12 muted, badge 11, font import flags.
@@ -798,19 +804,19 @@ Every step is one commit with green tests (`godot --headless --path . --script r
      - **P3** combinations as in mockup 05: the border follows LIVE > MCP > selected; the selection bar and header exist whenever selected; both tags are visible with a long ID (the ID truncates first).
 7. **Settings (D08).**
    - Tasks: §10.
-   - *Accept:* the window is 640 wide; every row is at least 56 high; the control column is 240; no OptionButton text is clipped in RU (`get_minimum_size().x <= 240` with ellipsis enabled); On/Off labels track the toggles; the footer is base. **P3:** the MCP hint and status bar follow Off → Starting → Running and → Error (busy port in the test); on error the toggle stays On and the Port field gets the error border and focus. At UI scale 1.5 on 1280×800 in RU the body scrolls, the footer stays visible and the grabber is visible.
+   - *Accept:* the window is 640 wide; every row is at least 56 high; the control column is 240; no OptionButton text is clipped in RU (`get_minimum_size().x <= 240` with ellipsis enabled); On/Off labels track the toggles; the footer is base. **P3:** the MCP hint and status bar follow Off → Starting → Running and → Error (busy port in the test); on error the toggle stays On and the Port field gets the error border and focus (without stealing focus if Settings is not active). At UI scale 1.5 on 1280×800 in RU the body scrolls, the footer stays visible and the grabber is visible.
 8. **About (D09).**
    - Tasks: §11.
    - *Accept:* the app icon texture shows the master drawing at 64 px; 7 rows; `VersionValue.text == APP_VERSION`; Copy version info output unchanged; footer contains `BrandAnchor`; every button is `FOCUS_ALL`; Close has focus on open.
 9. **Launcher (D10).**
-   - Tasks: §12.
+   - Tasks: §12 and §0.8 (excluding the deferred `critical` tier).
    - *Accept:*
      - `strip_leading_heading` unit tests (H1, H2, none, different heading);
      - exactly one `PrimaryButton` visible in the update and up-to-date states;
      - the Primary has focus;
-     - **P3** a unit test of `LauncherLogic` scenario → button hierarchy for every row of §0.8 except critical (until the flag is approved);
-     - **P3** Downloading: Launch is disabled and Cancel has focus; Network error: error card with icon and text; Offline: `wifi-off` notice;
-     - **P3** Rollback confirm modal: Roll back has focus, Esc cancels;
+     - **P3** a unit test of `LauncherLogic` scenario → button hierarchy for every applicable row of §0.8 (`critical` deferred to 0.5);
+     - **P3-rev** Downloading: Launch is disabled and Cancel has focus; Network error (`14e`): error card with icon and text, and when `Latest` is `—`, the `WHAT'S NEW` heading must not show an unconfirmed version (hide the version or label it explicitly as `cached`); Offline: `wifi-off` notice without claiming cache freshness;
+     - **P3-rev** Rollback confirm modal (`14h`): safe initial focus on **Cancel** (not Roll back) so pressing Enter on open does not trigger a version change; Esc cancels; copy uses neutral wording about projects and settings (e.g. rolling back replaces the app build only and does not guarantee backwards compatibility with projects saved by a newer version);
      - **P3** footer bg is `BG_BASE`;
      - NotesView is not `SIZE_EXPAND_FILL`;
      - StatusRow hidden in idle states and visible on progress, error or offline;
