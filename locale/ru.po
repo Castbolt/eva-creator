@@ -131,6 +131,30 @@ msgstr "Скопировать сведения о версии"
 msgid "Version info copied."
 msgstr "Сведения о версии скопированы."
 
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Version"
+msgstr "Версия"
+
+msgid "Engine"
+msgstr "Движок"
+
+msgid "Platform"
+msgstr "Платформа"
+
+msgid "License"
+msgstr "Лицензия"
+
+msgid "Fonts"
+msgstr "Шрифты"
+
+msgid "Icons"
+msgstr "Иконки"
+
+msgid "Source"
+msgstr "Исходный код"
+
 msgid "Close"
 msgstr "Закрыть"
 

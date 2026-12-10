@@ -27,6 +27,7 @@ func _run() -> void:
 		await _test_step5_typography_contrast_counters(packed)
 		await _test_step6_node_anatomy(packed)
 		await _test_step7_settings_dialog(packed)
+		await _test_step8_about_dialog(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -1559,6 +1560,135 @@ func _test_step7_settings_dialog(packed: PackedScene) -> void:
 	root.size = orig_size
 	await process_frame
 
+	ed.queue_free()
+	await process_frame
+
+
+func _test_step8_about_dialog(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step8.cfg")
+	var about: EvaAboutDialog = ed.get_about_dialog()
+	_expect(about != null, "step8: AboutDialog exists")
+	if about == null:
+		ed.queue_free()
+		await process_frame
+		return
+
+	# 1. App icon: Bolt Notch master SVG at 64x64 (imported at 128x128 with mipmaps)
+	var app_icon: TextureRect = about.get_app_icon()
+	_expect(
+		app_icon != null and app_icon.texture != null
+		and app_icon.texture.resource_path == EvaAboutDialog.APP_ICON_PATH
+		and app_icon.texture.get_width() == 128 and app_icon.texture.get_height() == 128
+		and app_icon.custom_minimum_size == Vector2(64.0, 64.0),
+		"step8: AboutDialog AppIcon uses master eva-creator.svg (128 px) at 64x64",
+	)
+
+	# 2. 7-row metadata table on BG_BASE with VersionValue == APP_VERSION and RepoLink
+	var table: PanelContainer = about.get_metadata_table()
+	var table_sb: StyleBoxFlat = (
+		table.get_theme_stylebox("panel") as StyleBoxFlat if table != null else null
+	)
+	var ver_val: Label = about.find_child("VersionValue", true, false) as Label
+	var eng_val: Label = about.find_child("EngineValue", true, false) as Label
+	var plat_val: Label = about.find_child("PlatformValue", true, false) as Label
+	var fonts_val: Label = about.find_child("FontsValue", true, false) as Label
+	var icons_val: Label = about.find_child("IconsValue", true, false) as Label
+	var repo_link: Button = about.get_repo_link()
+	_expect(
+		table != null and table_sb != null and table_sb.bg_color == EvaEditorTheme.BG_BASE
+		and table_sb.border_color == EvaEditorTheme.BORDER_SUBTLE
+		and about.get_metadata_row_count() == 7,
+		"step8: AboutDialog metadata table has 7 rows on BG_BASE (got %d)"
+		% about.get_metadata_row_count(),
+	)
+	_expect(
+		ver_val != null and ver_val.text == EditorMain.APP_VERSION
+		and ver_val.clip_text and ver_val.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		and eng_val != null and eng_val.text.begins_with("Godot ")
+		and plat_val != null and plat_val.text.contains(" · ")
+		and fonts_val != null and fonts_val.text.contains("SIL OFL 1.1")
+		and icons_val != null and icons_val.text.contains("Lucide")
+		and repo_link != null and repo_link.text == EvaAboutDialog.REPO_LABEL,
+		"step8: AboutDialog metadata values match spec (VersionValue, Engine, Platform, Fonts, Icons, Source)",
+	)
+
+	# 3. Footer on BG_BASE contains BrandAnchor, CopyVersionButton, Close
+	var footer_bar: HBoxContainer = about.get_footer_bar()
+	var footer_sb: StyleBoxFlat = about.get_footer_stylebox()
+	var brand_anchor: Node = (
+		footer_bar.find_child("BrandAnchor", true, false) if footer_bar != null else null
+	)
+	var copy_btn: Button = about.get_copy_button()
+	var close_btn: Button = about.get_ok_button()
+	_expect(
+		footer_bar != null and footer_sb != null and footer_sb.bg_color == EvaEditorTheme.BG_BASE
+		and footer_sb.border_width_top == 1
+		and footer_sb.border_color == EvaEditorTheme.BG_DEEP and brand_anchor != null,
+		"step8: AboutDialog footer is BG_BASE with 1 px BG_DEEP seam and contains BrandAnchor",
+	)
+
+	# 4. Every interactive button uses FOCUS_ALL, exact Tab order Source -> Copy -> Close, Close focused on open
+	var order: Array[Control] = about.get_focus_order()
+	_expect(
+		order.size() == 3 and order[0] == repo_link and order[1] == copy_btn
+		and order[2] == close_btn and repo_link.focus_mode == Control.FOCUS_ALL
+		and copy_btn.focus_mode == Control.FOCUS_ALL and close_btn.focus_mode == Control.FOCUS_ALL,
+		"step8: AboutDialog buttons all FOCUS_ALL in exact Tab order Source -> Copy -> Close",
+	)
+	var chain_ok: bool = true
+	for i: int in range(order.size()):
+		var cur: Control = order[i]
+		var nxt: Control = order[(i + 1) % order.size()]
+		if cur.get_node_or_null(cur.focus_next) != nxt:
+			chain_ok = false
+	_expect(chain_ok, "step8: AboutDialog Tab chain wraps Source -> Copy -> Close -> Source")
+
+	ed.open_about_dialog()
+	await process_frame
+	await process_frame
+	_expect(
+		about.visible and close_btn.has_focus(),
+		"step8: Close button has focus on AboutDialog open",
+	)
+
+	# 5. Copy version info emits signal, preserves full version_info(), shows Copied feedback & keeps focus
+	var copied_signals: Array[int] = [0]
+	var _csig: int = about.version_info_copied.connect(
+		func() -> void:
+			copied_signals[0] += 1,
+	)
+	var full_ver: String = EvaAboutDialog.version_info()
+	_expect(
+		full_ver.begins_with("Eva Creator %s / Godot " % EditorMain.APP_VERSION),
+		"step8: version_info() returns full version string (%s)" % full_ver,
+	)
+	about.custom_action.emit(EvaAboutDialog.ACTION_COPY)
+	await process_frame
+	_expect(
+		copied_signals[0] == 1 and about.is_copied_feedback_active()
+		and about.get_copied_feedback_text() == "Copied" and copy_btn.has_focus(),
+		"step8: Copy shows 'Copied' feedback and keeps focus on CopyVersionButton (got '%s')"
+		% about.get_copied_feedback_text(),
+	)
+
+	# 6. RU translations of Copied and About table keys
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		about.get_copied_feedback_text() == "Скопировано",
+		"step8: RU Copy feedback translates to 'Скопировано' (got '%s')"
+		% about.get_copied_feedback_text(),
+	)
+	var ru_keys_ok: bool = true
+	for k: String in ["Version", "Engine", "Platform", "License", "Fonts", "Icons", "Source"]:
+		var tr_k: String = TranslationServer.translate(k)
+		if tr_k == k or tr_k.is_empty():
+			ru_keys_ok = false
+	_expect(ru_keys_ok, "step8: all 7 About metadata keys translate in RU")
+
+	about.hide()
+	ed.set_ui_language("en")
+	await process_frame
 	ed.queue_free()
 	await process_frame
 

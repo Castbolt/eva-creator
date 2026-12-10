@@ -203,10 +203,10 @@ func _test_main_editor(packed: PackedScene) -> void:
 	ed.open_about_dialog()
 	await process_frame
 	var about_dlg: EvaAboutDialog = ed.get_about_dialog()
+	var ver_val: Label = about_dlg.find_child("VersionValue", true, false) as Label
 	_expect(
-		about_dlg.visible
-		and about_dlg.get_text_content().contains("Version " + EditorMain.APP_VERSION),
-		"AC 6: About dialog visible and contains Version " + EditorMain.APP_VERSION,
+		about_dlg.visible and ver_val != null and ver_val.text == EditorMain.APP_VERSION,
+		"AC 6: About dialog visible and VersionValue == " + EditorMain.APP_VERSION,
 	)
 	about_dlg.hide()
 	await process_frame
@@ -1085,8 +1085,8 @@ func _test_castbolt_ui_system(packed: PackedScene) -> void:
 		"Castbolt: AboutDialog tagline",
 	)
 	_expect(
-		about.get_text_content().contains("IBM Plex / Archivo (OFL)"),
-		"Castbolt: AboutDialog license lists SIL OFL fonts",
+		about.get_text_content().contains("SIL OFL 1.1"),
+		"Castbolt: AboutDialog license lists SIL OFL 1.1 fonts",
 	)
 	ed.queue_free()
 	await process_frame
