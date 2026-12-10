@@ -25,6 +25,7 @@ func _run() -> void:
 		await _test_step3_tokens_and_surfaces(packed)
 		await _test_step4_components_and_keyboard(packed)
 		await _test_step5_typography_contrast_counters(packed)
+		await _test_step6_node_anatomy(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -1106,6 +1107,234 @@ func _test_step5_typography_contrast_counters(packed: PackedScene) -> void:
 			"step5: glyph coverage passes in %s (missing: %s)"
 			% [lang_code.to_upper(), ", ".join(missing_glyphs)],
 		)
+	ed.set_ui_language("en")
+	await process_frame
+
+	ed.queue_free()
+	await process_frame
+
+
+func _test_step6_node_anatomy(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step6.cfg")
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	_expect(ge != null, "step6: graph edit exists")
+
+	# 1. Fixture summary text regressions check on demo project
+	var demo_start: EvaGraphNode = _find_graph_node(ge, "start")
+	var demo_sp: EvaGraphNode = _find_graph_node(ge, "s1_open_01")
+	_expect(
+		demo_start != null and demo_start.get_summary_text() == "Episode entry point"
+		and demo_sp != null and demo_sp.get_summary_text().contains("Evening mist")
+		and demo_sp.get_summary_text().contains(":\n"),
+		"step6: get_summary_text() preserved without regressions on demo nodes",
+	)
+
+	# 2. Build a fixture episode containing all 7 node types with long IDs
+	var proj: StoryProject = StoryProject.new()
+	proj.project_name = "Anatomy Test"
+	proj.actors = [ActorDef.create("narrator", "Narrator", ["calm"], "#7aa2c4")]
+	var ep: EpisodeDef = EpisodeDef.new()
+	ep.id = "ep_anatomy"
+	ep.title = "Anatomy"
+	var all_types: Array[String] = [
+		NodeDef.TYPE_START,
+		NodeDef.TYPE_SPEECH,
+		NodeDef.TYPE_CHOICE,
+		NodeDef.TYPE_BRANCH,
+		NodeDef.TYPE_SET_VAR,
+		NodeDef.TYPE_COMMAND,
+		NodeDef.TYPE_END,
+	]
+	var long_suffix: String = "_very_long_scenario_node_identifier_for_truncation_test_001"
+	for i: int in range(all_types.size()):
+		var nt: String = all_types[i]
+		var nd: NodeDef = NodeDef.new()
+		nd.id = "%s%s" % [nt, long_suffix]
+		nd.node_type = nt
+		nd.position = Vector2(float(i) * 280.0, 80.0)
+		if nt == NodeDef.TYPE_SPEECH:
+			nd.actor_id = "narrator"
+			nd.emotion = "calm"
+			nd.text_en = "Evening mist settles over the cape."
+			nd.voice_clips["en-US"] = "user://v.wav"
+		elif nt == NodeDef.TYPE_CHOICE:
+			nd.choices = [{ "id": "a", "text_en": "Alpha" }, { "id": "b", "text_en": "Beta" }]
+		elif nt == NodeDef.TYPE_BRANCH:
+			nd.branches = [{ "label": "Check", "condition": "x == 1" }]
+		elif nt == NodeDef.TYPE_SET_VAR:
+			nd.var_id = "flag"
+			nd.op = "set"
+			nd.value = "true"
+		elif nt == NodeDef.TYPE_COMMAND:
+			nd.command_id = "play_sfx"
+			nd.wait_for_result = true
+		ep.nodes.append(nd)
+	proj.episodes = [ep]
+	ed.load_project(proj, "")
+	await process_frame
+	await process_frame
+
+	# 3. Check all 7 types x all 8 combinations of (selected, LIVE, MCP)
+	var all_combos_ok: bool = true
+	var combo_errors: Array[String] = []
+	for nt: String in all_types:
+		var expected_id: String = "%s%s" % [nt, long_suffix]
+		var gn: EvaGraphNode = _find_graph_node(ge, expected_id)
+		if gn == null:
+			all_combos_ok = false
+			combo_errors.append("missing %s" % nt)
+			continue
+		var want_title: String = EvaEditorTheme.get_node_type_label(nt)
+		var id_lbl: Label = gn.get_node_id_label()
+		var live_tag: PanelContainer = gn.get_live_tag()
+		var mcp_tag: PanelContainer = gn.get_mcp_tag()
+		var cat_col: Color = EvaEditorTheme.get_node_header_color(nt)
+		var tb_h: float = gn.get_titlebar_height()
+		if absf(tb_h - 32.0) > 1.0:
+			all_combos_ok = false
+			combo_errors.append("%s titlebar_h=%.1f" % [nt, tb_h])
+		if gn.title != want_title:
+			all_combos_ok = false
+			combo_errors.append("%s title='%s'!=%s" % [nt, gn.title, want_title])
+		if (
+			id_lbl == null or id_lbl.text != expected_id or not id_lbl.clip_text
+			or id_lbl.text_overrun_behavior != TextServer.OVERRUN_TRIM_ELLIPSIS
+		):
+			all_combos_ok = false
+			combo_errors.append("%s NodeIdLabel invalid" % nt)
+		if live_tag == null or mcp_tag == null:
+			all_combos_ok = false
+			combo_errors.append("%s missing state tags" % nt)
+			continue
+		if (
+			live_tag.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED
+			or mcp_tag.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED
+		):
+			all_combos_ok = false
+			combo_errors.append("%s tags auto-translate not disabled" % nt)
+
+		for sel_i: int in range(2):
+			for live_i: int in range(2):
+				for mcp_i: int in range(2):
+					var is_sel: bool = sel_i == 1
+					var is_live: bool = live_i == 1
+					var is_mcp: bool = mcp_i == 1
+					gn.selected = is_sel
+					gn.set_sim_active(is_live)
+					gn.set_mcp_active(is_mcp)
+					await process_frame
+
+					var want_border: Color = EvaEditorTheme.BORDER_SUBTLE
+					var want_w: int = 1
+					if is_live:
+						want_border = EvaEditorTheme.BORDER_SIM_ACTIVE
+						want_w = 2
+					elif is_mcp:
+						want_border = EvaEditorTheme.BORDER_MCP_PULSE
+						want_w = 2
+					elif is_sel:
+						want_border = EvaEditorTheme.BORDER_ACCENT
+						want_w = 2
+
+					if (
+						gn.get_outer_border_color() != want_border
+						or gn.get_outer_border_width() != want_w
+					):
+						all_combos_ok = false
+						combo_errors.append(
+							"%s[%d%d%d] border=%s(w=%d) want=%s(w=%d)"
+							% [
+								nt,
+								sel_i,
+								live_i,
+								mcp_i,
+								gn.get_outer_border_color().to_html(false),
+								gn.get_outer_border_width(),
+								want_border.to_html(false),
+								want_w,
+							],
+						)
+					var tb_sb: StyleBoxFlat = gn.get_theme_stylebox("titlebar") as StyleBoxFlat
+					var tb_sel_sb: StyleBoxFlat = (
+						gn.get_theme_stylebox("titlebar_selected") as StyleBoxFlat
+					)
+					if (
+						tb_sb == null or tb_sb.border_width_top != 3
+						or tb_sb.border_color != cat_col or tb_sel_sb == null
+						or tb_sel_sb.border_width_top != 3 or tb_sel_sb.border_color != cat_col
+						or tb_sel_sb.bg_color != EvaEditorTheme.SURFACE_SELECTED
+					):
+						all_combos_ok = false
+						combo_errors.append(
+							"%s[%d%d%d] stripe/header broken" % [nt, sel_i, live_i, mcp_i]
+						)
+					var want_id_col: Color = (
+						EvaEditorTheme.TEXT_MUTED_SELECTED if is_sel else EvaEditorTheme.TEXT_MUTED
+					)
+					if id_lbl.get_theme_color("font_color") != want_id_col:
+						all_combos_ok = false
+						combo_errors.append(
+							"%s[%d%d%d] NodeIdLabel colour mismatch" % [nt, sel_i, live_i, mcp_i]
+						)
+					if gn.has_selection_bar() != is_sel:
+						all_combos_ok = false
+						combo_errors.append(
+							"%s[%d%d%d] selection bar mismatch" % [nt, sel_i, live_i, mcp_i]
+						)
+					if live_tag.visible != is_live or mcp_tag.visible != is_mcp:
+						all_combos_ok = false
+						combo_errors.append(
+							"%s[%d%d%d] tag visibility mismatch" % [nt, sel_i, live_i, mcp_i]
+						)
+					if is_live and is_mcp:
+						var tb_box: HBoxContainer = gn.get_titlebar_hbox()
+						var live_end: float = live_tag.position.x + live_tag.size.x
+						var mcp_end: float = mcp_tag.position.x + mcp_tag.size.x
+						if (
+							live_tag.position.x >= mcp_tag.position.x
+							or live_end > tb_box.size.x + 1.0 or mcp_end > tb_box.size.x + 1.0
+							or gn.size.x > EvaGraphNode.CARD_WIDTH + 4.0
+						):
+							all_combos_ok = false
+							combo_errors.append(
+								"%s[%d%d%d] tags overflowed (live=%.1f..%.1f mcp=%.1f..%.1f tb_w=%.1f card_w=%.1f)"
+								% [
+									nt,
+									sel_i,
+									live_i,
+									mcp_i,
+									live_tag.position.x,
+									live_end,
+									mcp_tag.position.x,
+									mcp_end,
+									tb_box.size.x,
+									gn.size.x,
+								],
+							)
+	_expect(
+		all_combos_ok,
+		"step6: all 7 node types x 8 (selected/LIVE/MCP) combos pass with long ID (%s)"
+		% ", ".join(combo_errors.slice(0, 6)),
+	)
+
+	# 4. LIVE and MCP tags stay untranslated in RU locale
+	ed.set_ui_language("ru")
+	await process_frame
+	var gn_speech: EvaGraphNode = _find_graph_node(ge, "%s%s" % [NodeDef.TYPE_SPEECH, long_suffix])
+	var live_lbl: Label = (
+		gn_speech.get_live_tag().find_child("Label", true, false) as Label
+		if gn_speech != null and gn_speech.get_live_tag() != null
+		else null
+	)
+	var mcp_lbl: Label = (
+		gn_speech.get_mcp_tag().find_child("Label", true, false) as Label
+		if gn_speech != null and gn_speech.get_mcp_tag() != null
+		else null
+	)
+	_expect(
+		live_lbl != null and live_lbl.text == "LIVE" and mcp_lbl != null and mcp_lbl.text == "MCP",
+		"step6: LIVE and MCP tags stay untranslated in RU",
+	)
 	ed.set_ui_language("en")
 	await process_frame
 

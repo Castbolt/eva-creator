@@ -298,7 +298,13 @@ func _check_glyphs_recursive(node: Node, font: Font, missing: Array[String]) -> 
 		_scan_text(le.text, font, missing)
 		_scan_text(le.placeholder_text, font, missing)
 	elif node is GraphNode:
-		_scan_text((node as GraphNode).title, font, missing)
+		var gn: GraphNode = node as GraphNode
+		_scan_text(gn.title, font, missing)
+		var tb: HBoxContainer = gn.get_titlebar_hbox()
+		if tb != null:
+			var id_lbl: Label = tb.get_node_or_null("NodeIdLabel") as Label
+			if id_lbl != null:
+				_scan_text(id_lbl.text, font, missing)
 	elif node is TabContainer:
 		var tc: TabContainer = node as TabContainer
 		for i: int in range(tc.get_tab_count()):

@@ -4,6 +4,10 @@ extends GraphNode
 ## language); missing text falls back to the other language in italic muted type.
 
 const CARD_WIDTH: float = 228.0
+const TITLEBAR_HEIGHT: float = 32.0
+const TITLEBAR_CONTENT_H: float = 18.0
+const TITLEBAR_PAD_TOP: int = 8
+const TITLEBAR_PAD_BOTTOM: int = 6
 const SNIPPET_MAX: int = 90
 const PORT_SQUARE_SIZE: float = 8.0
 const PORT_RING_SIZE: float = 14.0
@@ -18,10 +22,16 @@ var _has_voice: bool = false
 var _mcp_pulse_weight: float = 0.0
 var _animating_position: bool = false
 var _last_slot_count: int = 0
+var _last_selected_visual: bool = false
+var _summary_text_cache: String = ""
+var _speaker_label: Label = null
 var _summary_label: Label = null
 var _category_marker: PanelContainer = null
 var _category_icon: TextureRect = null
+var _node_id_label: Label = null
 var _voice_icon: TextureRect = null
+var _live_tag: PanelContainer = null
+var _mcp_tag: PanelContainer = null
 var _port_labels: Array[Label] = []
 var _entrance_tween: Tween = null
 var _pulse_tween: Tween = null
@@ -33,6 +43,11 @@ var _invalid_in: Dictionary[int, bool] = { }
 var _invalid_out: Dictionary[int, bool] = { }
 
 
+func _ready() -> void:
+	var _cs: int = node_selected.connect(_sync_selected_visual)
+	var _cd: int = node_deselected.connect(_sync_selected_visual)
+
+
 func _exit_tree() -> void:
 	_kill_tween(_entrance_tween)
 	_entrance_tween = null
@@ -40,21 +55,33 @@ func _exit_tree() -> void:
 	_pulse_tween = null
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAW and selected != _last_selected_visual:
+		_sync_selected_visual()
+
+
 func _draw() -> void:
-	var tb: HBoxContainer = get_titlebar_hbox()
-	if tb == null:
-		return
-	var tb_bottom: float = tb.position.y + tb.size.y
-	if tb_bottom <= 3.0 or size.x <= 4.0:
+	var header_bottom: float = get_titlebar_height()
+	if header_bottom <= 3.0 or size.x <= 4.0:
 		return
 	var border_col: Color = _current_outer_border_color(selected)
 	var border_w: float = float(_current_outer_border_width(selected))
 	var top_y: float = 3.0
-	var h: float = maxf(0.0, tb_bottom - top_y)
-	if h <= 0.0:
-		return
-	draw_rect(Rect2(0.0, top_y, border_w, h), border_col, true)
-	draw_rect(Rect2(size.x - border_w, top_y, border_w, h), border_col, true)
+	var h: float = maxf(0.0, header_bottom - top_y)
+	if h > 0.0:
+		draw_rect(Rect2(0.0, top_y, border_w, h), border_col, true)
+		draw_rect(Rect2(size.x - border_w, top_y, border_w, h), border_col, true)
+	var inner_w: float = maxf(0.0, size.x - border_w * 2.0)
+	if selected and inner_w > 0.0:
+		# §0.3: always-on 2 px ACCENT bar at bottom of selected header (never depends on border).
+		draw_rect(Rect2(border_w, header_bottom - 2.0, inner_w, 2.0), EvaEditorTheme.ACCENT, true)
+	# §5: 1 px BG_DEEP seam separating header from body.
+	draw_line(
+		Vector2(border_w, header_bottom),
+		Vector2(size.x - border_w, header_bottom),
+		EvaEditorTheme.BG_DEEP,
+		1.0,
+	)
 
 
 func _draw_port(slot_index: int, position: Vector2i, left: bool, color: Color) -> void:
@@ -191,9 +218,7 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 	custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title = _format_title(nd)
-	_ensure_category_marker()
-	_style_title_label()
-	_ensure_voice_icon()
+	_ensure_titlebar_parts(nd)
 
 	_apply_node_style()
 	_rebuild_slots(nd, project)
@@ -203,9 +228,7 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	node_def_id = nd.id
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	title = _format_title(nd)
-	_ensure_category_marker()
-	_style_title_label()
-	_ensure_voice_icon()
+	_ensure_titlebar_parts(nd)
 	var desired_slots: int = maxi(1, nd.get_output_port_count())
 	if nd.node_type != _node_type or desired_slots != _last_slot_count:
 		_node_type = nd.node_type
@@ -232,11 +255,51 @@ func get_category_icon() -> TextureRect:
 	return _category_icon
 
 
+func get_node_id_label() -> Label:
+	return _node_id_label
+
+
+func get_live_tag() -> PanelContainer:
+	return _live_tag
+
+
+func get_mcp_tag() -> PanelContainer:
+	return _mcp_tag
+
+
+func get_titlebar_height() -> float:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb == null:
+		return 0.0
+	if tb.size.y > 0.0:
+		return tb.position.y + tb.size.y + float(TITLEBAR_PAD_BOTTOM)
+	return TITLEBAR_HEIGHT
+
+
+func get_outer_border_color() -> Color:
+	return _current_outer_border_color(selected)
+
+
+func get_outer_border_width() -> int:
+	return _current_outer_border_width(selected)
+
+
+func has_selection_bar() -> bool:
+	return selected
+
+
 func set_sim_active(active: bool) -> void:
 	if _sim_active == active:
 		return
 	_sim_active = active
+	_refresh_state_tags()
 	_apply_node_style()
+
+
+func set_mcp_active(active: bool) -> void:
+	_kill_tween(_pulse_tween)
+	_pulse_tween = null
+	_set_mcp_pulse_weight(1.0 if active else 0.0)
 
 
 func is_animating_position() -> bool:
@@ -307,17 +370,30 @@ func trigger_mcp_pulse() -> void:
 
 func _set_mcp_pulse_weight(weight: float) -> void:
 	_mcp_pulse_weight = clampf(weight, 0.0, 1.0)
+	_refresh_state_tags()
 	_apply_node_style()
 
 
 func _format_title(nd: NodeDef) -> String:
-	return "%s  %s" % [EvaEditorTheme.get_node_type_label(nd.node_type), nd.id]
+	return EvaEditorTheme.get_node_type_label(nd.node_type)
+
+
+func _ensure_titlebar_parts(nd: NodeDef) -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb != null:
+		tb.add_theme_constant_override("separation", 6)
+		tb.custom_minimum_size = Vector2(0.0, TITLEBAR_CONTENT_H)
+	_ensure_category_marker()
+	_style_title_label()
+	_ensure_node_id_label(nd.id)
+	_ensure_voice_icon()
+	_ensure_state_tags()
+	_order_titlebar_children()
+	_sync_selected_visual()
 
 
 func _ensure_category_marker() -> void:
 	var tb: HBoxContainer = get_titlebar_hbox()
-	if tb != null:
-		tb.add_theme_constant_override("separation", 6)
 	if _category_marker == null:
 		_category_marker = PanelContainer.new()
 		_category_marker.name = "CategoryMarker"
@@ -328,12 +404,14 @@ func _ensure_category_marker() -> void:
 		_category_icon.name = "CategoryIcon"
 		_category_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_category_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_category_icon.custom_minimum_size = Vector2(12.0, 12.0)
+		_category_icon.custom_minimum_size = Vector2(
+			float(EvaEditorTheme.ICON_SIZE_NODE_MARKER),
+			float(EvaEditorTheme.ICON_SIZE_NODE_MARKER),
+		)
 		_category_icon.modulate = EvaEditorTheme.BG_BASE
 		_category_marker.add_child(_category_icon)
 		if tb != null:
 			tb.add_child(_category_marker)
-			tb.move_child(_category_marker, 0)
 	_refresh_category_marker()
 
 
@@ -353,14 +431,33 @@ func _style_title_label() -> void:
 	if tb == null:
 		return
 	for child: Node in tb.get_children():
-		if child is Label:
+		if child is Label and child != _node_id_label:
 			var lbl: Label = child as Label
-			lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-			lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+			lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+			lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 			lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
-			lbl.clip_text = true
-			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.clip_text = false
+			lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+func _ensure_node_id_label(id_text: String) -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if _node_id_label == null:
+		_node_id_label = Label.new()
+		_node_id_label.name = "NodeIdLabel"
+		_node_id_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_node_id_label.add_theme_font_override("font", EvaEditorTheme.mono_font())
+		_node_id_label.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
+		_node_id_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_node_id_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_node_id_label.custom_minimum_size = Vector2(0.0, 0.0)
+		_node_id_label.clip_text = true
+		_node_id_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if tb != null:
+			tb.add_child(_node_id_label)
+	_node_id_label.text = id_text
+	_node_id_label.tooltip_text = id_text
 
 
 func _ensure_voice_icon() -> void:
@@ -374,17 +471,113 @@ func _ensure_voice_icon() -> void:
 			float(EvaEditorTheme.ICON_SIZE_STATUS),
 			float(EvaEditorTheme.ICON_SIZE_STATUS),
 		)
+		_voice_icon.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_voice_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_voice_icon.modulate = EvaEditorTheme.TEXT_AUDIO
 		_voice_icon.tooltip_text = "Voice clips bound"
 		get_titlebar_hbox().add_child(_voice_icon)
 	_voice_icon.visible = _has_voice
 
 
+func _ensure_state_tags() -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb == null:
+		return
+	if _live_tag == null:
+		_live_tag = _make_state_tag("LiveTag", "LIVE", EvaEditorTheme.BORDER_SIM_ACTIVE, "play")
+		tb.add_child(_live_tag)
+	if _mcp_tag == null:
+		_mcp_tag = _make_state_tag("McpTag", "MCP", EvaEditorTheme.BORDER_MCP_PULSE, "")
+		tb.add_child(_mcp_tag)
+	_refresh_state_tags()
+
+
+func _make_state_tag(
+	tag_name: String,
+	tag_text: String,
+	col: Color,
+	icon_name: String,
+) -> PanelContainer:
+	var chip: PanelContainer = PanelContainer.new()
+	chip.name = tag_name
+	chip.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(EvaEditorTheme.BG_BASE, col, 1, 0, 4, 0),
+	)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	chip.add_child(row)
+	if not icon_name.is_empty():
+		var ic: TextureRect = TextureRect.new()
+		ic.name = "Icon"
+		ic.texture = EvaEditorTheme.icon(icon_name)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(10.0, 10.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.modulate = col
+		row.add_child(ic)
+	var lbl: Label = Label.new()
+	lbl.name = "Label"
+	lbl.text = tag_text
+	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
+	lbl.add_theme_color_override("font_color", col)
+	row.add_child(lbl)
+	return chip
+
+
+func _refresh_state_tags() -> void:
+	if _live_tag != null:
+		_live_tag.visible = _sim_active
+	if _mcp_tag != null:
+		_mcp_tag.visible = _mcp_pulse_weight > 0.01
+
+
+func _order_titlebar_children() -> void:
+	var tb: HBoxContainer = get_titlebar_hbox()
+	if tb == null:
+		return
+	var title_lbl: Label = null
+	for child: Node in tb.get_children():
+		if child is Label and child != _node_id_label:
+			title_lbl = child as Label
+			break
+	var order: Array[Node] = []
+	for item: Node in [
+		_category_marker,
+		title_lbl,
+		_node_id_label,
+		_voice_icon,
+		_live_tag,
+		_mcp_tag,
+	]:
+		if item != null and item.get_parent() == tb:
+			order.append(item)
+	for i: int in range(order.size()):
+		tb.move_child(order[i], i)
+
+
+func _sync_selected_visual() -> void:
+	_last_selected_visual = selected
+	if _node_id_label != null:
+		var id_col: Color = (
+			EvaEditorTheme.TEXT_MUTED_SELECTED if selected else EvaEditorTheme.TEXT_MUTED
+		)
+		_node_id_label.add_theme_color_override("font_color", id_col)
+	queue_redraw()
+
+
 func _current_outer_border_color(is_selected: bool) -> Color:
+	# §0.3 priority: LIVE > MCP > selected > subtle.
+	if _sim_active:
+		return EvaEditorTheme.BORDER_SIM_ACTIVE
 	var base: Color = (
-		EvaEditorTheme.BORDER_SIM_ACTIVE
-		if _sim_active
-		else (EvaEditorTheme.BORDER_ACCENT if is_selected else EvaEditorTheme.BORDER_SUBTLE)
+		EvaEditorTheme.BORDER_ACCENT if is_selected else EvaEditorTheme.BORDER_SUBTLE
 	)
 	if _mcp_pulse_weight > 0.01:
 		return base.lerp(EvaEditorTheme.BORDER_MCP_PULSE, _mcp_pulse_weight)
@@ -409,49 +602,54 @@ func _apply_node_style() -> void:
 		Color.TRANSPARENT,
 		0,
 		0,
-		8,
-		5,
+		EvaEditorTheme.SP_12,
+		TITLEBAR_PAD_BOTTOM,
 	)
 	title_sb.border_color = cat_col
 	title_sb.border_width_top = 3
-	title_sb.content_margin_top = 7
+	title_sb.content_margin_top = float(TITLEBAR_PAD_TOP)
+	title_sb.content_margin_right = float(EvaEditorTheme.SP_8)
 
 	var title_sel_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
 		EvaEditorTheme.SURFACE_SELECTED,
 		Color.TRANSPARENT,
 		0,
 		0,
-		8,
-		5,
+		EvaEditorTheme.SP_12,
+		TITLEBAR_PAD_BOTTOM,
 	)
 	title_sel_sb.border_color = cat_col
 	title_sel_sb.border_width_top = 3
-	title_sel_sb.content_margin_top = 7
+	title_sel_sb.content_margin_top = float(TITLEBAR_PAD_TOP)
+	title_sel_sb.content_margin_right = float(EvaEditorTheme.SP_8)
 
 	var body_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
 		EvaEditorTheme.SURFACE,
 		border_col,
 		border_w,
 		0,
-		8,
-		6,
+		EvaEditorTheme.SP_12,
+		EvaEditorTheme.SP_8,
 	)
-	body_sb.border_width_top = 1
+	body_sb.border_width_top = 0
+	body_sb.content_margin_bottom = 10.0
 
 	var body_sel_sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
 		EvaEditorTheme.SURFACE,
 		sel_border_col,
 		sel_border_w,
 		0,
-		8,
-		6,
+		EvaEditorTheme.SP_12,
+		EvaEditorTheme.SP_8,
 	)
-	body_sel_sb.border_width_top = 1
+	body_sel_sb.border_width_top = 0
+	body_sel_sb.content_margin_bottom = 10.0
 
 	add_theme_stylebox_override("titlebar", title_sb)
 	add_theme_stylebox_override("titlebar_selected", title_sel_sb)
 	add_theme_stylebox_override("panel", body_sb)
 	add_theme_stylebox_override("panel_selected", body_sel_sb)
+	_sync_selected_visual()
 	queue_redraw()
 
 
@@ -463,6 +661,7 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 	_hot_out.clear()
 	_invalid_in.clear()
 	_invalid_out.clear()
+	_speaker_label = null
 	_summary_label = null
 	_port_labels.clear()
 	for child: Node in get_children():
@@ -478,10 +677,11 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 		_last_slot_count = row_count
 		for i: int in range(row_count):
 			var row: HBoxContainer = HBoxContainer.new()
-			row.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 22.0)
+			row.custom_minimum_size = Vector2(CARD_WIDTH - 24.0, 24.0)
 			var lbl: Label = Label.new()
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			lbl.clip_text = true
 			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			_apply_port_label(lbl, nd, i)
@@ -495,14 +695,27 @@ func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 
 	_last_slot_count = 1
 	var body_box: VBoxContainer = VBoxContainer.new()
-	body_box.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 26.0)
-	body_box.add_theme_constant_override("separation", 3)
+	body_box.custom_minimum_size = Vector2(CARD_WIDTH - 24.0, 24.0)
+	body_box.add_theme_constant_override("separation", EvaEditorTheme.SP_4)
+
+	if nd.node_type == NodeDef.TYPE_SPEECH:
+		_speaker_label = Label.new()
+		_speaker_label.name = "SpeakerLabel"
+		_speaker_label.add_theme_font_override("font", EvaEditorTheme.bold_font())
+		_speaker_label.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
+		_speaker_label.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		_speaker_label.clip_text = true
+		_speaker_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		body_box.add_child(_speaker_label)
 
 	_summary_label = Label.new()
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_label.custom_minimum_size = Vector2(CARD_WIDTH - 20.0, 26.0)
-	_summary_label.max_lines_visible = 5
+	_summary_label.custom_minimum_size = Vector2(CARD_WIDTH - 24.0, 20.0)
+	_summary_label.max_lines_visible = 3 if nd.node_type == NodeDef.TYPE_SPEECH else 5
 	_summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if nd.node_type == NodeDef.TYPE_SET_VAR or nd.node_type == NodeDef.TYPE_COMMAND:
+		_summary_label.add_theme_font_override("font", EvaEditorTheme.mono_font())
+		_summary_label.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	body_box.add_child(_summary_label)
 	_apply_summary(nd, project)
 
@@ -524,7 +737,7 @@ func _refresh_audio_badge(nd: NodeDef) -> void:
 
 
 func get_summary_text() -> String:
-	return _summary_label.text if _summary_label != null else ""
+	return _summary_text_cache
 
 
 func get_port_label_texts() -> Array[String]:
@@ -535,13 +748,21 @@ func get_port_label_texts() -> Array[String]:
 
 
 func _apply_summary(nd: NodeDef, project: StoryProject) -> void:
+	_summary_text_cache = _build_summary_text(nd, project)
 	if _summary_label == null:
 		return
-	_summary_label.text = _build_summary_text(nd, project)
-	var fallback: bool = (
-		nd.node_type == NodeDef.TYPE_SPEECH and nd.is_text_fallback(preview_language)
-	)
-	_set_fallback_style(_summary_label, fallback)
+	if nd.node_type == NodeDef.TYPE_SPEECH:
+		var speaker_header: String = _format_speech_speaker(nd, project)
+		if _speaker_label != null:
+			_speaker_label.text = speaker_header
+			_speaker_label.visible = not speaker_header.is_empty()
+		_summary_label.text = _format_speech_snippet(nd)
+		var fallback: bool = nd.is_text_fallback(preview_language)
+		_set_fallback_style(_summary_label, fallback)
+	else:
+		_summary_label.text = _summary_text_cache
+		if nd.node_type != NodeDef.TYPE_SET_VAR and nd.node_type != NodeDef.TYPE_COMMAND:
+			_set_fallback_style(_summary_label, false)
 
 
 func _apply_port_label(lbl: Label, nd: NodeDef, i: int) -> void:
@@ -585,24 +806,31 @@ func _port_color_for_type(node_type: String) -> Color:
 	return EvaEditorTheme.PORT_COLOR_FLOW
 
 
+func _format_speech_speaker(nd: NodeDef, project: StoryProject) -> String:
+	var spk_name: String = nd.actor_id
+	if project != null:
+		var actor: ActorDef = project.get_actor(nd.actor_id)
+		if actor != null:
+			spk_name = actor.display_name
+	return spk_name if nd.emotion.is_empty() else "%s (%s)" % [spk_name, nd.emotion]
+
+
+func _format_speech_snippet(nd: NodeDef) -> String:
+	var snippet: String = nd.get_text(preview_language).replace("\n", " ")
+	if snippet.length() > SNIPPET_MAX:
+		snippet = snippet.substr(0, SNIPPET_MAX - 1) + "…"
+	if snippet.is_empty():
+		snippet = tr("(empty text)")
+	return snippet
+
+
 func _build_summary_text(nd: NodeDef, project: StoryProject) -> String:
 	match nd.node_type:
 		NodeDef.TYPE_START:
 			return tr("Episode entry point")
 		NodeDef.TYPE_SPEECH:
-			var spk_name: String = nd.actor_id
-			if project != null:
-				var actor: ActorDef = project.get_actor(nd.actor_id)
-				if actor != null:
-					spk_name = actor.display_name
-			var header: String = (
-				spk_name if nd.emotion.is_empty() else "%s (%s)" % [spk_name, nd.emotion]
-			)
-			var snippet: String = nd.get_text(preview_language).replace("\n", " ")
-			if snippet.length() > SNIPPET_MAX:
-				snippet = snippet.substr(0, SNIPPET_MAX - 1) + "…"
-			if snippet.is_empty():
-				snippet = tr("(empty text)")
+			var header: String = _format_speech_speaker(nd, project)
+			var snippet: String = _format_speech_snippet(nd)
 			return "%s:\n%s" % [header, snippet]
 		NodeDef.TYPE_SET_VAR:
 			return "%s %s %s" % [nd.var_id, nd.op, nd.value]
