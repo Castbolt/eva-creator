@@ -260,6 +260,16 @@ func _make_data_list(node_name: String) -> ItemList:
 	return list
 
 
+func _make_inset_form(node_name: String) -> VBoxContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = node_name
+	panel.theme_type_variation = EvaEditorTheme.VAR_INSET_PANEL
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
+	panel.add_child(vbox)
+	return vbox
+
+
 func _build_episodes_tab() -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.name = "EpisodesPage"
@@ -279,24 +289,27 @@ func _build_episodes_tab() -> void:
 	var _c1: int = _ep_list.item_selected.connect(_on_ep_list_selected)
 	box.add_child(_ep_list)
 
+	var form: VBoxContainer = _make_inset_form("EpisodeForm")
+	box.add_child(form.get_parent())
+
 	_ep_id_edit = LineEdit.new()
 	_ep_id_edit.name = "EpisodeIdEdit"
 	_ep_id_edit.placeholder_text = "Episode ID"
-	box.add_child(_ep_id_edit)
+	form.add_child(_ep_id_edit)
 
 	_ep_title_edit = LineEdit.new()
 	_ep_title_edit.name = "EpisodeTitleEdit"
 	_ep_title_edit.placeholder_text = "Title"
-	box.add_child(_ep_title_edit)
+	form.add_child(_ep_title_edit)
 
 	_ep_error_lbl = Label.new()
 	_ep_error_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_ep_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ep_error_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
 	_ep_error_lbl.visible = false
-	box.add_child(_ep_error_lbl)
+	form.add_child(_ep_error_lbl)
 
-	box.add_child(
+	form.add_child(
 		_make_form_actions(
 			func() -> void:
 				var _ok: bool = _apply_save_episode(),
@@ -318,27 +331,30 @@ func _build_actors_tab() -> void:
 	var _c1: int = _actor_list.item_selected.connect(_on_actor_selected)
 	box.add_child(_actor_list)
 
+	var form: VBoxContainer = _make_inset_form("ActorForm")
+	box.add_child(form.get_parent())
+
 	_actor_id_edit = LineEdit.new()
 	_actor_id_edit.name = "ActorIdEdit"
 	_actor_id_edit.placeholder_text = "Actor ID (guest_01)"
-	box.add_child(_actor_id_edit)
+	form.add_child(_actor_id_edit)
 
 	_actor_name_edit = LineEdit.new()
 	_actor_name_edit.name = "ActorNameEdit"
 	_actor_name_edit.placeholder_text = "Display name"
-	box.add_child(_actor_name_edit)
+	form.add_child(_actor_name_edit)
 
 	_actor_emos_edit = LineEdit.new()
 	_actor_emos_edit.name = "ActorEmotionsEdit"
 	_actor_emos_edit.placeholder_text = "Emotions, comma-separated"
-	box.add_child(_actor_emos_edit)
+	form.add_child(_actor_emos_edit)
 
 	_actor_color_edit = LineEdit.new()
 	_actor_color_edit.name = "ActorColorEdit"
 	_actor_color_edit.placeholder_text = "Color (#7aa2c4)"
-	box.add_child(_actor_color_edit)
+	form.add_child(_actor_color_edit)
 
-	box.add_child(_make_form_actions(_on_save_actor, "Delete actor", _on_delete_actor))
+	form.add_child(_make_form_actions(_on_save_actor, "Delete actor", _on_delete_actor))
 
 
 func _build_variables_tab() -> void:
@@ -353,10 +369,13 @@ func _build_variables_tab() -> void:
 	var _c1: int = _var_list.item_selected.connect(_on_var_selected)
 	box.add_child(_var_list)
 
+	var form: VBoxContainer = _make_inset_form("VariableForm")
+	box.add_child(form.get_parent())
+
 	_var_id_edit = LineEdit.new()
 	_var_id_edit.name = "VarIdEdit"
 	_var_id_edit.placeholder_text = "Variable ID"
-	box.add_child(_var_id_edit)
+	form.add_child(_var_id_edit)
 
 	_var_type_opt = OptionButton.new()
 	_var_type_opt.name = "VarTypeOption"
@@ -365,14 +384,14 @@ func _build_variables_tab() -> void:
 	_var_type_opt.add_item(VarDef.TYPE_STRING)
 	_var_type_opt.add_item(VarDef.TYPE_INT)
 	_var_type_opt.add_item(VarDef.TYPE_BOOL)
-	box.add_child(_var_type_opt)
+	form.add_child(_var_type_opt)
 
 	_var_def_edit = LineEdit.new()
 	_var_def_edit.name = "VarDefaultEdit"
 	_var_def_edit.placeholder_text = "Default value"
-	box.add_child(_var_def_edit)
+	form.add_child(_var_def_edit)
 
-	box.add_child(_make_form_actions(_on_save_var, "Delete variable", _on_delete_var))
+	form.add_child(_make_form_actions(_on_save_var, "Delete variable", _on_delete_var))
 
 
 func _build_commands_tab() -> void:
@@ -387,36 +406,39 @@ func _build_commands_tab() -> void:
 	var _c1: int = _cmd_list.item_selected.connect(_on_cmd_selected)
 	box.add_child(_cmd_list)
 
+	var form: VBoxContainer = _make_inset_form("CommandForm")
+	box.add_child(form.get_parent())
+
 	_cmd_id_edit = LineEdit.new()
 	_cmd_id_edit.name = "CmdIdEdit"
 	_cmd_id_edit.placeholder_text = "Command ID (select_lens)"
-	box.add_child(_cmd_id_edit)
+	form.add_child(_cmd_id_edit)
 
 	_cmd_desc_edit = LineEdit.new()
 	_cmd_desc_edit.name = "CmdDescEdit"
 	_cmd_desc_edit.placeholder_text = "Description"
-	box.add_child(_cmd_desc_edit)
+	form.add_child(_cmd_desc_edit)
 
 	var mock_lbl: Label = Label.new()
 	mock_lbl.text = "Mock outputs (JSON array)"
 	mock_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	box.add_child(mock_lbl)
+	form.add_child(mock_lbl)
 
 	_cmd_mocks_edit = TextEdit.new()
 	_cmd_mocks_edit.name = "CmdMocksEdit"
 	_cmd_mocks_edit.custom_minimum_size = Vector2(0.0, 95.0)
 	_cmd_mocks_edit.placeholder_text = "[{\"label\": \"OK\", \"vars\": {}}]"
 	_cmd_mocks_edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	box.add_child(_cmd_mocks_edit)
+	form.add_child(_cmd_mocks_edit)
 
 	_cmd_error_lbl = Label.new()
 	_cmd_error_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_cmd_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cmd_error_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
 	_cmd_error_lbl.visible = false
-	box.add_child(_cmd_error_lbl)
+	form.add_child(_cmd_error_lbl)
 
-	box.add_child(
+	form.add_child(
 		_make_form_actions(
 			func() -> void:
 				var _ok: bool = _apply_save_cmd(),

@@ -18,12 +18,13 @@ const GRID_MAJOR: Color = Color("#252521")
 
 # Surface aliases (kept for compatibility across UI scripts)
 const BG_DARK: Color = BG_BASE
-const BG_CANVAS: Color = BG_BASE
+const BG_CANVAS: Color = BG_DEEP
 const BG_PANEL: Color = SURFACE
 const BG_CARD: Color = SURFACE
-const BG_CANVAS_TOOLBAR: Color = Color("#1E1E1BF5")
+const BG_CANVAS_TOOLBAR: Color = SURFACE_RAISED
 const BG_INPUT: Color = BG_DEEP
-const BG_STATUS: Color = BG_DEEP
+const BG_STATUS: Color = SURFACE_RAISED
+const BG_FOOTER: Color = BG_BASE
 const BG_RAISED: Color = SURFACE_RAISED
 const BG_POPUP: Color = SURFACE_RAISED
 const BG_TOOLTIP: Color = SURFACE_RAISED
@@ -32,9 +33,13 @@ const BG_SELECTED: Color = SURFACE_SELECTED
 const BG_PRESSED: Color = Color("#2E2E29")
 const BG_DISABLED_BORDER: Color = Color("#2C2C27")
 
-# Borders
+# Borders & Pass 3 contrast aliases (§0.1, no new hex values)
 const BORDER_SUBTLE: Color = Color("#33332E")
 const BORDER_STRONG: Color = Color("#6B6A61")
+const BORDER_ON_RAISED: Color = TEXT_FAINT
+const PRIMARY_HOVER_BORDER: Color = ACCENT_HOVER
+const SCROLL_GRABBER: Color = TEXT_FAINT
+const SCROLL_GRABBER_HOVER: Color = TEXT_MUTED
 
 # Text & icons (WCAG 2.1 AA verified)
 const TEXT_PRIMARY: Color = Color("#F3EFE6")
@@ -91,16 +96,27 @@ const FLASH_MODULATE: Color = Color(1.45, 1.45, 1.45)
 const BRAND_ACCENT: Color = Color("#F5C400")
 
 # Metrics (4 px grid, Industrial Foundry / Swiss Print geometry)
+const SP_4: int = 4
+const SP_8: int = 8
+const SP_12: int = 12
+const SP_16: int = 16
+const SP_24: int = 24
+const SP_32: int = 32
+const CONTROL_H: int = 32
+const CONTROL_H_SMALL: int = 28
+const TABSTRIP_H: int = 40
+const FOCUS_W: int = 2
+const FOCUS_OFFSET: int = 2
 const FONT_SIZE: int = 14
 const FONT_SIZE_SMALL: int = 12
 const FONT_SIZE_CAPS: int = 11
 const FONT_SIZE_BADGE: int = 10
 const FONT_SIZE_DIALOG_TITLE: int = 20
 const TOPBAR_H: int = 44
-const STATUSBAR_H: int = 26
-const ICON_BTN: int = 32
-const CANVAS_BTN: int = 30
-const INLINE_BTN: int = 28
+const STATUSBAR_H: int = 28
+const ICON_BTN: int = CONTROL_H
+const CANVAS_BTN: int = CONTROL_H_SMALL
+const INLINE_BTN: int = CONTROL_H_SMALL
 const ICON_SIZE: int = 18
 const ICON_SIZE_SMALL: int = 16
 const ICON_SIZE_STATUS: int = 14
@@ -115,6 +131,7 @@ const VAR_CANVAS_TOOL_BUTTON: StringName = &"CanvasToolButton"
 const VAR_INLINE_TOOL_BUTTON: StringName = &"InlineToolButton"
 const VAR_MENU_TEXT_BUTTON: StringName = &"MenuTextButton"
 const VAR_MENU_TOOL_BUTTON: StringName = &"MenuToolButton"
+const VAR_TOOLBAR_SELECT: StringName = &"ToolbarSelect"
 const VAR_STATUS_ITEM: StringName = &"StatusItem"
 const VAR_PRIMARY_BUTTON: StringName = &"PrimaryButton"
 const VAR_LINK_BUTTON: StringName = &"LinkTextButton"
@@ -123,6 +140,7 @@ const VAR_HINT_LABEL: StringName = &"HintLabel"
 const VAR_TOP_BAR: StringName = &"TopBarPanel"
 const VAR_STATUS_BAR: StringName = &"StatusBarPanel"
 const VAR_SIDE_PANEL: StringName = &"SidePanel"
+const VAR_INSET_PANEL: StringName = &"InsetPanel"
 const VAR_ICON_TABS: StringName = &"IconTabs"
 
 # Local SIL OFL 1.1 font bundle
@@ -402,7 +420,9 @@ static func build_theme() -> Theme:
 	theme.set_color("font_color", "TextEdit", TEXT_PRIMARY)
 	theme.set_color("font_placeholder_color", "TextEdit", TEXT_FAINT)
 	theme.set_color("font_color", "ItemList", TEXT_PRIMARY)
+	theme.set_color("font_hovered_color", "ItemList", TEXT_PRIMARY)
 	theme.set_color("font_selected_color", "ItemList", TEXT_PRIMARY)
+	theme.set_color("font_hovered_selected_color", "ItemList", TEXT_PRIMARY)
 	_set_icon_colors(theme, "Button")
 	theme.set_constant("icon_max_width", "Button", ICON_SIZE_SMALL)
 	theme.set_constant("h_separation", "Button", 6)
@@ -537,6 +557,34 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 	theme.set_color("icon_normal_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 	theme.set_color("icon_hover_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 
+	theme.set_type_variation(VAR_TOOLBAR_SELECT, &"OptionButton")
+	theme.set_stylebox("normal", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 5))
+	theme.set_stylebox(
+		"hover",
+		VAR_TOOLBAR_SELECT,
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_TOOLBAR_SELECT,
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+	)
+	theme.set_stylebox(
+		"hover_pressed",
+		VAR_TOOLBAR_SELECT,
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+	)
+	theme.set_stylebox("disabled", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 5))
+	theme.set_icon("arrow", VAR_TOOLBAR_SELECT, icon_sized("chevron-down", 12))
+	theme.set_constant("arrow_margin", VAR_TOOLBAR_SELECT, SP_8)
+	theme.set_constant("icon_max_width", VAR_TOOLBAR_SELECT, ICON_SIZE_SMALL)
+	theme.set_constant("h_separation", VAR_TOOLBAR_SELECT, SP_8)
+	theme.set_color("font_color", VAR_TOOLBAR_SELECT, TEXT_PRIMARY)
+	theme.set_color("font_hover_color", VAR_TOOLBAR_SELECT, TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", VAR_TOOLBAR_SELECT, TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", VAR_TOOLBAR_SELECT, TEXT_FAINT)
+	_set_icon_colors(theme, VAR_TOOLBAR_SELECT)
+
 	theme.set_type_variation(VAR_LINK_BUTTON, &"Button")
 	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		theme.set_stylebox(state_name, VAR_LINK_BUTTON, make_empty_box(2, 2))
@@ -550,14 +598,28 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 
 static func _add_panels(theme: Theme) -> void:
 	theme.set_type_variation(VAR_TOP_BAR, &"PanelContainer")
-	var top_sb: StyleBoxFlat = make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, 6, 0)
-	top_sb.border_color = BORDER_SUBTLE
+	var top_sb: StyleBoxFlat = make_flat_box(
+		SURFACE_RAISED,
+		Color.TRANSPARENT,
+		0,
+		RADIUS_PANEL,
+		SP_8,
+		0,
+	)
+	top_sb.border_color = BG_DEEP
 	top_sb.border_width_bottom = 1
 	theme.set_stylebox("panel", VAR_TOP_BAR, top_sb)
 
 	theme.set_type_variation(VAR_STATUS_BAR, &"PanelContainer")
-	var status_sb: StyleBoxFlat = make_flat_box(BG_STATUS, Color.TRANSPARENT, 0, RADIUS_PANEL, 8, 0)
-	status_sb.border_color = BORDER_SUBTLE
+	var status_sb: StyleBoxFlat = make_flat_box(
+		BG_STATUS,
+		Color.TRANSPARENT,
+		0,
+		RADIUS_PANEL,
+		SP_12,
+		0,
+	)
+	status_sb.border_color = BG_DEEP
 	status_sb.border_width_top = 1
 	theme.set_stylebox("panel", VAR_STATUS_BAR, status_sb)
 
@@ -566,6 +628,13 @@ static func _add_panels(theme: Theme) -> void:
 		"panel",
 		VAR_SIDE_PANEL,
 		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, 0, 0),
+	)
+
+	theme.set_type_variation(VAR_INSET_PANEL, &"PanelContainer")
+	theme.set_stylebox(
+		"panel",
+		VAR_INSET_PANEL,
+		make_flat_box(BG_BASE, BORDER_SUBTLE, 1, RADIUS_PANEL, SP_12, SP_12),
 	)
 
 
@@ -580,7 +649,7 @@ static func _add_labels(theme: Theme) -> void:
 
 
 static func _add_popups(theme: Theme) -> void:
-	var popup_sb: StyleBoxFlat = make_flat_box(BG_POPUP, BORDER_STRONG, 1, RADIUS_PANEL, 4, 4)
+	var popup_sb: StyleBoxFlat = make_flat_box(BG_POPUP, BORDER_SUBTLE, 1, RADIUS_PANEL, 4, 4)
 	theme.set_stylebox("panel", "PopupMenu", popup_sb)
 	theme.set_stylebox(
 		"hover",
@@ -605,7 +674,7 @@ static func _add_popups(theme: Theme) -> void:
 	theme.set_icon("radio_checked", "PopupMenu", icon_sized("check", ICON_SIZE_SMALL))
 	theme.set_icon("submenu", "PopupMenu", icon_sized("chevron-right", ICON_SIZE_SMALL))
 
-	var tip_sb: StyleBoxFlat = make_flat_box(BG_TOOLTIP, BORDER_STRONG, 1, RADIUS_PANEL, 9, 5)
+	var tip_sb: StyleBoxFlat = make_flat_box(BG_TOOLTIP, BORDER_ON_RAISED, 1, RADIUS_PANEL, 9, 5)
 	theme.set_stylebox("panel", "TooltipPanel", tip_sb)
 	theme.set_font_size("font_size", "TooltipLabel", FONT_SIZE_SMALL)
 	theme.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
@@ -656,8 +725,15 @@ static func _add_tabs(theme: Theme) -> void:
 		theme.set_color("icon_unselected_color", type_name, ICON_NORMAL)
 		theme.set_color("icon_hovered_color", type_name, ICON_HOVER)
 		theme.set_constant("icon_max_width", type_name, ICON_SIZE)
-	var bar_sb: StyleBoxFlat = make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, 0, 0)
-	bar_sb.border_color = BORDER_SUBTLE
+	var bar_sb: StyleBoxFlat = make_flat_box(
+		SURFACE_RAISED,
+		Color.TRANSPARENT,
+		0,
+		RADIUS_PANEL,
+		0,
+		0,
+	)
+	bar_sb.border_color = BG_DEEP
 	bar_sb.border_width_bottom = 1
 	theme.set_stylebox("tabbar_background", "TabContainer", bar_sb)
 
@@ -668,18 +744,18 @@ static func _add_tabs(theme: Theme) -> void:
 		0,
 		RADIUS_PANEL,
 		11,
-		8,
+		10,
 	)
 	icon_sel.border_color = ACCENT
 	icon_sel.border_width_bottom = 2
 	theme.set_stylebox("tab_selected", VAR_ICON_TABS, icon_sel)
-	theme.set_stylebox("tab_unselected", VAR_ICON_TABS, make_empty_box(11, 8))
+	theme.set_stylebox("tab_unselected", VAR_ICON_TABS, make_empty_box(11, 10))
 	theme.set_stylebox(
 		"tab_hovered",
 		VAR_ICON_TABS,
-		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 11, 8),
+		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 11, 10),
 	)
-	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 8))
+	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 10))
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
 
 
@@ -698,7 +774,7 @@ static func _add_graph(theme: Theme) -> void:
 	theme.set_color("grid_major", "GraphEdit", GRID_MAJOR)
 	var menu_sb: StyleBoxFlat = make_flat_box(
 		BG_CANVAS_TOOLBAR,
-		BORDER_STRONG,
+		BORDER_SUBTLE,
 		1,
 		RADIUS_PANEL,
 		4,
@@ -740,7 +816,7 @@ static func _add_misc(theme: Theme) -> void:
 	theme.set_stylebox("separator", "HSeparator", hsep)
 	theme.set_constant("separation", "HSeparator", 9)
 	var split_grabber: StyleBoxFlat = make_flat_box(
-		BORDER_SUBTLE,
+		BG_DEEP,
 		Color.TRANSPARENT,
 		0,
 		RADIUS_PANEL,

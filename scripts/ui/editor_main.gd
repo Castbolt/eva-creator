@@ -1331,7 +1331,7 @@ func _parse_cli_mcp_port() -> int:
 func _build_layout() -> void:
 	var bg: ColorRect = ColorRect.new()
 	bg.name = "Background"
-	bg.color = EvaEditorTheme.BG_DARK
+	bg.color = EvaEditorTheme.BG_DEEP
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -1567,6 +1567,7 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 
 	_lang_opt = OptionButton.new()
 	_lang_opt.name = "ScenarioLanguageOption"
+	_lang_opt.theme_type_variation = EvaEditorTheme.VAR_TOOLBAR_SELECT
 	var lang_icon: Texture2D = EvaEditorTheme.icon_sized(
 		"languages",
 		EvaEditorTheme.ICON_SIZE_SMALL,

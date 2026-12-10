@@ -22,6 +22,7 @@ func _run() -> void:
 	_expect(packed != null, "scene: editor_main.tscn loads")
 	if packed != null:
 		await _test_step2_ports_wires_hotzone(packed)
+		await _test_step3_tokens_and_surfaces(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -429,6 +430,280 @@ func _test_step2_ports_wires_hotzone(packed: PackedScene) -> void:
 
 	ed.queue_free()
 	await process_frame
+
+
+func _test_step3_tokens_and_surfaces(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step3.cfg")
+	var theme: Theme = ed.theme
+	_expect(theme != null, "step3: editor theme exists")
+
+	# 1. §2.1 & §0.1 Pass 3 aliases (no new hex values)
+	_expect(EvaEditorTheme.BG_CANVAS == EvaEditorTheme.BG_DEEP, "step3: BG_CANVAS == BG_DEEP")
+	_expect(
+		EvaEditorTheme.BG_CANVAS_TOOLBAR == EvaEditorTheme.SURFACE_RAISED,
+		"step3: BG_CANVAS_TOOLBAR == SURFACE_RAISED (opaque)",
+	)
+	_expect(
+		EvaEditorTheme.BG_STATUS == EvaEditorTheme.SURFACE_RAISED,
+		"step3: BG_STATUS == SURFACE_RAISED",
+	)
+	_expect(EvaEditorTheme.BG_FOOTER == EvaEditorTheme.BG_BASE, "step3: BG_FOOTER == BG_BASE")
+	_expect(
+		EvaEditorTheme.PRIMARY_HOVER_BORDER == EvaEditorTheme.ACCENT_HOVER,
+		"step3: PRIMARY_HOVER_BORDER == ACCENT_HOVER",
+	)
+	_expect(
+		EvaEditorTheme.SCROLL_GRABBER == EvaEditorTheme.TEXT_FAINT,
+		"step3: SCROLL_GRABBER == TEXT_FAINT",
+	)
+	_expect(
+		EvaEditorTheme.SCROLL_GRABBER_HOVER == EvaEditorTheme.TEXT_MUTED,
+		"step3: SCROLL_GRABBER_HOVER == TEXT_MUTED",
+	)
+	_expect(
+		EvaEditorTheme.BORDER_ON_RAISED == EvaEditorTheme.TEXT_FAINT,
+		"step3: BORDER_ON_RAISED == TEXT_FAINT",
+	)
+	_expect(EvaEditorTheme.STATUSBAR_H == 28, "step3: STATUSBAR_H == 28")
+	_expect(EvaEditorTheme.CANVAS_BTN == 28, "step3: CANVAS_BTN == 28")
+	_expect(EvaEditorTheme.TABSTRIP_H == 40, "step3: TABSTRIP_H == 40")
+
+	# 2. §3 Surface roles and 1 px BG_DEEP seams
+	var bg_rect: ColorRect = ed.find_child("Background", false, false) as ColorRect
+	_expect(
+		bg_rect != null and bg_rect.color == EvaEditorTheme.BG_DEEP,
+		"step3: Background ColorRect == BG_DEEP",
+	)
+
+	var ge_panel: StyleBoxFlat = theme.get_stylebox("panel", "GraphEdit") as StyleBoxFlat
+	var ge_focus: StyleBoxFlat = theme.get_stylebox("panel_focus", "GraphEdit") as StyleBoxFlat
+	_expect(
+		ge_panel != null and ge_panel.bg_color == EvaEditorTheme.BG_DEEP,
+		"step3: GraphEdit.panel.bg_color == BG_DEEP",
+	)
+	_expect(
+		ge_focus != null and ge_focus.bg_color == EvaEditorTheme.BG_DEEP,
+		"step3: GraphEdit.panel_focus.bg_color == BG_DEEP",
+	)
+
+	var menu_panel: StyleBoxFlat = theme.get_stylebox("menu_panel", "GraphEdit") as StyleBoxFlat
+	_expect(
+		menu_panel != null and menu_panel.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and menu_panel.border_color == EvaEditorTheme.BORDER_SUBTLE,
+		"step3: GraphEdit.menu_panel is opaque SURFACE_RAISED with BORDER_SUBTLE",
+	)
+
+	var top_sb: StyleBoxFlat = theme.get_stylebox("panel", EvaEditorTheme.VAR_TOP_BAR) as StyleBoxFlat
+	_expect(
+		top_sb != null and top_sb.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and top_sb.border_width_bottom == 1 and top_sb.border_color == EvaEditorTheme.BG_DEEP,
+		"step3: TopBarPanel is SURFACE_RAISED with 1 px BG_DEEP bottom seam",
+	)
+
+	var status_bar: EvaStatusBar = ed.find_child("StatusBar", true, false) as EvaStatusBar
+	var status_sb: StyleBoxFlat = (
+		theme.get_stylebox("panel", EvaEditorTheme.VAR_STATUS_BAR) as StyleBoxFlat
+	)
+	_expect(
+		status_bar != null and roundi(status_bar.custom_minimum_size.y) == 28
+		and status_bar.size.y >= 28.0,
+		"step3: StatusBarPanel height is 28",
+	)
+	_expect(
+		status_sb != null and status_sb.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and status_sb.border_width_top == 1 and status_sb.border_color == EvaEditorTheme.BG_DEEP,
+		"step3: StatusBarPanel is SURFACE_RAISED with 1 px BG_DEEP top seam",
+	)
+
+	var tabbar_sb: StyleBoxFlat = (
+		theme.get_stylebox("tabbar_background", "TabContainer") as StyleBoxFlat
+	)
+	_expect(
+		tabbar_sb != null and tabbar_sb.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and tabbar_sb.border_width_bottom == 1 and tabbar_sb.border_color == EvaEditorTheme.BG_DEEP,
+		"step3: TabContainer.tabbar_background is SURFACE_RAISED with 1 px BG_DEEP seam",
+	)
+
+	var split_sb: StyleBoxFlat = (
+		theme.get_stylebox("split_bar_background", "HSplitContainer") as StyleBoxFlat
+	)
+	_expect(
+		split_sb != null and split_sb.bg_color == EvaEditorTheme.BG_DEEP
+		and theme.get_constant("separation", "HSplitContainer") == 1
+		and theme.get_constant("minimum_grab_thickness", "HSplitContainer") == 8,
+		"step3: HSplitContainer split_bar_background is 1 px BG_DEEP with 8 px grab thickness",
+	)
+
+	var ep_form: PanelContainer = ed.find_child("EpisodeForm", true, false) as PanelContainer
+	var ep_form_sb: StyleBoxFlat = (
+		ep_form.get_theme_stylebox("panel") as StyleBoxFlat if ep_form != null else null
+	)
+	_expect(
+		ep_form != null and ep_form_sb != null and ep_form_sb.bg_color == EvaEditorTheme.BG_BASE,
+		"step3: Left panel EpisodeForm sits on L2 BG_BASE",
+	)
+
+	var popup_sb: StyleBoxFlat = theme.get_stylebox("panel", "PopupMenu") as StyleBoxFlat
+	var tip_sb: StyleBoxFlat = theme.get_stylebox("panel", "TooltipPanel") as StyleBoxFlat
+	_expect(
+		popup_sb != null and popup_sb.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and popup_sb.border_color != EvaEditorTheme.BORDER_STRONG,
+		"step3: PopupMenu.panel avoids BORDER_STRONG on SURFACE_RAISED",
+	)
+	_expect(
+		tip_sb != null and tip_sb.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and tip_sb.border_color == EvaEditorTheme.BORDER_ON_RAISED,
+		"step3: TooltipPanel.panel uses BORDER_ON_RAISED on SURFACE_RAISED",
+	)
+
+	# 3. Tree-walk check: BORDER_STRONG must never touch an immediately adjacent SURFACE_RAISED.
+	# First validate the detector itself on synthetic controls (violation, intermediate surface,
+	# and contextual BORDER_ON_RAISED).
+	var probe_root: PanelContainer = PanelContainer.new()
+	probe_root.theme = theme
+	probe_root.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE_RAISED, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
+	var bad_edit: LineEdit = LineEdit.new()
+	bad_edit.name = "BadStrongOnRaised"
+	probe_root.add_child(bad_edit)
+	var good_mid: PanelContainer = PanelContainer.new()
+	good_mid.name = "IntermediateSurface"
+	good_mid.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
+	var ok_nested: LineEdit = LineEdit.new()
+	ok_nested.name = "StrongInsideSurface"
+	good_mid.add_child(ok_nested)
+	probe_root.add_child(good_mid)
+	var ok_contextual: LineEdit = LineEdit.new()
+	ok_contextual.name = "ContextualOnRaised"
+	ok_contextual.add_theme_stylebox_override(
+		"normal",
+		EvaEditorTheme.make_flat_box(
+			EvaEditorTheme.BG_INPUT,
+			EvaEditorTheme.BORDER_ON_RAISED,
+			1,
+			EvaEditorTheme.RADIUS,
+			8,
+			5,
+		),
+	)
+	probe_root.add_child(ok_contextual)
+	root.add_child(probe_root)
+	await process_frame
+	var probe_hits: Array[String] = _collect_border_strong_on_raised(probe_root)
+	_expect(
+		probe_hits.size() == 1 and probe_hits[0].contains("BadStrongOnRaised"),
+		"step3: tree-walk catches direct BORDER_STRONG on raised, allows intermediate surface & BORDER_ON_RAISED (got %s)"
+		% str(probe_hits),
+	)
+	probe_root.queue_free()
+	await process_frame
+
+	# Now walk the entire live EditorMain tree (including Settings and About dialogs)
+	var live_violations: Array[String] = _collect_border_strong_on_raised(ed)
+	_expect(
+		live_violations.is_empty(),
+		"step3: zero BORDER_STRONG controls directly on SURFACE_RAISED in live editor (%s)"
+		% ", ".join(live_violations),
+	)
+
+	ed.queue_free()
+	await process_frame
+
+
+func _collect_border_strong_on_raised(root_node: Node) -> Array[String]:
+	var violations: Array[String] = []
+	_walk_border_strong(root_node, violations)
+	return violations
+
+
+func _walk_border_strong(node: Node, violations: Array[String]) -> void:
+	if node is Control:
+		var ctrl: Control = node as Control
+		var sb_name: StringName = _resting_stylebox_name(ctrl)
+		if not sb_name.is_empty():
+			var sb: StyleBox = ctrl.get_theme_stylebox(sb_name)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				var has_border: bool = (
+					flat.border_width_left > 0 or flat.border_width_right > 0
+					or flat.border_width_top > 0 or flat.border_width_bottom > 0
+				)
+				if has_border and flat.border_color == EvaEditorTheme.BORDER_STRONG:
+					var behind: Color = _nearest_painted_surface(ctrl)
+					if behind == EvaEditorTheme.SURFACE_RAISED:
+						violations.append("%s (%s)" % [String(ctrl.name), ctrl.get_class()])
+	for child: Node in node.get_children():
+		_walk_border_strong(child, violations)
+
+
+func _resting_stylebox_name(ctrl: Control) -> StringName:
+	if ctrl is LineEdit or ctrl is TextEdit:
+		return &"normal"
+	if ctrl is OptionButton or ctrl is MenuButton or ctrl is Button:
+		return &"normal"
+	if ctrl is PanelContainer or ctrl is Panel:
+		return &"panel"
+	return &""
+
+
+func _nearest_painted_surface(ctrl: Control) -> Color:
+	var child_ref: Node = ctrl
+	var cur: Node = ctrl.get_parent()
+	while cur != null:
+		if cur is ColorRect:
+			var cr: ColorRect = cur as ColorRect
+			if cr.color.a > 0.01:
+				return cr.color
+		elif cur is TabContainer:
+			var tc: TabContainer = cur as TabContainer
+			var sb_key: StringName = (
+				&"tabbar_background" if child_ref == tc.get_tab_bar() else &"panel"
+			)
+			var sb: StyleBox = tc.get_theme_stylebox(sb_key)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if flat.draw_center and flat.bg_color.a > 0.01:
+					return flat.bg_color
+		elif cur is GraphNode:
+			var gn: GraphNode = cur as GraphNode
+			var sb_key: StringName = (
+				&"titlebar" if child_ref == gn.get_titlebar_hbox() else &"panel"
+			)
+			var sb: StyleBox = gn.get_theme_stylebox(sb_key)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if flat.draw_center and flat.bg_color.a > 0.01:
+					return flat.bg_color
+		elif cur is PanelContainer or cur is Panel or cur is GraphEdit:
+			var sb: StyleBox = (cur as Control).get_theme_stylebox("panel")
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if flat.draw_center and flat.bg_color.a > 0.01:
+					return flat.bg_color
+		elif cur is AcceptDialog:
+			var dlg: AcceptDialog = cur as AcceptDialog
+			var sb: StyleBox = dlg.get_theme_stylebox("panel")
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				if flat.draw_center and flat.bg_color.a > 0.01:
+					return flat.bg_color
+		# Check for a full-rect Background ColorRect placed as an earlier sibling of child_ref.
+		if cur is Control:
+			for sib: Node in cur.get_children():
+				if sib == child_ref:
+					break
+				if sib is ColorRect and sib.name == "Background":
+					var bg: ColorRect = sib as ColorRect
+					if bg.color.a > 0.01:
+						return bg.color
+		child_ref = cur
+		cur = cur.get_parent()
+	return Color.TRANSPARENT
 
 
 func _assert_port_states_match_connections(ge: EvaGraphEdit, ctx: String) -> void:
