@@ -1253,9 +1253,18 @@ func _effective_ui_scale() -> float:
 
 
 func _apply_ui_scale() -> void:
+	var ui_scale: float = 1.0 if _is_headless() else _effective_ui_scale()
+	apply_toggle_icon_scale(ui_scale)
 	if _is_headless():
 		return
-	get_window().content_scale_factor = _effective_ui_scale()
+	get_window().content_scale_factor = ui_scale
+
+
+## Redraws the procedural toggle / checkbox icons at `ui_scale` device px per logical px so they
+## stay sharp at 1.25 / 1.5 / 2 (QA Pass 4 B-02); called on every UI scale change.
+func apply_toggle_icon_scale(ui_scale: float) -> void:
+	if theme != null:
+		EvaEditorTheme.apply_toggle_icons(theme, ui_scale)
 
 
 func _apply_window_settings() -> void:

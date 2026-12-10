@@ -803,9 +803,13 @@ func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
 		var on_tex: Texture2D = t_built.get_icon("checked", "CheckButton")
 		var want_w: int = roundi(36.0 * sc)
 		var want_h: int = roundi(20.0 * sc)
+		# Drawn at want_w x want_h device px, laid out at 36x20 logical (B-02).
 		_expect(
-			off_tex != null and off_tex.get_width() == want_w and off_tex.get_height() == want_h,
-			"step4: CheckButton unchecked size is %dx%d at %.1fx" % [want_w, want_h, sc],
+			off_tex != null and off_tex.get_image().get_width() == want_w
+			and off_tex.get_image().get_height() == want_h
+			and off_tex.get_size() == Vector2(EvaEditorTheme.TOGGLE_ICON_SIZE),
+			"step4: CheckButton unchecked bitmap is %dx%d, logical 36x20 at %.1fx"
+			% [want_w, want_h, sc],
 		)
 		if off_tex != null and on_tex != null:
 			var off_img: Image = off_tex.get_image()
@@ -829,9 +833,11 @@ func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
 		var cb_on: Texture2D = t_built.get_icon("checked", "CheckBox")
 		var cb_px: int = roundi(16.0 * sc)
 		_expect(
-			cb_off != null and cb_off.get_width() == cb_px and cb_off.get_height() == cb_px
-			and cb_on != null and cb_on.get_width() == cb_px and cb_on.get_height() == cb_px,
-			"step4: CheckBox icons are %dx%d at %.1fx" % [cb_px, cb_px, sc],
+			cb_off != null and cb_off.get_image().get_size() == Vector2i(cb_px, cb_px)
+			and cb_on != null and cb_on.get_image().get_size() == Vector2i(cb_px, cb_px)
+			and cb_off.get_size() == Vector2(EvaEditorTheme.CHECK_ICON_SIZE)
+			and cb_on.get_size() == Vector2(EvaEditorTheme.CHECK_ICON_SIZE),
+			"step4: CheckBox bitmaps are %dx%d, logical 16x16 at %.1fx" % [cb_px, cb_px, sc],
 		)
 		if cb_off != null and cb_on != null:
 			var cb_off_img: Image = cb_off.get_image()
@@ -2141,6 +2147,38 @@ func _test_step11_incompatible_port_and_toggle_hover(packed: PackedScene) -> voi
 	sw.mouse_entered.emit()
 	_expect(not sw.has_theme_icon_override("unchecked"), "step11: disabled toggle ignores hover")
 	sw.queue_free()
+
+	# QA Pass 4 B-02: the editor redraws toggle / checkbox bitmaps for the live UI scale, and a
+	# toggle hovered while the scale changes swaps its hover icon for the rebuilt one.
+	var mcp_sw: CheckButton = (
+		ed.get_settings_dialog().find_child("McpServerToggle", true, false) as CheckButton
+	)
+	mcp_sw.mouse_entered.emit()
+	for ui_scale: float in [1.5, 2.0, 1.25, 1.0]:
+		ed.apply_toggle_icon_scale(ui_scale)
+		await process_frame
+		var want: Vector2i = Vector2i(roundi(36.0 * ui_scale), roundi(20.0 * ui_scale))
+		var t_off: Texture2D = ed.theme.get_icon("unchecked", "CheckButton")
+		var t_box: Texture2D = ed.theme.get_icon("checked", "CheckBox")
+		var hover_tex: Texture2D = mcp_sw.get_theme_icon("unchecked")
+		var box_px: int = roundi(16.0 * ui_scale)
+		_expect(
+			t_off.get_image().get_size() == want and t_off.get_size() == Vector2(36, 20)
+			and t_box.get_image().get_size() == Vector2i(box_px, box_px)
+			and t_box.get_size() == Vector2(16, 16),
+			"B-02: toggle %s / checkbox %d px bitmaps at UI scale %.2f (got %s / %s)"
+			% [want, box_px, ui_scale, t_off.get_image().get_size(), t_box.get_image().get_size()],
+		)
+		_expect(
+			hover_tex == ed.theme.get_icon(EvaEditorTheme.ICON_UNCHECKED_HOVER, "CheckButton")
+			and hover_tex.get_image().get_size() == want,
+			"B-02: hovered toggle shows the rebuilt hover icon at UI scale %.2f" % ui_scale,
+		)
+	mcp_sw.mouse_exited.emit()
+	_expect(
+		mcp_sw.get_theme_icon("unchecked") == ed.theme.get_icon("unchecked", "CheckButton"),
+		"B-02: toggle returns to the current-scale icon after hover",
+	)
 
 	ed.queue_free()
 	await process_frame

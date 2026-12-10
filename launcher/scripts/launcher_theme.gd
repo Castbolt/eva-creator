@@ -44,6 +44,9 @@ const ACCENT_FILL_HOVER: Color = Color("#497269")
 ## Custom theme icon names for the toggle / checkbox hover state (see enable_toggle_hover).
 const ICON_CHECKED_HOVER: StringName = &"checked_hover"
 const ICON_UNCHECKED_HOVER: StringName = &"unchecked_hover"
+## Logical sizes of the procedural toggle track and checkbox (device size = logical x UI scale).
+const TOGGLE_ICON_SIZE: Vector2i = Vector2i(36, 20)
+const CHECK_ICON_SIZE: Vector2i = Vector2i(16, 16)
 const ACCENT_FILL_PRESSED: Color = Color("#32514A")
 const ACCENT_STRONG: Color = ACCENT_FILL
 
@@ -303,6 +306,7 @@ static func _check_border(on: bool, hover: bool) -> Color:
 static func enable_toggle_hover(btn: Button) -> void:
 	var _entered: int = btn.mouse_entered.connect(_apply_toggle_hover.bind(btn, true))
 	var _exited: int = btn.mouse_exited.connect(_apply_toggle_hover.bind(btn, false))
+	var _themed: int = btn.theme_changed.connect(_refresh_toggle_hover.bind(btn))
 
 
 static func _apply_toggle_hover(btn: Button, hovered: bool) -> void:
@@ -312,6 +316,63 @@ static func _apply_toggle_hover(btn: Button, hovered: bool) -> void:
 	else:
 		btn.remove_theme_icon_override("checked")
 		btn.remove_theme_icon_override("unchecked")
+
+
+## A rebuilt theme (UI scale change under the pointer) must replace hover icons that are still
+## applied as overrides; compare first, since setting an override emits theme_changed again.
+static func _refresh_toggle_hover(btn: Button) -> void:
+	if not btn.has_theme_icon_override("checked"):
+		return
+	var on_hover: Texture2D = btn.get_theme_icon(ICON_CHECKED_HOVER)
+	var off_hover: Texture2D = btn.get_theme_icon(ICON_UNCHECKED_HOVER)
+	if btn.get_theme_icon("checked") != on_hover:
+		btn.add_theme_icon_override("checked", on_hover)
+	if btn.get_theme_icon("unchecked") != off_hover:
+		btn.add_theme_icon_override("unchecked", off_hover)
+
+
+## Wraps a toggle / checkbox image drawn at `scale` (device px) in a texture that reports its
+## logical size, so Button lays it out at 36x20 / 16x16 and the window content scale maps it
+## 1:1 to device pixels instead of stretching a 1x bitmap (QA Pass 4 B-02).
+static func _logical_sized(img: Image, logical: Vector2i) -> ImageTexture:
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	if img.get_size() != logical:
+		tex.set_size_override(logical)
+	return tex
+
+
+## Rebuilds the toggle / checkbox icons of `target` for the UI scale (device px per logical px).
+## Controls using `target` pick them up through the theme change; toggles that show a hover icon
+## re-read it (enable_toggle_hover).
+static func apply_toggle_icons(target: Theme, ui_scale: float) -> void:
+	var toggle_on: ImageTexture = make_toggle_icon(true, false, ui_scale)
+	var toggle_off: ImageTexture = make_toggle_icon(false, false, ui_scale)
+	var toggle_on_dis: ImageTexture = make_toggle_icon(true, true, ui_scale)
+	var toggle_off_dis: ImageTexture = make_toggle_icon(false, true, ui_scale)
+	target.set_icon("checked", "CheckButton", toggle_on)
+	target.set_icon("unchecked", "CheckButton", toggle_off)
+	target.set_icon("checked_disabled", "CheckButton", toggle_on_dis)
+	target.set_icon("unchecked_disabled", "CheckButton", toggle_off_dis)
+	target.set_icon("checked_mirrored", "CheckButton", toggle_on)
+	target.set_icon("unchecked_mirrored", "CheckButton", toggle_off)
+	target.set_icon("checked_disabled_mirrored", "CheckButton", toggle_on_dis)
+	target.set_icon("unchecked_disabled_mirrored", "CheckButton", toggle_off_dis)
+	target.set_icon("checked", "CheckBox", make_check_icon(true, false, ui_scale))
+	target.set_icon("unchecked", "CheckBox", make_check_icon(false, false, ui_scale))
+	target.set_icon("checked_disabled", "CheckBox", make_check_icon(true, true, ui_scale))
+	target.set_icon("unchecked_disabled", "CheckBox", make_check_icon(false, true, ui_scale))
+	target.set_icon(
+		ICON_CHECKED_HOVER,
+		"CheckButton",
+		make_toggle_icon(true, false, ui_scale, true),
+	)
+	target.set_icon(
+		ICON_UNCHECKED_HOVER,
+		"CheckButton",
+		make_toggle_icon(false, false, ui_scale, true),
+	)
+	target.set_icon(ICON_CHECKED_HOVER, "CheckBox", make_check_icon(true, false, ui_scale, true))
+	target.set_icon(ICON_UNCHECKED_HOVER, "CheckBox", make_check_icon(false, false, ui_scale, true))
 
 
 static func make_toggle_icon(
@@ -337,7 +398,7 @@ static func make_toggle_icon(
 	var knob_x: int = (w - inset - knob) if on else inset
 	var knob_y: int = roundi(float(h - knob) * 0.5)
 	img.fill_rect(Rect2i(knob_x, knob_y, knob, knob), knob_col)
-	return ImageTexture.create_from_image(img)
+	return _logical_sized(img, TOGGLE_ICON_SIZE)
 
 
 ## Procedural square CheckBox icon (16x16 at 1x) synced with EvaEditorTheme.
@@ -384,7 +445,7 @@ static func make_check_icon(
 							1.0,
 						)
 						img.set_pixel(dx, dy, out_col)
-	return ImageTexture.create_from_image(img)
+	return _logical_sized(img, CHECK_ICON_SIZE)
 
 
 static func build_theme(ui_scale: float = 1.0) -> Theme:
@@ -585,30 +646,7 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	# 36x20 toggle track. 0 = no limit, the generated textures are drawn at their own size.
 	built.set_constant("icon_max_width", "CheckBox", 0)
 	built.set_constant("icon_max_width", "CheckButton", 0)
-	var toggle_on: ImageTexture = make_toggle_icon(true, false, ui_scale)
-	var toggle_off: ImageTexture = make_toggle_icon(false, false, ui_scale)
-	var toggle_on_dis: ImageTexture = make_toggle_icon(true, true, ui_scale)
-	var toggle_off_dis: ImageTexture = make_toggle_icon(false, true, ui_scale)
-	built.set_icon("checked", "CheckButton", toggle_on)
-	built.set_icon("unchecked", "CheckButton", toggle_off)
-	built.set_icon("checked_disabled", "CheckButton", toggle_on_dis)
-	built.set_icon("unchecked_disabled", "CheckButton", toggle_off_dis)
-	built.set_icon("checked_mirrored", "CheckButton", toggle_on)
-	built.set_icon("unchecked_mirrored", "CheckButton", toggle_off)
-	built.set_icon("checked_disabled_mirrored", "CheckButton", toggle_on_dis)
-	built.set_icon("unchecked_disabled_mirrored", "CheckButton", toggle_off_dis)
-	built.set_icon("checked", "CheckBox", make_check_icon(true, false, ui_scale))
-	built.set_icon("unchecked", "CheckBox", make_check_icon(false, false, ui_scale))
-	built.set_icon("checked_disabled", "CheckBox", make_check_icon(true, true, ui_scale))
-	built.set_icon("unchecked_disabled", "CheckBox", make_check_icon(false, true, ui_scale))
-	built.set_icon(ICON_CHECKED_HOVER, "CheckButton", make_toggle_icon(true, false, ui_scale, true))
-	built.set_icon(
-		ICON_UNCHECKED_HOVER,
-		"CheckButton",
-		make_toggle_icon(false, false, ui_scale, true),
-	)
-	built.set_icon(ICON_CHECKED_HOVER, "CheckBox", make_check_icon(true, false, ui_scale, true))
-	built.set_icon(ICON_UNCHECKED_HOVER, "CheckBox", make_check_icon(false, false, ui_scale, true))
+	apply_toggle_icons(built, ui_scale)
 	built.set_color("font_color", "Label", TEXT_PRIMARY)
 	built.set_color("default_color", "RichTextLabel", TEXT_PRIMARY)
 	built.set_stylebox("normal", "RichTextLabel", make_empty_box(0, 0))

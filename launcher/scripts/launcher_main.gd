@@ -107,7 +107,8 @@ func _ready() -> void:
 		_emulate_headless_viewport()
 	else:
 		_apply_window_settings()
-	theme = LauncherTheme.build_theme()
+	# Toggle / checkbox bitmaps are drawn at the window content scale (QA Pass 4 B-02).
+	theme = LauncherTheme.build_theme(_ui_scale())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_installer = LauncherInstaller.new()
 	_installer.name = "Installer"

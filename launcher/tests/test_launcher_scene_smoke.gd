@@ -263,6 +263,22 @@ func _test_castbolt_theme(main: LauncherMain) -> void:
 				yellow_hits.append("%s.color.%s" % [type_name, col_name])
 	_expect(yellow_hits.is_empty(), "Castbolt launcher: zero Safety Yellow in working theme")
 	_expect(shadow_hits.is_empty(), "Castbolt launcher: zero drop shadows in working theme")
+	# QA Pass 4 B-02: toggle / checkbox bitmaps follow the UI scale, layout size stays logical.
+	for ui_scale: float in [1.0, 1.5, 2.0]:
+		var scaled: Theme = LauncherTheme.build_theme(ui_scale)
+		var tog: Texture2D = scaled.get_icon("unchecked", "CheckButton")
+		var tog_hover: Texture2D = scaled.get_icon(LauncherTheme.ICON_CHECKED_HOVER, "CheckButton")
+		var box: Texture2D = scaled.get_icon("checked", "CheckBox")
+		var want: Vector2i = Vector2i(roundi(36.0 * ui_scale), roundi(20.0 * ui_scale))
+		var box_px: int = roundi(16.0 * ui_scale)
+		_expect(
+			tog.get_image().get_size() == want and tog.get_size() == Vector2(36, 20)
+			and tog_hover.get_image().get_size() == want
+			and box.get_image().get_size() == Vector2i(box_px, box_px)
+			and box.get_size() == Vector2(16, 16),
+			"B-02 launcher: toggle %s / checkbox %d px bitmaps at UI scale %.1f"
+			% [want, box_px, ui_scale],
+		)
 
 	# Pass 3 Step 4 mirrored theme & icon checks
 	_expect(
