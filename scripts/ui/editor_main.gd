@@ -894,6 +894,7 @@ func mcp_on_connection_changed(
 						StringName(_node_id_to_graph_name[to_node]),
 						to_port,
 					)
+					_refresh_port_states()
 	_left_panel.refresh_all()
 	var action_lbl: String = "connect" if added else "disconnect"
 	push_history_checkpoint("MCP: %s %s -> %s" % [action_lbl, from_node, to_node])
@@ -980,6 +981,32 @@ func _sync_port_connections_visual(ep: EpisodeDef, from_node: String, from_port:
 					StringName(_node_id_to_graph_name[conn.to_node]),
 					conn.to_port,
 				)
+	_refresh_port_states()
+
+
+func _refresh_port_states() -> void:
+	if _graph_edit == null:
+		return
+	var connected_from: Dictionary[String, bool] = { }
+	var connected_to: Dictionary[String, bool] = { }
+	for entry: Dictionary in _graph_edit.get_connection_list():
+		var fn: String = EvaJsonUtil.get_str(entry, "from_node", "")
+		var fp: int = EvaJsonUtil.get_int(entry, "from_port", -1)
+		var tn: String = EvaJsonUtil.get_str(entry, "to_node", "")
+		var tp: int = EvaJsonUtil.get_int(entry, "to_port", -1)
+		if not fn.is_empty() and fp >= 0:
+			connected_from["%s:%d" % [fn, fp]] = true
+		if not tn.is_empty() and tp >= 0:
+			connected_to["%s:%d" % [tn, tp]] = true
+	for key_str: String in _graph_nodes.keys():
+		var gn: EvaGraphNode = _graph_nodes[key_str]
+		if gn == null or not is_instance_valid(gn):
+			continue
+		var gname: String = String(gn.name)
+		for p: int in range(gn.get_input_port_count()):
+			gn.set_port_connected(true, p, connected_to.has("%s:%d" % [gname, p]))
+		for p: int in range(gn.get_output_port_count()):
+			gn.set_port_connected(false, p, connected_from.has("%s:%d" % [gname, p]))
 
 
 func _rebuild_graph() -> void:
@@ -1010,6 +1037,7 @@ func _rebuild_graph() -> void:
 				StringName(_node_id_to_graph_name[conn.to_node]),
 				conn.to_port,
 			)
+	_refresh_port_states()
 
 
 func _select_graph_node(node_id: String) -> void:
@@ -2141,6 +2169,7 @@ func _on_disconnection_request(
 	if ep.remove_connection(from_id, from_port, to_id, to_port):
 		_reset_live_simulation()
 		_graph_edit.disconnect_node(from_node, from_port, to_node, to_port)
+		_refresh_port_states()
 		push_history_checkpoint(tr("Removed link %s -> %s") % [from_id, to_id])
 
 

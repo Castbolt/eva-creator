@@ -711,11 +711,20 @@ static func _add_graph(theme: Theme) -> void:
 		Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	)
 	theme.set_icon("zoom_reset", "GraphEdit", empty_reset)
-	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 22)
-	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 26)
+	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 12)
+	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 16)
+	theme.set_constant("connection_hover_thickness", "GraphEdit", 0)
+	theme.set_color("connection_rim_color", "GraphEdit", BG_DEEP)
+	theme.set_color("connection_hover_tint_color", "GraphEdit", Color(1.0, 1.0, 1.0, 0.15))
+	theme.set_color("connection_valid_target_tint_color", "GraphEdit", Color(ACCENT, 0.6))
 	theme.set_color("selection_fill", "GraphEdit", Color(ACCENT, 0.14))
 	theme.set_color("selection_stroke", "GraphEdit", Color(ACCENT, 0.85))
 	theme.set_color("activity", "GraphEdit", ACCENT)
+	var port_icon: ImageTexture = ImageTexture.create_from_image(
+		Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	)
+	theme.set_icon("port", "GraphNode", port_icon)
+	theme.set_constant("port_h_offset", "GraphNode", 0)
 
 
 static func _add_misc(theme: Theme) -> void:

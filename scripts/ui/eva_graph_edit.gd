@@ -30,6 +30,13 @@ const FIT_MAX_ZOOM: float = 1.0
 ## cannot fit them, so allow zooming further out for an overview.
 const MIN_ZOOM: float = 0.05
 const PORT_HIT_MARGIN_PX: float = 16.0
+const HOTZONE_OUTER_BASE: float = 16.0
+const HOTZONE_OUTER_MAX_GRAPH: float = 24.0
+const HOTZONE_INNER_BASE: float = 12.0
+const HOTZONE_INNER_MAX_GRAPH: float = 40.0
+const HOTZONE_MIN_HALF_H: float = 12.0
+const WIRE_THICKNESS_PX: float = 2.0
+const WIRE_CURVATURE: float = 0.5
 ## Below this canvas width the minimap is hidden even when the user enabled it.
 const MINIMAP_MIN_CANVAS_WIDTH: float = 900.0
 ## Add-menu order: digits 1..6 map to the first six types, START comes after a separator.
@@ -70,6 +77,13 @@ var _last_zoom_percent: int = -1
 var _minimap_intent: bool = false
 var _add_at_mouse: bool = false
 var _add_mouse_graph_pos: Vector2 = Vector2.ZERO
+var _drag_active: bool = false
+var _drag_from_node: StringName = &""
+var _drag_from_port: int = -1
+var _drag_from_output: bool = true
+var _hover_node: EvaGraphNode = null
+var _hover_left: bool = false
+var _hover_port: int = -1
 
 
 func _init() -> void:
@@ -83,6 +97,11 @@ func _ready() -> void:
 	show_minimap_button = false
 	show_zoom_buttons = true
 	minimap_enabled = false
+	connection_lines_thickness = WIRE_THICKNESS_PX
+	connection_lines_antialiased = true
+	connection_lines_curvature = WIRE_CURVATURE
+	var _cds: int = connection_drag_started.connect(_on_connection_drag_started)
+	var _cde: int = connection_drag_ended.connect(_on_connection_drag_ended)
 	var menu: HBoxContainer = get_menu_hbox()
 	menu.add_theme_constant_override("separation", 2)
 	# Godot 4.7 places a hidden Label before the three built-in zoom Buttons (out, reset, in).
@@ -269,8 +288,224 @@ func _sync_zoom_reset_label() -> void:
 	if pct != _last_zoom_percent:
 		_last_zoom_percent = pct
 		_zoom_reset_button.text = "%d%%" % pct
+		for child: Node in get_children():
+			if child is EvaGraphNode:
+				(child as EvaGraphNode).queue_redraw()
 	if _zoom_reset_button.icon != null:
 		_zoom_reset_button.icon = null
+
+
+## Hotzone B outer extent in graph units at zoom `z`: min(16 / min(z, 1), 24).
+static func hotzone_outer_graph(z: float) -> float:
+	return minf(HOTZONE_OUTER_BASE / clampf(z, 0.01, 1.0), HOTZONE_OUTER_MAX_GRAPH)
+
+
+## Hotzone B inner extent in graph units at zoom `z`: min(12 / min(z, 1), 40).
+static func hotzone_inner_graph(z: float) -> float:
+	return minf(HOTZONE_INNER_BASE / clampf(z, 0.01, 1.0), HOTZONE_INNER_MAX_GRAPH)
+
+
+## Hotzone B total on-screen width in logical pixels at zoom `z`.
+static func hotzone_screen_width(z: float) -> float:
+	var safe_z: float = maxf(z, 0.01)
+	return (hotzone_outer_graph(safe_z) + hotzone_inner_graph(safe_z)) * safe_z
+
+
+func _is_in_input_hotzone(in_node: Object, in_port: int, mouse_position: Vector2) -> bool:
+	return _is_in_port_hotzone(in_node, in_port, false, mouse_position)
+
+
+func _is_in_output_hotzone(in_node: Object, in_port: int, mouse_position: Vector2) -> bool:
+	return _is_in_port_hotzone(in_node, in_port, true, mouse_position)
+
+
+func _is_node_hover_valid(
+	from_node: StringName,
+	_from_port: int,
+	to_node: StringName,
+	_to_port: int,
+) -> bool:
+	return from_node != to_node
+
+
+func _is_in_port_hotzone(
+	in_node: Object,
+	port_idx: int,
+	is_output: bool,
+	mouse_position: Vector2,
+) -> bool:
+	if not (in_node is GraphNode):
+		return false
+	var gn: GraphNode = in_node as GraphNode
+	var count: int = gn.get_output_port_count() if is_output else gn.get_input_port_count()
+	if port_idx < 0 or port_idx >= count:
+		return false
+	var safe_z: float = maxf(zoom, 0.01)
+	var node_origin: Vector2 = gn.position / safe_z
+	var port_local: Vector2 = (
+		gn.get_output_port_position(port_idx) if is_output else gn.get_input_port_position(port_idx)
+	)
+	var port_center: Vector2 = node_origin + port_local
+	var outer: float = hotzone_outer_graph(safe_z)
+	var inner: float = hotzone_inner_graph(safe_z)
+	var dx: float = mouse_position.x - port_center.x
+	if is_output:
+		if dx < -inner or dx > outer:
+			return false
+	else:
+		if dx < -outer or dx > inner:
+			return false
+	var half_h: float = _port_half_height_graph(gn, port_idx, is_output)
+	var dy_self: float = absf(mouse_position.y - port_center.y)
+	if dy_self > half_h:
+		return false
+	# Nearest port centre wins when neighbouring row zones meet or overlap.
+	for other: int in range(count):
+		if other == port_idx:
+			continue
+		var other_local: Vector2 = (
+			gn.get_output_port_position(other) if is_output else gn.get_input_port_position(other)
+		)
+		var other_center: Vector2 = node_origin + other_local
+		var other_half_h: float = _port_half_height_graph(gn, other, is_output)
+		var dy_other: float = absf(mouse_position.y - other_center.y)
+		if dy_other > other_half_h:
+			continue
+		if dy_other < dy_self - 0.001:
+			return false
+		if absf(dy_other - dy_self) <= 0.001 and other < port_idx:
+			return false
+	return true
+
+
+func _port_half_height_graph(gn: GraphNode, port_idx: int, is_output: bool) -> float:
+	var slot_idx: int = (
+		gn.get_output_port_slot(port_idx) if is_output else gn.get_input_port_slot(port_idx)
+	)
+	var row_h: float = 0.0
+	if slot_idx >= 0 and slot_idx < gn.get_child_count():
+		var child_ctrl: Control = gn.get_child(slot_idx) as Control
+		if child_ctrl != null:
+			row_h = child_ctrl.size.y
+	var sep: float = float(gn.get_theme_constant("separation"))
+	return maxf((row_h + sep) * 0.5, HOTZONE_MIN_HALF_H)
+
+
+func _on_connection_drag_started(from_node: StringName, from_port: int, is_output: bool) -> void:
+	_clear_all_port_hover()
+	_drag_active = true
+	_drag_from_node = from_node
+	_drag_from_port = from_port
+	_drag_from_output = is_output
+	var src: EvaGraphNode = get_node_or_null(NodePath(from_node)) as EvaGraphNode
+	if src != null:
+		src.set_port_hot(not is_output, from_port, true)
+
+
+func _on_connection_drag_ended() -> void:
+	_drag_active = false
+	_drag_from_node = &""
+	_drag_from_port = -1
+	_clear_all_port_hover()
+
+
+func _clear_all_port_hover() -> void:
+	_hover_node = null
+	_hover_port = -1
+	for child: Node in get_children():
+		if child is EvaGraphNode:
+			(child as EvaGraphNode).clear_port_interaction_states()
+
+
+func _update_port_hover(local_pos: Vector2) -> void:
+	var safe_z: float = maxf(zoom, 0.01)
+	var mouse_graph: Vector2 = local_pos / safe_z
+	if _drag_active:
+		var target_node: EvaGraphNode = null
+		var target_port: int = -1
+		var target_is_output: bool = not _drag_from_output
+		var src_gn: EvaGraphNode = get_node_or_null(NodePath(_drag_from_node)) as EvaGraphNode
+		var children: Array[Node] = get_children()
+		for i: int in range(children.size() - 1, -1, -1):
+			var gn: EvaGraphNode = children[i] as EvaGraphNode
+			if gn == null or not gn.visible:
+				continue
+			var count: int = (
+				gn.get_output_port_count() if target_is_output else gn.get_input_port_count()
+			)
+			for p: int in range(count):
+				if _is_in_port_hotzone(gn, p, target_is_output, mouse_graph):
+					if _is_drag_target_valid(src_gn, gn, p):
+						target_node = gn
+						target_port = p
+					break
+			if target_node != null:
+				break
+		for child: Node in children:
+			var gn: EvaGraphNode = child as EvaGraphNode
+			if gn == null:
+				continue
+			gn.clear_port_interaction_states()
+		if src_gn != null:
+			src_gn.set_port_hot(not _drag_from_output, _drag_from_port, true)
+		if target_node != null and target_port >= 0:
+			target_node.set_port_hot(not target_is_output, target_port, true)
+		return
+
+	if _space_held or _space_dragging or _hand_dragging:
+		_clear_all_port_hover()
+		return
+
+	var hit_node: EvaGraphNode = null
+	var hit_left: bool = false
+	var hit_port: int = -1
+	var children: Array[Node] = get_children()
+	for i: int in range(children.size() - 1, -1, -1):
+		var gn: EvaGraphNode = children[i] as EvaGraphNode
+		if gn == null or not gn.visible:
+			continue
+		for p: int in range(gn.get_input_port_count()):
+			if _is_in_port_hotzone(gn, p, false, mouse_graph):
+				hit_node = gn
+				hit_left = true
+				hit_port = p
+				break
+		if hit_node != null:
+			break
+		for p: int in range(gn.get_output_port_count()):
+			if _is_in_port_hotzone(gn, p, true, mouse_graph):
+				hit_node = gn
+				hit_left = false
+				hit_port = p
+				break
+		if hit_node != null:
+			break
+
+	if hit_node == _hover_node and hit_left == _hover_left and hit_port == _hover_port:
+		return
+	if _hover_node != null and is_instance_valid(_hover_node) and _hover_port >= 0:
+		_hover_node.set_port_hot(_hover_left, _hover_port, false)
+	_hover_node = hit_node
+	_hover_left = hit_left
+	_hover_port = hit_port
+	if _hover_node != null and _hover_port >= 0:
+		_hover_node.set_port_hot(_hover_left, _hover_port, true)
+
+
+func _is_drag_target_valid(src_gn: EvaGraphNode, dst_gn: EvaGraphNode, dst_port: int) -> bool:
+	if src_gn == null or dst_gn == null:
+		return false
+	var from_n: StringName = _drag_from_node if _drag_from_output else dst_gn.name
+	var from_p: int = _drag_from_port if _drag_from_output else dst_port
+	var to_n: StringName = dst_gn.name if _drag_from_output else _drag_from_node
+	var to_p: int = dst_port if _drag_from_output else _drag_from_port
+	var from_gn: EvaGraphNode = src_gn if _drag_from_output else dst_gn
+	var to_gn: EvaGraphNode = dst_gn if _drag_from_output else src_gn
+	if not _is_node_hover_valid(from_n, from_p, to_n, to_p):
+		return false
+	var from_type: int = from_gn.get_output_port_type(from_p)
+	var to_type: int = to_gn.get_input_port_type(to_p)
+	return is_valid_connection_type(from_type, to_type)
 
 
 func is_minimap_intent() -> bool:
@@ -414,6 +649,11 @@ func _notification(what: int) -> void:
 		_space_held = false
 		_hand_dragging = false
 		_space_dragging = false
+		if not _drag_active:
+			_clear_all_port_hover()
+	elif what == NOTIFICATION_MOUSE_EXIT:
+		if not _drag_active:
+			_clear_all_port_hover()
 	elif what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_DRAW:
 		_sync_zoom_reset_label()
 
@@ -452,7 +692,7 @@ func is_hand_dragging() -> bool:
 
 ## Returns true if `local_pos` (GraphEdit local coordinates) hits no graph element or port.
 func is_empty_canvas_point(local_pos: Vector2) -> bool:
-	var margin: float = PORT_HIT_MARGIN_PX * zoom
+	var margin: float = hotzone_outer_graph(zoom) * maxf(zoom, 0.01)
 	for child: Node in get_children():
 		if not (child is GraphElement):
 			continue
@@ -523,13 +763,24 @@ func _input(event: InputEvent) -> void:
 			_space_dragging = false
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseMotion and _space_dragging:
+	if event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
-			_space_dragging = false
+		if _space_dragging:
+			if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+				_space_dragging = false
+				return
+			scroll_offset -= mm.relative
+			get_viewport().set_input_as_handled()
 			return
-		scroll_offset -= mm.relative
-		get_viewport().set_input_as_handled()
+		if is_visible_in_tree():
+			var local_pos: Vector2 = get_global_transform().affine_inverse() * mm.position
+			if (
+				Rect2(Vector2.ZERO, size).has_point(local_pos)
+				and _is_pointer_over_canvas(mm.position)
+			):
+				_update_port_hover(local_pos)
+			elif not _drag_active:
+				_clear_all_port_hover()
 
 
 func _gui_input(event: InputEvent) -> void:

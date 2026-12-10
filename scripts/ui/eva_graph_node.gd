@@ -5,6 +5,9 @@ extends GraphNode
 
 const CARD_WIDTH: float = 228.0
 const SNIPPET_MAX: int = 90
+const PORT_SQUARE_SIZE: float = 8.0
+const PORT_RING_SIZE: float = 14.0
+const PORT_STROKE_MAX: float = 2.5
 
 ## Scenario language of the previews ("ru" / "en"); set before setup_from_def().
 var preview_language: String = StoryProject.DEFAULT_SCENARIO_LANGUAGE
@@ -22,6 +25,12 @@ var _voice_icon: TextureRect = null
 var _port_labels: Array[Label] = []
 var _entrance_tween: Tween = null
 var _pulse_tween: Tween = null
+var _connected_in: Dictionary[int, bool] = { }
+var _connected_out: Dictionary[int, bool] = { }
+var _hot_in: Dictionary[int, bool] = { }
+var _hot_out: Dictionary[int, bool] = { }
+var _invalid_in: Dictionary[int, bool] = { }
+var _invalid_out: Dictionary[int, bool] = { }
 
 
 func _exit_tree() -> void:
@@ -46,6 +55,130 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(0.0, top_y, border_w, h), border_col, true)
 	draw_rect(Rect2(size.x - border_w, top_y, border_w, h), border_col, true)
+
+
+func _draw_port(slot_index: int, position: Vector2i, left: bool, color: Color) -> void:
+	var port_idx: int = _slot_to_port_index(left, slot_index)
+	var parent_ge: GraphEdit = get_parent() as GraphEdit
+	var z: float = parent_ge.zoom if parent_ge != null else 1.0
+	var stroke: float = clampf(1.0 / maxf(z, 0.05), 1.0, PORT_STROKE_MAX)
+	var pos: Vector2 = Vector2(position)
+	var half: float = PORT_SQUARE_SIZE * 0.5
+	var port_rect: Rect2 = Rect2(
+		pos - Vector2(half, half),
+		Vector2(PORT_SQUARE_SIZE, PORT_SQUARE_SIZE),
+	)
+	var is_invalid: bool = port_idx >= 0 and is_port_invalid(left, port_idx)
+	var is_connected: bool = port_idx >= 0 and is_port_connected(left, port_idx)
+	var is_hot: bool = port_idx >= 0 and is_port_hot(left, port_idx)
+
+	if is_invalid:
+		draw_rect(port_rect, EvaEditorTheme.BG_DEEP, true)
+		draw_rect(port_rect, EvaEditorTheme.TEXT_ERROR, false, stroke)
+		var x_half: float = 2.0
+		draw_line(
+			pos + Vector2(-x_half, -x_half),
+			pos + Vector2(x_half, x_half),
+			EvaEditorTheme.TEXT_ERROR,
+			stroke,
+		)
+		draw_line(
+			pos + Vector2(-x_half, x_half),
+			pos + Vector2(x_half, -x_half),
+			EvaEditorTheme.TEXT_ERROR,
+			stroke,
+		)
+		return
+
+	if is_connected:
+		draw_rect(port_rect, color, true)
+	else:
+		draw_rect(port_rect, EvaEditorTheme.BG_DEEP, true)
+		draw_rect(port_rect, color, false, stroke)
+
+	if is_hot:
+		var ring_half: float = PORT_RING_SIZE * 0.5
+		var ring_rect: Rect2 = Rect2(
+			pos - Vector2(ring_half, ring_half),
+			Vector2(PORT_RING_SIZE, PORT_RING_SIZE),
+		)
+		draw_rect(ring_rect, EvaEditorTheme.TEXT_PRIMARY, false, stroke)
+
+
+func set_port_connected(left: bool, port: int, connected: bool) -> void:
+	var store: Dictionary[int, bool] = _connected_in if left else _connected_out
+	var prev: bool = store.get(port, false)
+	if prev == connected:
+		return
+	if connected:
+		store[port] = true
+	else:
+		var _erased: bool = store.erase(port)
+	queue_redraw()
+
+
+func is_port_connected(left: bool, port: int) -> bool:
+	var store: Dictionary[int, bool] = _connected_in if left else _connected_out
+	return store.get(port, false)
+
+
+func set_port_hot(left: bool, port: int, hot: bool) -> void:
+	var store: Dictionary[int, bool] = _hot_in if left else _hot_out
+	var prev: bool = store.get(port, false)
+	if prev == hot:
+		return
+	if hot:
+		store[port] = true
+	else:
+		var _erased: bool = store.erase(port)
+	queue_redraw()
+
+
+func is_port_hot(left: bool, port: int) -> bool:
+	var store: Dictionary[int, bool] = _hot_in if left else _hot_out
+	return store.get(port, false)
+
+
+func set_port_invalid(left: bool, port: int, invalid: bool) -> void:
+	var store: Dictionary[int, bool] = _invalid_in if left else _invalid_out
+	var prev: bool = store.get(port, false)
+	if prev == invalid:
+		return
+	if invalid:
+		store[port] = true
+	else:
+		var _erased: bool = store.erase(port)
+	queue_redraw()
+
+
+func is_port_invalid(left: bool, port: int) -> bool:
+	var store: Dictionary[int, bool] = _invalid_in if left else _invalid_out
+	return store.get(port, false)
+
+
+func clear_port_interaction_states() -> void:
+	if (
+		_hot_in.is_empty() and _hot_out.is_empty()
+		and _invalid_in.is_empty() and _invalid_out.is_empty()
+	):
+		return
+	_hot_in.clear()
+	_hot_out.clear()
+	_invalid_in.clear()
+	_invalid_out.clear()
+	queue_redraw()
+
+
+func _slot_to_port_index(left: bool, slot_index: int) -> int:
+	if left:
+		for p: int in range(get_input_port_count()):
+			if get_input_port_slot(p) == slot_index:
+				return p
+		return -1
+	for p: int in range(get_output_port_count()):
+		if get_output_port_slot(p) == slot_index:
+			return p
+	return -1
 
 
 func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "") -> void:
@@ -324,6 +457,12 @@ func _apply_node_style() -> void:
 
 func _rebuild_slots(nd: NodeDef, project: StoryProject) -> void:
 	clear_all_slots()
+	_connected_in.clear()
+	_connected_out.clear()
+	_hot_in.clear()
+	_hot_out.clear()
+	_invalid_in.clear()
+	_invalid_out.clear()
 	_summary_label = null
 	_port_labels.clear()
 	for child: Node in get_children():
