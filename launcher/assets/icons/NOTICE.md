@@ -72,3 +72,6 @@ Geometry, viewBox (24x24), stroke width (2) and caps are unchanged.
 | `refresh-cw.svg` | refresh-cw | Launcher: check for updates |
 | `download.svg` | download | Launcher: install / update |
 | `check.svg` | check | Checked menu items |
+| `lock.svg` | lock | Read-only fields |
+| `wifi-off.svg` | wifi-off | Launcher: offline notice |
+| `loader-circle.svg` | loader-circle | MCP starting state |

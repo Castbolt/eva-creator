@@ -134,6 +134,8 @@ const VAR_MENU_TOOL_BUTTON: StringName = &"MenuToolButton"
 const VAR_TOOLBAR_SELECT: StringName = &"ToolbarSelect"
 const VAR_STATUS_ITEM: StringName = &"StatusItem"
 const VAR_PRIMARY_BUTTON: StringName = &"PrimaryButton"
+const VAR_GHOST_BUTTON: StringName = &"GhostButton"
+const VAR_DESTRUCTIVE_BUTTON: StringName = &"DestructiveButton"
 const VAR_LINK_BUTTON: StringName = &"LinkTextButton"
 const VAR_SECTION_HEADER: StringName = &"SectionHeader"
 const VAR_HINT_LABEL: StringName = &"HintLabel"
@@ -336,18 +338,124 @@ static func make_chip_box(bg: Color, border: Color = BORDER_SUBTLE) -> StyleBoxF
 	return make_flat_box(bg, border, 1 if border != Color.TRANSPARENT else 0, RADIUS_CARD, 6, 1)
 
 
-static func build_theme() -> Theme:
+## Shared keyboard focus ring (2 px ACCENT, 2 px offset outside control; inset for tabs).
+static func focus_ring(inset: bool = false) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = ACCENT
+	sb.set_border_width_all(FOCUS_W)
+	sb.shadow_size = 0
+	if inset:
+		sb.set_corner_radius_all(RADIUS_PANEL)
+		sb.set_expand_margin_all(0.0)
+	else:
+		sb.set_corner_radius_all(RADIUS + FOCUS_OFFSET)
+		sb.set_expand_margin_all(float(FOCUS_W + FOCUS_OFFSET))
+	return sb
+
+
+## Configures a LineEdit as read-only (L2 BG_BASE, BORDER_SUBTLE, ivory selectable text, lock icon).
+static func set_line_edit_readonly(le: LineEdit, readonly: bool) -> void:
+	if le == null:
+		return
+	le.editable = not readonly
+	le.right_icon = icon_sized("lock", ICON_SIZE_STATUS) if readonly else null
+	le.tooltip_text = TranslationServer.translate("Read-only") if readonly else ""
+
+
+## Procedural square CheckButton icon (36x20 at 1x) built at effective UI scale for pixel-exact edges.
+static func make_toggle_icon(on: bool, disabled: bool, scale: float = 1.0) -> ImageTexture:
+	var s: float = maxf(scale, 1.0)
+	var w: int = roundi(36.0 * s)
+	var h: int = roundi(20.0 * s)
+	var b: int = maxi(1, roundi(1.0 * s))
+	var knob: int = maxi(4, roundi(12.0 * s))
+	var inset: int = maxi(b + 1, roundi(4.0 * s))
+	var bg: Color = BG_BASE if disabled else (ACCENT_FILL if on else BG_DEEP)
+	var border: Color = BG_DISABLED_BORDER if disabled else (ACCENT if on else BORDER_STRONG)
+	var knob_col: Color = ICON_DISABLED if disabled else (TEXT_PRIMARY if on else ICON_NORMAL)
+	var img: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(border)
+	img.fill_rect(Rect2i(b, b, w - b * 2, h - b * 2), bg)
+	var knob_x: int = (w - inset - knob) if on else inset
+	var knob_y: int = roundi(float(h - knob) * 0.5)
+	img.fill_rect(Rect2i(knob_x, knob_y, knob, knob), knob_col)
+	return ImageTexture.create_from_image(img)
+
+
+## Procedural square CheckBox icon (16x16 at 1x) with blitted Lucide check glyph when checked.
+static func make_check_icon(checked: bool, disabled: bool, scale: float = 1.0) -> ImageTexture:
+	var s: float = maxf(scale, 1.0)
+	var box_px: int = roundi(16.0 * s)
+	var b: int = maxi(1, roundi(1.0 * s))
+	var bg: Color = BG_BASE if disabled else (ACCENT_FILL if checked else BG_DEEP)
+	var border: Color = BG_DISABLED_BORDER if disabled else (ACCENT if checked else BORDER_STRONG)
+	var img: Image = Image.create_empty(box_px, box_px, false, Image.FORMAT_RGBA8)
+	img.fill(border)
+	img.fill_rect(Rect2i(b, b, box_px - b * 2, box_px - b * 2), bg)
+	if checked:
+		var glyph_px: int = maxi(8, roundi(12.0 * s))
+		var glyph_tex: Texture2D = icon_sized("check", glyph_px)
+		if glyph_tex != null:
+			var glyph_img: Image = glyph_tex.get_image()
+			if glyph_img != null:
+				var tint: Color = TEXT_FAINT if disabled else TEXT_PRIMARY
+				var ox: int = roundi(float(box_px - glyph_img.get_width()) * 0.5)
+				var oy: int = roundi(float(box_px - glyph_img.get_height()) * 0.5)
+				for gy: int in range(glyph_img.get_height()):
+					var dy: int = oy + gy
+					if dy < 0 or dy >= box_px:
+						continue
+					for gx: int in range(glyph_img.get_width()):
+						var dx: int = ox + gx
+						if dx < 0 or dx >= box_px:
+							continue
+						var src: Color = glyph_img.get_pixel(gx, gy)
+						if src.a <= 0.01:
+							continue
+						var dst: Color = img.get_pixel(dx, dy)
+						var a: float = src.a
+						var out_col: Color = Color(
+							lerpf(dst.r, tint.r, a),
+							lerpf(dst.g, tint.g, a),
+							lerpf(dst.b, tint.b, a),
+							1.0,
+						)
+						img.set_pixel(dx, dy, out_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func build_theme(ui_scale: float = 1.0) -> Theme:
 	var theme: Theme = Theme.new()
 	theme.default_font_size = FONT_SIZE
 	theme.default_font = base_font()
 
+	var ring: StyleBoxFlat = focus_ring(false)
 	var panel_sb: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER_SUBTLE, 1, RADIUS_PANEL, 8, 8)
-	var btn_normal: StyleBoxFlat = make_flat_box(BG_RAISED, BORDER_STRONG, 1, RADIUS, 10, 5)
-	var btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 1, RADIUS, 10, 5)
-	var btn_pressed: StyleBoxFlat = make_flat_box(BG_PRESSED, ACCENT, 1, RADIUS, 10, 5)
-	var btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BG_DISABLED_BORDER, 1, RADIUS, 10, 5)
-	var input_sb: StyleBoxFlat = make_flat_box(BG_INPUT, BORDER_STRONG, 1, RADIUS, 8, 5)
-	var input_focus: StyleBoxFlat = make_flat_box(BG_INPUT, ACCENT, 1, RADIUS, 8, 5)
+	var btn_normal: StyleBoxFlat = make_flat_box(SURFACE_RAISED, BORDER_STRONG, 1, RADIUS, SP_12, 7)
+	var btn_hover: StyleBoxFlat = make_flat_box(SURFACE_SELECTED, TEXT_MUTED, 1, RADIUS, SP_12, 7)
+	var btn_pressed: StyleBoxFlat = make_flat_box(BG_DEEP, ACCENT, 1, RADIUS, SP_12, 7)
+	var btn_disabled: StyleBoxFlat = make_flat_box(
+		SURFACE_RAISED,
+		BG_DISABLED_BORDER,
+		1,
+		RADIUS,
+		SP_12,
+		7,
+	)
+	var select_normal: StyleBoxFlat = make_flat_box(BG_INPUT, BORDER_STRONG, 1, RADIUS, SP_8, 7)
+	var select_hover: StyleBoxFlat = make_flat_box(BG_INPUT, TEXT_MUTED, 1, RADIUS, SP_8, 7)
+	var select_pressed: StyleBoxFlat = make_flat_box(BG_INPUT, ACCENT, 1, RADIUS, SP_8, 7)
+	var select_disabled: StyleBoxFlat = make_flat_box(
+		SURFACE_RAISED,
+		BG_DISABLED_BORDER,
+		1,
+		RADIUS,
+		SP_8,
+		7,
+	)
+	var input_sb: StyleBoxFlat = make_flat_box(BG_INPUT, BORDER_STRONG, 1, RADIUS, SP_8, 7)
+	var input_readonly: StyleBoxFlat = make_flat_box(BG_BASE, BORDER_SUBTLE, 1, RADIUS, SP_8, 7)
 
 	theme.set_stylebox("panel", "PanelContainer", panel_sb)
 	theme.set_stylebox(
@@ -355,30 +463,44 @@ static func build_theme() -> Theme:
 		"TabContainer",
 		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, 8, 8),
 	)
-	for type_name: String in ["Button", "OptionButton", "MenuButton", "CheckBox", "CheckButton"]:
-		theme.set_stylebox("focus", type_name, StyleBoxEmpty.new())
+	for type_name: String in [
+		"Button",
+		"OptionButton",
+		"MenuButton",
+		"CheckBox",
+		"CheckButton",
+		"LineEdit",
+		"TextEdit",
+		"SpinBox",
+		"ItemList",
+	]:
+		theme.set_stylebox("focus", type_name, ring)
 	theme.set_stylebox("normal", "Button", btn_normal)
 	theme.set_stylebox("hover", "Button", btn_hover)
 	theme.set_stylebox("pressed", "Button", btn_pressed)
 	theme.set_stylebox("hover_pressed", "Button", btn_pressed)
 	theme.set_stylebox("disabled", "Button", btn_disabled)
-	theme.set_stylebox("normal", "OptionButton", btn_normal)
-	theme.set_stylebox("hover", "OptionButton", btn_hover)
-	theme.set_stylebox("pressed", "OptionButton", btn_pressed)
-	theme.set_stylebox("disabled", "OptionButton", btn_disabled)
+	theme.set_stylebox("normal", "OptionButton", select_normal)
+	theme.set_stylebox("hover", "OptionButton", select_hover)
+	theme.set_stylebox("pressed", "OptionButton", select_pressed)
+	theme.set_stylebox("hover_pressed", "OptionButton", select_pressed)
+	theme.set_stylebox("disabled", "OptionButton", select_disabled)
 	theme.set_icon("arrow", "OptionButton", icon_sized("chevron-down", ICON_SIZE_SMALL))
-	theme.set_constant("arrow_margin", "OptionButton", 6)
+	theme.set_constant("arrow_margin", "OptionButton", SP_8)
 	theme.set_constant("icon_max_width", "OptionButton", ICON_SIZE_SMALL)
+	theme.set_constant("h_separation", "OptionButton", SP_8)
 	theme.set_color("font_color", "OptionButton", TEXT_PRIMARY)
+	theme.set_color("font_hover_color", "OptionButton", TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", "OptionButton", TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", "OptionButton", TEXT_FAINT)
 	theme.set_color("icon_normal_color", "OptionButton", ICON_NORMAL)
+	theme.set_color("icon_hover_color", "OptionButton", ICON_HOVER)
+	theme.set_color("icon_disabled_color", "OptionButton", ICON_DISABLED)
 	theme.set_stylebox("normal", "LineEdit", input_sb)
-	theme.set_stylebox("focus", "LineEdit", input_focus)
-	theme.set_stylebox("read_only", "LineEdit", input_sb)
+	theme.set_stylebox("read_only", "LineEdit", input_readonly)
 	theme.set_stylebox("normal", "TextEdit", input_sb)
-	theme.set_stylebox("focus", "TextEdit", input_focus)
-	theme.set_stylebox("read_only", "TextEdit", input_sb)
+	theme.set_stylebox("read_only", "TextEdit", input_readonly)
 	theme.set_stylebox("panel", "ItemList", make_empty_box(0, 2))
-	theme.set_stylebox("focus", "ItemList", StyleBoxEmpty.new())
 	theme.set_stylebox(
 		"selected",
 		"ItemList",
@@ -416,24 +538,26 @@ static func build_theme() -> Theme:
 	theme.set_color("font_hover_pressed_color", "Button", TEXT_PRIMARY)
 	theme.set_color("font_disabled_color", "Button", TEXT_FAINT)
 	theme.set_color("font_color", "LineEdit", TEXT_PRIMARY)
-	theme.set_color("font_placeholder_color", "LineEdit", TEXT_FAINT)
+	theme.set_color("font_uneditable_color", "LineEdit", TEXT_PRIMARY)
+	theme.set_color("font_placeholder_color", "LineEdit", TEXT_MUTED)
 	theme.set_color("font_color", "TextEdit", TEXT_PRIMARY)
-	theme.set_color("font_placeholder_color", "TextEdit", TEXT_FAINT)
+	theme.set_color("font_readonly_color", "TextEdit", TEXT_PRIMARY)
+	theme.set_color("font_placeholder_color", "TextEdit", TEXT_MUTED)
 	theme.set_color("font_color", "ItemList", TEXT_PRIMARY)
 	theme.set_color("font_hovered_color", "ItemList", TEXT_PRIMARY)
 	theme.set_color("font_selected_color", "ItemList", TEXT_PRIMARY)
 	theme.set_color("font_hovered_selected_color", "ItemList", TEXT_PRIMARY)
 	_set_icon_colors(theme, "Button")
 	theme.set_constant("icon_max_width", "Button", ICON_SIZE_SMALL)
-	theme.set_constant("h_separation", "Button", 6)
+	theme.set_constant("h_separation", "Button", SP_8)
 
-	_add_tool_button_variations(theme)
+	_add_tool_button_variations(theme, ring)
 	_add_panels(theme)
 	_add_labels(theme)
 	_add_popups(theme)
 	_add_tabs(theme)
 	_add_graph(theme)
-	_add_misc(theme)
+	_add_misc(theme, ui_scale)
 	return theme
 
 
@@ -446,10 +570,10 @@ static func _set_icon_colors(theme: Theme, type_name: StringName) -> void:
 	theme.set_color("icon_disabled_color", type_name, ICON_DISABLED)
 
 
-static func _add_tool_button_variations(theme: Theme) -> void:
+static func _add_tool_button_variations(theme: Theme, ring: StyleBoxFlat) -> void:
 	var specs: Array[Array] = [
 		[VAR_TOOL_BUTTON, &"Button", ICON_SIZE, 7],
-		[VAR_CANVAS_TOOL_BUTTON, &"Button", ICON_SIZE_SMALL, 7],
+		[VAR_CANVAS_TOOL_BUTTON, &"Button", ICON_SIZE_SMALL, 6],
 		[VAR_INLINE_TOOL_BUTTON, &"Button", ICON_SIZE_SMALL, 6],
 		[VAR_MENU_TOOL_BUTTON, &"MenuButton", ICON_SIZE, 7],
 	]
@@ -476,32 +600,34 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 			make_flat_box(BG_SELECTED, ACCENT_HOVER, 1, RADIUS, pad - 1, pad - 1),
 		)
 		theme.set_stylebox("disabled", var_name, make_empty_box(pad, pad))
-		theme.set_stylebox("focus", var_name, StyleBoxEmpty.new())
+		theme.set_stylebox("focus", var_name, ring)
 		theme.set_constant("icon_max_width", var_name, icon_size)
 		_set_icon_colors(theme, var_name)
 		theme.set_color("font_color", var_name, TEXT_PRIMARY)
 		theme.set_color("font_pressed_color", var_name, TEXT_PRIMARY)
 
 	theme.set_type_variation(VAR_MENU_TEXT_BUTTON, &"Button")
-	theme.set_stylebox("normal", VAR_MENU_TEXT_BUTTON, make_empty_box(10, 5))
+	theme.set_stylebox("normal", VAR_MENU_TEXT_BUTTON, make_empty_box(SP_12, 6))
 	theme.set_stylebox(
 		"hover",
 		VAR_MENU_TEXT_BUTTON,
-		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS, SP_12, 6),
 	)
 	theme.set_stylebox(
 		"pressed",
 		VAR_MENU_TEXT_BUTTON,
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_12, 6),
 	)
 	theme.set_stylebox(
 		"hover_pressed",
 		VAR_MENU_TEXT_BUTTON,
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS, 10, 5),
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_12, 6),
 	)
-	theme.set_stylebox("focus", VAR_MENU_TEXT_BUTTON, StyleBoxEmpty.new())
+	theme.set_stylebox("disabled", VAR_MENU_TEXT_BUTTON, make_empty_box(SP_12, 6))
+	theme.set_stylebox("focus", VAR_MENU_TEXT_BUTTON, ring)
 	theme.set_color("font_color", VAR_MENU_TEXT_BUTTON, TEXT_PRIMARY)
 	theme.set_color("font_pressed_color", VAR_MENU_TEXT_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", VAR_MENU_TEXT_BUTTON, TEXT_FAINT)
 
 	theme.set_type_variation(VAR_STATUS_ITEM, &"Button")
 	theme.set_stylebox("normal", VAR_STATUS_ITEM, make_empty_box(5, 1))
@@ -520,7 +646,7 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 		VAR_STATUS_ITEM,
 		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD, 5, 1),
 	)
-	theme.set_stylebox("focus", VAR_STATUS_ITEM, StyleBoxEmpty.new())
+	theme.set_stylebox("focus", VAR_STATUS_ITEM, ring)
 	theme.set_font("font", VAR_STATUS_ITEM, mono_font())
 	theme.set_font_size("font_size", VAR_STATUS_ITEM, FONT_SIZE_SMALL)
 	theme.set_constant("icon_max_width", VAR_STATUS_ITEM, ICON_SIZE_STATUS)
@@ -531,50 +657,127 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 	theme.set_color("icon_hover_color", VAR_STATUS_ITEM, TEXT_PRIMARY)
 
 	theme.set_type_variation(VAR_PRIMARY_BUTTON, &"Button")
+	var primary_hover: StyleBoxFlat = make_flat_box(
+		ACCENT_FILL,
+		PRIMARY_HOVER_BORDER,
+		1,
+		RADIUS,
+		SP_12,
+		7,
+	)
 	theme.set_stylebox(
 		"normal",
 		VAR_PRIMARY_BUTTON,
-		make_flat_box(ACCENT_FILL, Color.TRANSPARENT, 0, RADIUS, 14, 5),
+		make_flat_box(ACCENT_FILL, Color.TRANSPARENT, 0, RADIUS, SP_12, 7),
 	)
-	theme.set_stylebox(
-		"hover",
-		VAR_PRIMARY_BUTTON,
-		make_flat_box(ACCENT_FILL_HOVER, Color.TRANSPARENT, 0, RADIUS, 14, 5),
-	)
+	theme.set_stylebox("hover", VAR_PRIMARY_BUTTON, primary_hover)
+	theme.set_stylebox("hover_pressed", VAR_PRIMARY_BUTTON, primary_hover)
 	theme.set_stylebox(
 		"pressed",
 		VAR_PRIMARY_BUTTON,
-		make_flat_box(ACCENT_FILL_PRESSED, Color.TRANSPARENT, 0, RADIUS, 14, 5),
+		make_flat_box(ACCENT_FILL_PRESSED, Color.TRANSPARENT, 0, RADIUS, SP_12, 7),
 	)
 	theme.set_stylebox(
 		"disabled",
 		VAR_PRIMARY_BUTTON,
-		make_flat_box(BG_RAISED, BG_DISABLED_BORDER, 1, RADIUS, 14, 5),
+		make_flat_box(SURFACE_RAISED, BG_DISABLED_BORDER, 1, RADIUS, SP_12, 7),
 	)
+	theme.set_stylebox("focus", VAR_PRIMARY_BUTTON, ring)
 	theme.set_color("font_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 	theme.set_color("font_hover_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 	theme.set_color("font_pressed_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
+	theme.set_color("font_hover_pressed_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
+	theme.set_color("font_disabled_color", VAR_PRIMARY_BUTTON, TEXT_FAINT)
 	theme.set_color("icon_normal_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
 	theme.set_color("icon_hover_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
+	theme.set_color("icon_pressed_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
+	theme.set_color("icon_hover_pressed_color", VAR_PRIMARY_BUTTON, TEXT_ON_ACCENT)
+	theme.set_color("icon_disabled_color", VAR_PRIMARY_BUTTON, ICON_DISABLED)
+
+	theme.set_type_variation(VAR_GHOST_BUTTON, &"Button")
+	theme.set_stylebox("normal", VAR_GHOST_BUTTON, make_empty_box(SP_12, 7))
+	theme.set_stylebox(
+		"hover",
+		VAR_GHOST_BUTTON,
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_GHOST_BUTTON,
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"hover_pressed",
+		VAR_GHOST_BUTTON,
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox("disabled", VAR_GHOST_BUTTON, make_empty_box(SP_12, 7))
+	theme.set_stylebox("focus", VAR_GHOST_BUTTON, ring)
+	theme.set_color("font_color", VAR_GHOST_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_hover_color", VAR_GHOST_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", VAR_GHOST_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_hover_pressed_color", VAR_GHOST_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", VAR_GHOST_BUTTON, TEXT_FAINT)
+	_set_icon_colors(theme, VAR_GHOST_BUTTON)
+
+	theme.set_type_variation(VAR_DESTRUCTIVE_BUTTON, &"Button")
+	theme.set_stylebox(
+		"normal",
+		VAR_DESTRUCTIVE_BUTTON,
+		make_flat_box(SURFACE, TEXT_ERROR, 1, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"hover",
+		VAR_DESTRUCTIVE_BUTTON,
+		make_flat_box(SURFACE_SELECTED, TEXT_ERROR, 1, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"pressed",
+		VAR_DESTRUCTIVE_BUTTON,
+		make_flat_box(BG_DEEP, TEXT_ERROR, 1, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"hover_pressed",
+		VAR_DESTRUCTIVE_BUTTON,
+		make_flat_box(BG_DEEP, TEXT_ERROR, 1, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox(
+		"disabled",
+		VAR_DESTRUCTIVE_BUTTON,
+		make_flat_box(SURFACE, BG_DISABLED_BORDER, 1, RADIUS, SP_12, 7),
+	)
+	theme.set_stylebox("focus", VAR_DESTRUCTIVE_BUTTON, ring)
+	theme.set_color("font_color", VAR_DESTRUCTIVE_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_hover_color", VAR_DESTRUCTIVE_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", VAR_DESTRUCTIVE_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_hover_pressed_color", VAR_DESTRUCTIVE_BUTTON, TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", VAR_DESTRUCTIVE_BUTTON, TEXT_FAINT)
+	theme.set_color("icon_normal_color", VAR_DESTRUCTIVE_BUTTON, TEXT_ERROR)
+	theme.set_color("icon_hover_color", VAR_DESTRUCTIVE_BUTTON, TEXT_ERROR)
+	theme.set_color("icon_focus_color", VAR_DESTRUCTIVE_BUTTON, TEXT_ERROR)
+	theme.set_color("icon_pressed_color", VAR_DESTRUCTIVE_BUTTON, TEXT_ERROR)
+	theme.set_color("icon_hover_pressed_color", VAR_DESTRUCTIVE_BUTTON, TEXT_ERROR)
+	theme.set_color("icon_disabled_color", VAR_DESTRUCTIVE_BUTTON, ICON_DISABLED)
 
 	theme.set_type_variation(VAR_TOOLBAR_SELECT, &"OptionButton")
-	theme.set_stylebox("normal", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 5))
+	theme.set_stylebox("normal", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 6))
 	theme.set_stylebox(
 		"hover",
 		VAR_TOOLBAR_SELECT,
-		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS, SP_8, 6),
 	)
 	theme.set_stylebox(
 		"pressed",
 		VAR_TOOLBAR_SELECT,
-		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 6),
 	)
 	theme.set_stylebox(
 		"hover_pressed",
 		VAR_TOOLBAR_SELECT,
-		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 5),
+		make_flat_box(BG_DEEP, Color.TRANSPARENT, 0, RADIUS, SP_8, 6),
 	)
-	theme.set_stylebox("disabled", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 5))
+	theme.set_stylebox("disabled", VAR_TOOLBAR_SELECT, make_empty_box(SP_8, 6))
+	theme.set_stylebox("focus", VAR_TOOLBAR_SELECT, ring)
 	theme.set_icon("arrow", VAR_TOOLBAR_SELECT, icon_sized("chevron-down", 12))
 	theme.set_constant("arrow_margin", VAR_TOOLBAR_SELECT, SP_8)
 	theme.set_constant("icon_max_width", VAR_TOOLBAR_SELECT, ICON_SIZE_SMALL)
@@ -586,13 +789,16 @@ static func _add_tool_button_variations(theme: Theme) -> void:
 	_set_icon_colors(theme, VAR_TOOLBAR_SELECT)
 
 	theme.set_type_variation(VAR_LINK_BUTTON, &"Button")
-	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		theme.set_stylebox(state_name, VAR_LINK_BUTTON, make_empty_box(2, 2))
+	theme.set_stylebox("focus", VAR_LINK_BUTTON, ring)
 	theme.set_color("font_color", VAR_LINK_BUTTON, ACCENT)
 	theme.set_color("font_hover_color", VAR_LINK_BUTTON, ACCENT_HOVER)
 	theme.set_color("font_pressed_color", VAR_LINK_BUTTON, ACCENT)
+	theme.set_color("font_disabled_color", VAR_LINK_BUTTON, TEXT_FAINT)
 	theme.set_color("icon_normal_color", VAR_LINK_BUTTON, ACCENT)
 	theme.set_color("icon_hover_color", VAR_LINK_BUTTON, ACCENT_HOVER)
+	theme.set_color("icon_disabled_color", VAR_LINK_BUTTON, ICON_DISABLED)
 	theme.set_constant("icon_max_width", VAR_LINK_BUTTON, ICON_SIZE_STATUS)
 
 
@@ -712,18 +918,21 @@ static func _add_tabs(theme: Theme) -> void:
 	sel.border_width_bottom = 2
 	var unsel: StyleBoxEmpty = make_empty_box(12, 7)
 	var hov: StyleBoxFlat = make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 12, 7)
+	var tab_ring: StyleBoxFlat = focus_ring(true)
 	for type_name: StringName in [&"TabContainer", &"TabBar"]:
 		theme.set_stylebox("tab_selected", type_name, sel)
 		theme.set_stylebox("tab_unselected", type_name, unsel)
 		theme.set_stylebox("tab_hovered", type_name, hov)
-		theme.set_stylebox("tab_focus", type_name, StyleBoxEmpty.new())
+		theme.set_stylebox("tab_focus", type_name, tab_ring)
 		theme.set_stylebox("tab_disabled", type_name, unsel)
 		theme.set_color("font_selected_color", type_name, TEXT_PRIMARY)
 		theme.set_color("font_unselected_color", type_name, TEXT_MUTED)
 		theme.set_color("font_hovered_color", type_name, TEXT_PRIMARY)
+		theme.set_color("font_disabled_color", type_name, TEXT_FAINT)
 		theme.set_color("icon_selected_color", type_name, ACCENT)
 		theme.set_color("icon_unselected_color", type_name, ICON_NORMAL)
 		theme.set_color("icon_hovered_color", type_name, ICON_HOVER)
+		theme.set_color("icon_disabled_color", type_name, ICON_DISABLED)
 		theme.set_constant("icon_max_width", type_name, ICON_SIZE)
 	var bar_sb: StyleBoxFlat = make_flat_box(
 		SURFACE_RAISED,
@@ -755,6 +964,7 @@ static func _add_tabs(theme: Theme) -> void:
 		VAR_ICON_TABS,
 		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 11, 10),
 	)
+	theme.set_stylebox("tab_focus", VAR_ICON_TABS, tab_ring)
 	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 10))
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
 
@@ -803,7 +1013,7 @@ static func _add_graph(theme: Theme) -> void:
 	theme.set_constant("port_h_offset", "GraphNode", 0)
 
 
-static func _add_misc(theme: Theme) -> void:
+static func _add_misc(theme: Theme, ui_scale: float) -> void:
 	var vsep: StyleBoxLine = StyleBoxLine.new()
 	vsep.color = BORDER_SUBTLE
 	vsep.vertical = true
@@ -845,7 +1055,33 @@ static func _add_misc(theme: Theme) -> void:
 		make_flat_box(ACCENT, Color.TRANSPARENT, 0, RADIUS_CARD, 0, 0),
 	)
 	theme.set_color("font_color", "CheckBox", TEXT_PRIMARY)
+	theme.set_color("font_hover_color", "CheckBox", TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", "CheckBox", TEXT_PRIMARY)
+	theme.set_color("font_hover_pressed_color", "CheckBox", TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", "CheckBox", TEXT_FAINT)
 	theme.set_color("font_color", "CheckButton", TEXT_PRIMARY)
+	theme.set_color("font_hover_color", "CheckButton", TEXT_PRIMARY)
+	theme.set_color("font_pressed_color", "CheckButton", TEXT_PRIMARY)
+	theme.set_color("font_hover_pressed_color", "CheckButton", TEXT_PRIMARY)
+	theme.set_color("font_disabled_color", "CheckButton", TEXT_FAINT)
+	theme.set_constant("h_separation", "CheckBox", SP_8)
+	theme.set_constant("h_separation", "CheckButton", SP_8)
 	for state_name: String in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
 		theme.set_stylebox(state_name, "CheckBox", make_empty_box(2, 2))
 		theme.set_stylebox(state_name, "CheckButton", make_empty_box(2, 2))
+	var toggle_on: ImageTexture = make_toggle_icon(true, false, ui_scale)
+	var toggle_off: ImageTexture = make_toggle_icon(false, false, ui_scale)
+	var toggle_on_dis: ImageTexture = make_toggle_icon(true, true, ui_scale)
+	var toggle_off_dis: ImageTexture = make_toggle_icon(false, true, ui_scale)
+	theme.set_icon("checked", "CheckButton", toggle_on)
+	theme.set_icon("unchecked", "CheckButton", toggle_off)
+	theme.set_icon("checked_disabled", "CheckButton", toggle_on_dis)
+	theme.set_icon("unchecked_disabled", "CheckButton", toggle_off_dis)
+	theme.set_icon("checked_mirrored", "CheckButton", toggle_on)
+	theme.set_icon("unchecked_mirrored", "CheckButton", toggle_off)
+	theme.set_icon("checked_disabled_mirrored", "CheckButton", toggle_on_dis)
+	theme.set_icon("unchecked_disabled_mirrored", "CheckButton", toggle_off_dis)
+	theme.set_icon("checked", "CheckBox", make_check_icon(true, false, ui_scale))
+	theme.set_icon("unchecked", "CheckBox", make_check_icon(false, false, ui_scale))
+	theme.set_icon("checked_disabled", "CheckBox", make_check_icon(true, true, ui_scale))
+	theme.set_icon("unchecked_disabled", "CheckBox", make_check_icon(false, true, ui_scale))

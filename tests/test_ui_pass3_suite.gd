@@ -23,6 +23,7 @@ func _run() -> void:
 	if packed != null:
 		await _test_step2_ports_wires_hotzone(packed)
 		await _test_step3_tokens_and_surfaces(packed)
+		await _test_step4_components_and_keyboard(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -610,6 +611,290 @@ func _test_step3_tokens_and_surfaces(packed: PackedScene) -> void:
 		"step3: zero BORDER_STRONG controls directly on SURFACE_RAISED in live editor (%s)"
 		% ", ".join(live_violations),
 	)
+
+	ed.queue_free()
+	await process_frame
+
+
+func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step4.cfg")
+	var theme: Theme = ed.theme
+	_expect(theme != null, "step4: editor theme exists")
+
+	# 1. Unified focus_ring() on every listed control type & button variation (zero StyleBoxEmpty)
+	var focus_types: Array[StringName] = [
+		&"Button",
+		&"OptionButton",
+		&"MenuButton",
+		&"CheckBox",
+		&"CheckButton",
+		&"LineEdit",
+		&"TextEdit",
+		&"SpinBox",
+		&"ItemList",
+		EvaEditorTheme.VAR_PRIMARY_BUTTON,
+		EvaEditorTheme.VAR_GHOST_BUTTON,
+		EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON,
+		EvaEditorTheme.VAR_TOOLBAR_SELECT,
+		EvaEditorTheme.VAR_TOOL_BUTTON,
+		EvaEditorTheme.VAR_CANVAS_TOOL_BUTTON,
+		EvaEditorTheme.VAR_INLINE_TOOL_BUTTON,
+		EvaEditorTheme.VAR_MENU_TOOL_BUTTON,
+		EvaEditorTheme.VAR_MENU_TEXT_BUTTON,
+		EvaEditorTheme.VAR_STATUS_ITEM,
+		EvaEditorTheme.VAR_LINK_BUTTON,
+	]
+	for tname: StringName in focus_types:
+		var sb: StyleBox = theme.get_stylebox("focus", tname)
+		var flat: StyleBoxFlat = sb as StyleBoxFlat
+		_expect(
+			flat != null and not flat.draw_center and flat.border_width_left == 2
+			and flat.border_width_right == 2 and flat.border_width_top == 2
+			and flat.border_width_bottom == 2 and flat.border_color == EvaEditorTheme.ACCENT
+			and is_equal_approx(flat.expand_margin_left, 4.0),
+			"step4: %s focus is 2 px ACCENT ring with 2 px offset" % String(tname),
+		)
+	for tab_type: StringName in [&"TabBar", &"TabContainer", EvaEditorTheme.VAR_ICON_TABS]:
+		var tsb: StyleBoxFlat = theme.get_stylebox("tab_focus", tab_type) as StyleBoxFlat
+		_expect(
+			tsb != null and not tsb.draw_center and tsb.border_width_left == 2
+			and tsb.border_color == EvaEditorTheme.ACCENT
+			and is_equal_approx(tsb.expand_margin_left, 0.0),
+			"step4: %s tab_focus is inset 2 px ACCENT ring" % String(tab_type),
+		)
+
+	# 2. PrimaryButton inset hover (§0.1 C1, no ACCENT_FILL_HOVER) & button state ladders (§0.2)
+	var p_norm: StyleBoxFlat = (
+		theme.get_stylebox("normal", EvaEditorTheme.VAR_PRIMARY_BUTTON) as StyleBoxFlat
+	)
+	var p_hov: StyleBoxFlat = (
+		theme.get_stylebox("hover", EvaEditorTheme.VAR_PRIMARY_BUTTON) as StyleBoxFlat
+	)
+	var p_hp: StyleBoxFlat = (
+		theme.get_stylebox("hover_pressed", EvaEditorTheme.VAR_PRIMARY_BUTTON) as StyleBoxFlat
+	)
+	var p_prs: StyleBoxFlat = (
+		theme.get_stylebox("pressed", EvaEditorTheme.VAR_PRIMARY_BUTTON) as StyleBoxFlat
+	)
+	_expect(
+		p_norm != null and p_norm.bg_color == EvaEditorTheme.ACCENT_FILL
+		and p_norm.border_width_left == 0,
+		"step4: PrimaryButton normal is ACCENT_FILL without border",
+	)
+	_expect(
+		p_hov != null and p_hov.bg_color == EvaEditorTheme.ACCENT_FILL
+		and p_hov.border_width_left == 1 and p_hov.border_color == EvaEditorTheme.ACCENT_HOVER
+		and p_hov.bg_color != EvaEditorTheme.ACCENT_FILL_HOVER,
+		"step4: PrimaryButton hover is ACCENT_FILL + 1 px ACCENT_HOVER inset (no ACCENT_FILL_HOVER)",
+	)
+	_expect(
+		p_hp != null and p_hp.bg_color == EvaEditorTheme.ACCENT_FILL
+		and p_hp.border_color == EvaEditorTheme.ACCENT_HOVER,
+		"step4: PrimaryButton hover_pressed uses inset hover",
+	)
+	_expect(
+		p_prs != null and p_prs.bg_color == EvaEditorTheme.ACCENT_FILL_PRESSED,
+		"step4: PrimaryButton pressed is ACCENT_FILL_PRESSED",
+	)
+
+	var s_norm: StyleBoxFlat = theme.get_stylebox("normal", "Button") as StyleBoxFlat
+	var s_hov: StyleBoxFlat = theme.get_stylebox("hover", "Button") as StyleBoxFlat
+	var s_prs: StyleBoxFlat = theme.get_stylebox("pressed", "Button") as StyleBoxFlat
+	_expect(
+		s_norm != null and s_norm.bg_color == EvaEditorTheme.SURFACE_RAISED
+		and s_norm.border_color == EvaEditorTheme.BORDER_STRONG,
+		"step4: Secondary default is raised + BORDER_STRONG",
+	)
+	_expect(
+		s_hov != null and s_hov.bg_color == EvaEditorTheme.SURFACE_SELECTED
+		and s_hov.border_color == EvaEditorTheme.TEXT_MUTED,
+		"step4: Secondary hover is selected + TEXT_MUTED border",
+	)
+	_expect(
+		s_prs != null and s_prs.bg_color == EvaEditorTheme.BG_DEEP
+		and s_prs.border_color == EvaEditorTheme.ACCENT,
+		"step4: Secondary pressed is deep + ACCENT border",
+	)
+
+	var g_hov: StyleBoxFlat = (
+		theme.get_stylebox("hover", EvaEditorTheme.VAR_GHOST_BUTTON) as StyleBoxFlat
+	)
+	var g_prs: StyleBoxFlat = (
+		theme.get_stylebox("pressed", EvaEditorTheme.VAR_GHOST_BUTTON) as StyleBoxFlat
+	)
+	_expect(
+		theme.get_stylebox("normal", EvaEditorTheme.VAR_GHOST_BUTTON) is StyleBoxEmpty
+		and g_hov != null and g_hov.bg_color == EvaEditorTheme.SURFACE_SELECTED
+		and g_prs != null and g_prs.bg_color == EvaEditorTheme.BG_DEEP,
+		"step4: GhostButton normal transparent, hover selected, pressed deep",
+	)
+
+	var d_norm: StyleBoxFlat = (
+		theme.get_stylebox("normal", EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON) as StyleBoxFlat
+	)
+	var d_hov: StyleBoxFlat = (
+		theme.get_stylebox("hover", EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON) as StyleBoxFlat
+	)
+	var d_prs: StyleBoxFlat = (
+		theme.get_stylebox("pressed", EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON) as StyleBoxFlat
+	)
+	_expect(
+		d_norm != null and d_norm.bg_color == EvaEditorTheme.SURFACE
+		and d_norm.border_color == EvaEditorTheme.TEXT_ERROR and d_hov != null
+		and d_hov.bg_color == EvaEditorTheme.SURFACE_SELECTED and d_prs != null
+		and d_prs.bg_color == EvaEditorTheme.BG_DEEP
+		and theme.get_color("icon_normal_color", EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON)
+		== EvaEditorTheme.TEXT_ERROR,
+		"step4: DestructiveButton surface/selected/deep with TEXT_ERROR border and icon",
+	)
+
+	# 3. Button min height >= 32 px across variants
+	var probe_box: VBoxContainer = VBoxContainer.new()
+	probe_box.theme = theme
+	var btn_variants: Array[StringName] = [
+		&"",
+		EvaEditorTheme.VAR_PRIMARY_BUTTON,
+		EvaEditorTheme.VAR_GHOST_BUTTON,
+		EvaEditorTheme.VAR_DESTRUCTIVE_BUTTON,
+	]
+	var probe_buttons: Array[Button] = []
+	for vname: StringName in btn_variants:
+		var b: Button = Button.new()
+		b.text = "Action"
+		if not vname.is_empty():
+			b.theme_type_variation = vname
+		probe_box.add_child(b)
+		probe_buttons.append(b)
+	var ro_edit: LineEdit = LineEdit.new()
+	ro_edit.text = "locked_value"
+	EvaEditorTheme.set_line_edit_readonly(ro_edit, true)
+	probe_box.add_child(ro_edit)
+	root.add_child(probe_box)
+	await process_frame
+	for i: int in range(btn_variants.size()):
+		var min_h: float = probe_buttons[i].get_combined_minimum_size().y
+		var label_v: String = "Button" if btn_variants[i].is_empty() else String(btn_variants[i])
+		_expect(min_h >= 32.0, "step4: %s min height >= 32 px (got %.1f)" % [label_v, min_h])
+
+	# 4. Read-only LineEdit: BG_BASE, BORDER_SUBTLE, TEXT_PRIMARY, lock icon present
+	var ro_sb: StyleBoxFlat = ro_edit.get_theme_stylebox("read_only") as StyleBoxFlat
+	_expect(
+		not ro_edit.editable and ro_sb != null and ro_sb.bg_color == EvaEditorTheme.BG_BASE
+		and ro_sb.border_color == EvaEditorTheme.BORDER_SUBTLE
+		and ro_edit.get_theme_color("font_uneditable_color") == EvaEditorTheme.TEXT_PRIMARY
+		and ro_edit.right_icon != null,
+		"step4: read-only LineEdit has BG_BASE, BORDER_SUBTLE, TEXT_PRIMARY and lock icon",
+	)
+	probe_box.queue_free()
+	await process_frame
+
+	# 5. Procedural CheckButton & CheckBox icons at scales 1.0, 1.5, 2.0
+	for sc: float in [1.0, 1.5, 2.0]:
+		var t_built: Theme = EvaEditorTheme.build_theme(sc)
+		var off_tex: Texture2D = t_built.get_icon("unchecked", "CheckButton")
+		var on_tex: Texture2D = t_built.get_icon("checked", "CheckButton")
+		var want_w: int = roundi(36.0 * sc)
+		var want_h: int = roundi(20.0 * sc)
+		_expect(
+			off_tex != null and off_tex.get_width() == want_w and off_tex.get_height() == want_h,
+			"step4: CheckButton unchecked size is %dx%d at %.1fx" % [want_w, want_h, sc],
+		)
+		if off_tex != null and on_tex != null:
+			var off_img: Image = off_tex.get_image()
+			var on_img: Image = on_tex.get_image()
+			var cl_x: int = roundi(10.0 * sc)
+			var cr_x: int = roundi(26.0 * sc)
+			var cy: int = roundi(10.0 * sc)
+			_expect(
+				off_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.BORDER_STRONG)
+				and off_img.get_pixel(cl_x, cy).is_equal_approx(EvaEditorTheme.ICON_NORMAL)
+				and off_img.get_pixel(cr_x, cy).is_equal_approx(EvaEditorTheme.BG_DEEP),
+				"step4: CheckButton OFF corner=BORDER_STRONG, left knob=ICON_NORMAL at %.1fx" % sc,
+			)
+			_expect(
+				on_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.ACCENT)
+				and on_img.get_pixel(cr_x, cy).is_equal_approx(EvaEditorTheme.TEXT_PRIMARY)
+				and on_img.get_pixel(cl_x, cy).is_equal_approx(EvaEditorTheme.ACCENT_FILL),
+				"step4: CheckButton ON corner=ACCENT, right knob=TEXT_PRIMARY at %.1fx" % sc,
+			)
+		var cb_off: Texture2D = t_built.get_icon("unchecked", "CheckBox")
+		var cb_on: Texture2D = t_built.get_icon("checked", "CheckBox")
+		var cb_px: int = roundi(16.0 * sc)
+		_expect(
+			cb_off != null and cb_off.get_width() == cb_px and cb_off.get_height() == cb_px
+			and cb_on != null and cb_on.get_width() == cb_px and cb_on.get_height() == cb_px,
+			"step4: CheckBox icons are %dx%d at %.1fx" % [cb_px, cb_px, sc],
+		)
+		if cb_off != null and cb_on != null:
+			var cb_off_img: Image = cb_off.get_image()
+			var cb_on_img: Image = cb_on.get_image()
+			_expect(
+				cb_off_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.BORDER_STRONG)
+				and cb_on_img.get_pixel(0, 0).is_equal_approx(EvaEditorTheme.ACCENT),
+				"step4: CheckBox border BORDER_STRONG (off) / ACCENT (on) at %.1fx" % sc,
+			)
+
+	# 6. Pass 3 Lucide icons load cleanly in editor bundle
+	for icon_name: String in ["lock", "wifi-off", "loader-circle"]:
+		_expect(
+			EvaEditorTheme.icon(icon_name) != null,
+			"step4: editor Lucide icon '%s' loads" % icon_name,
+		)
+
+	# 7. Selected-row text colour rule (§0.1 C5)
+	_expect(
+		theme.get_color("font_selected_color", "ItemList") != EvaEditorTheme.TEXT_MUTED
+		and theme.get_color("font_accelerator_color", "PopupMenu")
+		== EvaEditorTheme.TEXT_MUTED_SELECTED,
+		"step4: no TEXT_MUTED on selected rows / PopupMenu accelerators use TEXT_MUTED_SELECTED",
+	)
+
+	# 8. Keyboard focus rules (§4.2): AboutDialog FOCUS_ALL & SettingsDialog visual Tab order
+	var about: EvaAboutDialog = ed.get_about_dialog()
+	var copy_btn: Button = about.find_child("CopyVersionButton", true, false) as Button
+	var repo_link: Button = about.find_child("RepoLink", true, false) as Button
+	_expect(
+		copy_btn != null and copy_btn.focus_mode == Control.FOCUS_ALL
+		and repo_link != null and repo_link.focus_mode == Control.FOCUS_ALL,
+		"step4: AboutDialog CopyVersionButton and RepoLink use FOCUS_ALL",
+	)
+
+	var settings_dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	var order: Array[Control] = settings_dlg.get_focus_order()
+	_expect(
+		order.size() == 10,
+		"step4: SettingsDialog has 10 controls in Tab order (got %d)" % order.size(),
+	)
+	var tab_chain_ok: bool = true
+	for i: int in range(order.size()):
+		var cur: Control = order[i]
+		var expected_next: Control = order[(i + 1) % order.size()]
+		if cur.focus_mode != Control.FOCUS_ALL:
+			tab_chain_ok = false
+		var resolved: Control = cur.find_next_valid_focus()
+		if cur.get_node_or_null(cur.focus_next) != expected_next:
+			tab_chain_ok = false
+		var _r: Control = resolved
+	_expect(
+		tab_chain_ok,
+		"step4: SettingsDialog focus_next chain visits every control in visual order",
+	)
+	# Also test live visual-order traversal via focus_next while dialog is popped up
+	settings_dlg.open_at("")
+	await process_frame
+	var visited: Array[Control] = []
+	var cur_ctrl: Control = order[0]
+	for _step: int in range(order.size()):
+		visited.append(cur_ctrl)
+		cur_ctrl = cur_ctrl.get_node_or_null(cur_ctrl.focus_next) as Control
+		if cur_ctrl == null:
+			break
+	_expect(
+		visited == order and cur_ctrl == order[0],
+		"step4: SettingsDialog Tab traversal visits all controls in exact visual order and wraps",
+	)
+	settings_dlg.hide()
+	await process_frame
 
 	ed.queue_free()
 	await process_frame

@@ -25,12 +25,12 @@ func _ready() -> void:
 	var ok_btn: Button = get_ok_button()
 	ok_btn.focus_mode = Control.FOCUS_ALL
 	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
-	ok_btn.custom_minimum_size = Vector2(64.0, 30.0)
+	ok_btn.custom_minimum_size = Vector2(88.0, float(EvaEditorTheme.CONTROL_H))
 	_copy_btn = add_button("Copy version info", true, String(ACTION_COPY))
 	_copy_btn.name = "CopyVersionButton"
 	_copy_btn.icon = EvaEditorTheme.icon("copy")
-	_copy_btn.focus_mode = Control.FOCUS_NONE
-	_copy_btn.custom_minimum_size = Vector2(0.0, 30.0)
+	_copy_btn.focus_mode = Control.FOCUS_ALL
+	_copy_btn.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.CONTROL_H))
 	var _cc: int = custom_action.connect(_on_custom_action)
 	_build()
 
@@ -118,7 +118,7 @@ func _build() -> void:
 	link.icon = EvaEditorTheme.icon("external-link")
 	link.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	link.theme_type_variation = EvaEditorTheme.VAR_LINK_BUTTON
-	link.focus_mode = Control.FOCUS_NONE
+	link.focus_mode = Control.FOCUS_ALL
 	link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var _cl: int = link.pressed.connect(

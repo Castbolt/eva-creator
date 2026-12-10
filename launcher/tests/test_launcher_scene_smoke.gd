@@ -258,6 +258,42 @@ func _test_castbolt_theme(main: LauncherMain) -> void:
 				yellow_hits.append("%s.color.%s" % [type_name, col_name])
 	_expect(yellow_hits.is_empty(), "Castbolt launcher: zero Safety Yellow in working theme")
 	_expect(shadow_hits.is_empty(), "Castbolt launcher: zero drop shadows in working theme")
+
+	# Pass 3 Step 4 mirrored theme & icon checks
+	_expect(
+		LauncherTheme.BG_FOOTER == LauncherTheme.BG_BASE
+		and LauncherTheme.BORDER_ON_RAISED == LauncherTheme.TEXT_FAINT
+		and LauncherTheme.PRIMARY_HOVER_BORDER == LauncherTheme.ACCENT_HOVER
+		and LauncherTheme.SCROLL_GRABBER == LauncherTheme.TEXT_FAINT
+		and LauncherTheme.SCROLL_GRABBER_HOVER == LauncherTheme.TEXT_MUTED,
+		"Pass 3 launcher: surface and contrast aliases synced with editor",
+	)
+	var p_hov: StyleBoxFlat = (
+		built.get_stylebox("hover", LauncherTheme.VAR_PRIMARY_BUTTON) as StyleBoxFlat
+	)
+	_expect(
+		p_hov != null and p_hov.bg_color == LauncherTheme.ACCENT_FILL
+		and p_hov.border_width_left == 1 and p_hov.border_color == LauncherTheme.ACCENT_HOVER,
+		"Pass 3 launcher: PrimaryButton hover uses 1 px ACCENT_HOVER inset",
+	)
+	var btn_focus: StyleBoxFlat = built.get_stylebox("focus", "Button") as StyleBoxFlat
+	_expect(
+		btn_focus != null and not btn_focus.draw_center and btn_focus.border_width_left == 2
+		and btn_focus.border_color == LauncherTheme.ACCENT,
+		"Pass 3 launcher: Button focus ring is 2 px ACCENT",
+	)
+	var t_off: Texture2D = built.get_icon("unchecked", "CheckButton")
+	var t_on: Texture2D = built.get_icon("checked", "CheckButton")
+	_expect(
+		t_off != null and t_off.get_width() == 36 and t_off.get_height() == 20
+		and t_on != null and t_on.get_width() == 36 and t_on.get_height() == 20,
+		"Pass 3 launcher: CheckButton procedural 36x20 icons present",
+	)
+	for ic_name: String in ["info", "external-link", "x", "triangle-alert", "wifi-off"]:
+		_expect(
+			LauncherTheme.icon(ic_name) != null,
+			"Pass 3 launcher: Lucide icon '%s' loads" % ic_name,
+		)
 	var anchor: Node = main.find_child("BrandAnchor", true, false)
 	var mark: TextureRect = main.find_child("CastboltMark", true, false) as TextureRect
 	var wordmark: Label = main.find_child("CastboltWordmark", true, false) as Label

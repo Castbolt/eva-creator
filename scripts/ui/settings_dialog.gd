@@ -27,6 +27,7 @@ var _mcp_toggle: CheckButton = null
 var _mcp_state: Label = null
 var _mcp_port: SpinBox = null
 var _mcp_autostart: CheckButton = null
+var _open_folder_btn: Button = null
 var _auto_scale_percent: int = 100
 var _mcp_running: bool = false
 var _mcp_running_port: int = 0
@@ -120,6 +121,8 @@ func open_at(section: String = "") -> void:
 	var min_sz: Vector2 = get_contents_minimum_size()
 	var target_h: int = mini(maxi(roundi(min_sz.y), 320), max_h)
 	popup_centered(Vector2i(WIDTH, target_h))
+	if _ui_language != null:
+		_ui_language.grab_focus()
 	if section.is_empty() or not _sections.has(section):
 		return
 	var header: Control = _sections[section]
@@ -234,7 +237,8 @@ func _build() -> void:
 	open_btn.name = "OpenFolderButton"
 	open_btn.text = "Open folder"
 	open_btn.theme_type_variation = EvaEditorTheme.VAR_LINK_BUTTON
-	open_btn.focus_mode = Control.FOCUS_NONE
+	open_btn.focus_mode = Control.FOCUS_ALL
+	_open_folder_btn = open_btn
 	var _c9: int = open_btn.pressed.connect(
 		func() -> void:
 			var err: Error = OS.shell_open(ProjectSettings.globalize_path("user://"))
@@ -242,7 +246,40 @@ func _build() -> void:
 				push_warning("Could not open the settings folder (%d)" % err),
 	)
 	footer.add_child(open_btn)
+	_wire_focus_order()
 	_refresh_dynamic_texts()
+
+
+## Returns the ordered list of focusable dialog controls in visual top-to-bottom order.
+func get_focus_order() -> Array[Control]:
+	var order: Array[Control] = []
+	var candidates: Array[Control] = [
+		_ui_language,
+		_ui_scale,
+		_startup,
+		_snap_step.get_line_edit() if _snap_step != null else null,
+		_minimap,
+		_mcp_toggle,
+		_mcp_port.get_line_edit() if _mcp_port != null else null,
+		_mcp_autostart,
+		_open_folder_btn,
+		get_ok_button(),
+	]
+	for ctrl: Control in candidates:
+		if ctrl != null:
+			order.append(ctrl)
+	return order
+
+
+func _wire_focus_order() -> void:
+	var order: Array[Control] = get_focus_order()
+	var n: int = order.size()
+	for i: int in range(n):
+		var cur: Control = order[i]
+		var nxt: Control = order[(i + 1) % n]
+		var prev: Control = order[(i - 1 + n) % n]
+		cur.focus_next = cur.get_path_to(nxt)
+		cur.focus_previous = cur.get_path_to(prev)
 
 
 func _refresh_dynamic_texts() -> void:
@@ -305,8 +342,8 @@ func _add_row(parent: VBoxContainer, caption: String, hint: String, control: Con
 func _make_option(node_name: String, items: Array[String]) -> OptionButton:
 	var opt: OptionButton = OptionButton.new()
 	opt.name = node_name
-	opt.focus_mode = Control.FOCUS_NONE
-	opt.custom_minimum_size = Vector2(170.0, 30.0)
+	opt.focus_mode = Control.FOCUS_ALL
+	opt.custom_minimum_size = Vector2(170.0, float(EvaEditorTheme.CONTROL_H))
 	for item: String in items:
 		opt.add_item(item)
 	return opt
@@ -320,12 +357,14 @@ func _make_spin(node_name: String, min_v: int, max_v: int) -> SpinBox:
 	spin.step = 1.0
 	spin.rounded = true
 	spin.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	spin.custom_minimum_size = Vector2(110.0, 30.0)
+	spin.focus_mode = Control.FOCUS_NONE
+	spin.get_line_edit().focus_mode = Control.FOCUS_ALL
+	spin.custom_minimum_size = Vector2(110.0, float(EvaEditorTheme.CONTROL_H))
 	return spin
 
 
 func _make_switch(node_name: String) -> CheckButton:
 	var sw: CheckButton = CheckButton.new()
 	sw.name = node_name
-	sw.focus_mode = Control.FOCUS_NONE
+	sw.focus_mode = Control.FOCUS_ALL
 	return sw
