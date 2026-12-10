@@ -239,6 +239,25 @@ static func make_flat_box(
 	return sb
 
 
+## 8 px thick grabber that paints only its 4 px centre (spec §9).
+static func make_scrollbar_grabber(col: Color, vertical: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.border_color = Color.TRANSPARENT
+	sb.border_blend = false
+	if vertical:
+		sb.border_width_left = 2
+		sb.border_width_right = 2
+		sb.content_margin_left = 4.0
+		sb.content_margin_right = 4.0
+	else:
+		sb.border_width_top = 2
+		sb.border_width_bottom = 2
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+	return sb
+
+
 static func make_empty_box(pad_x: int, pad_y: int) -> StyleBoxEmpty:
 	var sb: StyleBoxEmpty = StyleBoxEmpty.new()
 	sb.content_margin_left = float(pad_x)
@@ -550,22 +569,21 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 		make_flat_box(ACCENT, Color.TRANSPARENT, 0, RADIUS_PANEL, 0, 0),
 	)
 
-	var scroll_track: StyleBoxFlat = make_flat_box(BG_BASE, Color.TRANSPARENT, 0, 0, 2, 2)
-	var scroll_grabber: StyleBoxFlat = make_flat_box(SCROLL_GRABBER, Color.TRANSPARENT, 0, 0, 0, 0)
-	var scroll_grabber_hi: StyleBoxFlat = make_flat_box(
-		SCROLL_GRABBER_HOVER,
-		Color.TRANSPARENT,
-		0,
-		0,
-		0,
-		0,
-	)
-	var scroll_grabber_drag: StyleBoxFlat = make_flat_box(ACCENT, Color.TRANSPARENT, 0, 0, 0, 0)
+	# Spec §9 / §0.1 C3: no track, 8 px hit thickness, 4 px painted grabber (2 px transparent
+	# borders on the cross axis), idle SCROLL_GRABBER, hover SCROLL_GRABBER_HOVER, drag ACCENT.
+	var grabber_cols: Array[Color] = [SCROLL_GRABBER, SCROLL_GRABBER_HOVER, ACCENT]
+	var grabber_names: Array[String] = ["grabber", "grabber_highlight", "grabber_pressed"]
 	for bar_type: String in ["VScrollBar", "HScrollBar"]:
-		built.set_stylebox("scroll", bar_type, scroll_track)
-		built.set_stylebox("grabber", bar_type, scroll_grabber)
-		built.set_stylebox("grabber_highlight", bar_type, scroll_grabber_hi)
-		built.set_stylebox("grabber_pressed", bar_type, scroll_grabber_drag)
+		var vertical: bool = bar_type == "VScrollBar"
+		var track: StyleBoxEmpty = make_empty_box(4, 0) if vertical else make_empty_box(0, 4)
+		built.set_stylebox("scroll", bar_type, track)
+		built.set_stylebox("scroll_focus", bar_type, track)
+		for i: int in range(grabber_names.size()):
+			built.set_stylebox(
+				grabber_names[i],
+				bar_type,
+				make_scrollbar_grabber(grabber_cols[i], vertical),
+			)
 
 	var hsep: StyleBoxLine = StyleBoxLine.new()
 	hsep.color = BORDER_SUBTLE

@@ -39,6 +39,12 @@ const WIRE_THICKNESS_PX: float = 2.0
 const WIRE_CURVATURE: float = 0.5
 ## Below this canvas width the minimap is hidden even when the user enabled it.
 const MINIMAP_MIN_CANVAS_WIDTH: float = 900.0
+## Grid C (spec §0.9): custom 2x2 logical-px dots instead of Godot's fixed 3x3 screen-px DOTS.
+## Dots scale with the UI scale factor (content_scale_factor), never with zoom.
+const GRID_DOT_PX: float = 2.0
+const GRID_MAJOR_EVERY: int = 5
+## A dot row whose on-screen step is below this is not drawn (minor first, then major).
+const GRID_MIN_SCREEN_STEP_PX: float = 12.0
 ## Add-menu order: digits 1..6 map to the first six types, START comes after a separator.
 const ADD_MENU_TYPES: Array[String] = [
 	NodeDef.TYPE_SPEECH,
@@ -92,6 +98,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	show_grid = false
 	show_grid_buttons = false
 	show_arrange_button = false
 	show_minimap_button = false
@@ -102,6 +109,7 @@ func _ready() -> void:
 	connection_lines_curvature = WIRE_CURVATURE
 	var _cds: int = connection_drag_started.connect(_on_connection_drag_started)
 	var _cde: int = connection_drag_ended.connect(_on_connection_drag_ended)
+	var _soc: int = scroll_offset_changed.connect(_on_scroll_offset_changed_redraw_grid)
 	var menu: HBoxContainer = get_menu_hbox()
 	menu.add_theme_constant_override("separation", 2)
 	# Godot 4.7 places a hidden Label before the three built-in zoom Buttons (out, reset, in).
@@ -633,6 +641,81 @@ static func _add_menu_box(bg: Color) -> StyleBoxFlat:
 	)
 	sb.content_margin_right = 26.0
 	return sb
+
+
+func _on_scroll_offset_changed_redraw_grid(_offset: Vector2) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	var xf: Transform2D = get_screen_transform()
+	var pts: Array[PackedVector2Array] = grid_dot_points(
+		scroll_offset,
+		size,
+		zoom,
+		float(snapping_distance),
+		xf.get_scale().x,
+		xf.origin,
+	)
+	var dot_w: float = _device_snapped_len(GRID_DOT_PX, xf.get_scale().x)
+	if not pts[0].is_empty():
+		draw_multiline(pts[0], get_theme_color("grid_minor"), dot_w)
+	if not pts[1].is_empty():
+		draw_multiline(pts[1], get_theme_color("grid_major"), dot_w)
+
+
+## Returns [minor, major] segment lists for draw_multiline: each dot is a horizontal segment of
+## GRID_DOT_PX length drawn GRID_DOT_PX wide, centred on a grid point and snapped to device pixels.
+static func grid_dot_points(
+	offset: Vector2,
+	view_size: Vector2,
+	z: float,
+	step_graph: float,
+	device_scale: float,
+	device_origin: Vector2,
+) -> Array[PackedVector2Array]:
+	var minor: PackedVector2Array = PackedVector2Array()
+	var major: PackedVector2Array = PackedVector2Array()
+	var step: float = maxf(step_graph, 1.0) * maxf(z, 0.01)
+	if step * float(GRID_MAJOR_EVERY) < GRID_MIN_SCREEN_STEP_PX:
+		return [minor, major]
+	var with_minor: bool = step >= GRID_MIN_SCREEN_STEP_PX
+	var stride: int = 1 if with_minor else GRID_MAJOR_EVERY
+	var ds: float = maxf(device_scale, 0.01)
+	var dot: float = _device_snapped_len(GRID_DOT_PX, ds)
+	var half: float = dot * 0.5
+	var first_x: int = floori(offset.x / step)
+	var first_y: int = floori(offset.y / step)
+	if not with_minor:
+		first_x = floori(float(first_x) / float(GRID_MAJOR_EVERY)) * GRID_MAJOR_EVERY
+		first_y = floori(float(first_y) / float(GRID_MAJOR_EVERY)) * GRID_MAJOR_EVERY
+	var last_x: int = ceili((offset.x + view_size.x) / step)
+	var last_y: int = ceili((offset.y + view_size.y) / step)
+	for gy: int in range(first_y, last_y + 1, stride):
+		var y_major: bool = posmod(gy, GRID_MAJOR_EVERY) == 0
+		var sy: float = _device_snapped(float(gy) * step - offset.y - half, ds, device_origin.y)
+		for gx: int in range(first_x, last_x + 1, stride):
+			var is_major: bool = y_major and posmod(gx, GRID_MAJOR_EVERY) == 0
+			if not is_major and not with_minor:
+				continue
+			var sx: float = _device_snapped(float(gx) * step - offset.x - half, ds, device_origin.x)
+			# Packed arrays are value types: push into the named local, never through an alias.
+			if is_major:
+				var _ma: bool = major.push_back(Vector2(sx, sy + half))
+				var _mb: bool = major.push_back(Vector2(sx + dot, sy + half))
+			else:
+				var _na: bool = minor.push_back(Vector2(sx, sy + half))
+				var _nb: bool = minor.push_back(Vector2(sx + dot, sy + half))
+	return [minor, major]
+
+
+static func _device_snapped(local: float, ds: float, device_origin: float) -> float:
+	return (roundf(local * ds + device_origin) - device_origin) / ds
+
+
+static func _device_snapped_len(local_len: float, ds: float) -> float:
+	var safe_ds: float = maxf(ds, 0.01)
+	return maxf(roundf(local_len * safe_ds), 1.0) / safe_ds
 
 
 static func _make_dot(col: Color) -> ImageTexture:

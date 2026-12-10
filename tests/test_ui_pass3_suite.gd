@@ -28,6 +28,7 @@ func _run() -> void:
 		await _test_step6_node_anatomy(packed)
 		await _test_step7_settings_dialog(packed)
 		await _test_step8_about_dialog(packed)
+		await _test_step10_grid_and_scrollbars(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -1689,6 +1690,138 @@ func _test_step8_about_dialog(packed: PackedScene) -> void:
 	about.hide()
 	ed.set_ui_language("en")
 	await process_frame
+	ed.queue_free()
+	await process_frame
+
+
+func _test_step10_grid_and_scrollbars(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step10.cfg")
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var theme: Theme = ed.theme
+	_expect(ge != null and theme != null, "step10: graph edit and theme exist")
+	if ge == null or theme == null:
+		ed.queue_free()
+		await process_frame
+		return
+
+	# 1. Grid C, 2x2 decision: built-in grid off, custom _draw on EvaGraphEdit.
+	_expect(not ge.show_grid, "step10: GraphEdit.show_grid == false (custom dot grid)")
+	_expect(ge.has_method("_draw"), "step10: EvaGraphEdit overrides _draw")
+	_expect(ge.snapping_distance == 20, "step10: snapping_distance unchanged (20)")
+	_expect(
+		theme.get_color("grid_minor", "GraphEdit") == EvaEditorTheme.GRID_MINOR,
+		"step10: grid_minor == GRID_MINOR",
+	)
+	_expect(
+		theme.get_color("grid_major", "GraphEdit") == EvaEditorTheme.BORDER_SUBTLE,
+		"step10: grid_major == BORDER_SUBTLE",
+	)
+	_expect(
+		EvaGraphEdit.GRID_MAJOR_EVERY == 5 and is_equal_approx(EvaGraphEdit.GRID_DOT_PX, 2.0),
+		"step10: 2x2 logical dots, major every 5 steps",
+	)
+
+	# 2. Dot geometry at 100 %: 0..200 px view shows majors at 0/100/200 on both axes.
+	var pts: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+		Vector2.ZERO,
+		Vector2(200, 200),
+		1.0,
+		20.0,
+		1.0,
+		Vector2.ZERO,
+	)
+	var minor_n: int = pts[0].size() / 2
+	var major_n: int = pts[1].size() / 2
+	_expect(major_n == 9, "step10: 100%% zoom 200x200 has 3x3 major dots (got %d)" % major_n)
+	_expect(minor_n == 121 - 9, "step10: 100%% zoom has 112 minor dots (got %d)" % minor_n)
+	var first_major_ok: bool = (
+		pts[1].size() >= 2 and pts[1][0].is_equal_approx(Vector2(-1, 0))
+		and pts[1][1].is_equal_approx(Vector2(1, 0))
+	)
+	_expect(first_major_ok, "step10: dot is a 2 px segment centred on the grid point")
+	# 2x UI scale: dots stay 2 logical px (= 4 device px), positions snap to device pixels.
+	var pts2: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+		Vector2(3.3, 0),
+		Vector2(200, 200),
+		1.0,
+		20.0,
+		2.0,
+		Vector2.ZERO,
+	)
+	var snapped_ok: bool = pts2[1].size() >= 2
+	for v: Vector2 in pts2[1]:
+		if not is_equal_approx(fmod(v.x * 2.0, 1.0), 0.0):
+			snapped_ok = false
+	_expect(snapped_ok, "step10: dot edges snap to whole device pixels at 2x")
+	# Minor dots hide below a 12 px screen step (40 %: 8 px), majors stay (40 px).
+	var pts40: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+		Vector2.ZERO,
+		Vector2(400, 400),
+		0.4,
+		20.0,
+		1.0,
+		Vector2.ZERO,
+	)
+	_expect(
+		pts40[0].is_empty() and pts40[1].size() / 2 == 121,
+		"step10: 40%% zoom hides minor dots and keeps 11x11 majors",
+	)
+	var pts_far: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+		Vector2.ZERO,
+		Vector2(400, 400),
+		0.1,
+		20.0,
+		1.0,
+		Vector2.ZERO,
+	)
+	_expect(
+		pts_far[0].is_empty() and pts_far[1].is_empty(),
+		"step10: 10%% zoom draws no dots (major step < 12 px)",
+	)
+	var pts_neg: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+		Vector2(-150, -150),
+		Vector2(150, 150),
+		1.0,
+		20.0,
+		1.0,
+		Vector2.ZERO,
+	)
+	_expect(
+		pts_neg[1].size() / 2 == 4,
+		"step10: negative scroll offsets keep majors on multiples of 5 steps",
+	)
+
+	# 3. Scrollbars (§9, §0.1 C3): no track, 8 px hit, 4 px painted grabber, SCROLL_GRABBER.
+	for bar_type: String in ["VScrollBar", "HScrollBar"]:
+		var vertical: bool = bar_type == "VScrollBar"
+		var track: StyleBox = theme.get_stylebox("scroll", bar_type)
+		_expect(track is StyleBoxEmpty, "step10: %s has no painted track" % bar_type)
+		var grab: StyleBoxFlat = theme.get_stylebox("grabber", bar_type) as StyleBoxFlat
+		_expect(grab != null, "step10: %s grabber is StyleBoxFlat" % bar_type)
+		if grab == null:
+			continue
+		var thick: float = (grab.get_minimum_size().x if vertical else grab.get_minimum_size().y)
+		var cut: int = (
+			grab.border_width_left + grab.border_width_right
+			if vertical
+			else grab.border_width_top + grab.border_width_bottom
+		)
+		_expect(
+			is_equal_approx(thick, 8.0) and cut == 4 and grab.border_color.a == 0.0,
+			"step10: %s grabber hit 8 px, painted 4 px (thick=%s, cut=%d)" % [bar_type, thick, cut],
+		)
+		_expect(
+			grab.bg_color == EvaEditorTheme.SCROLL_GRABBER and grab.get_corner_radius(0) == 0,
+			"step10: %s grabber idle SCROLL_GRABBER, radius 0" % bar_type,
+		)
+		var hi: StyleBoxFlat = theme.get_stylebox("grabber_highlight", bar_type) as StyleBoxFlat
+		var drag: StyleBoxFlat = theme.get_stylebox("grabber_pressed", bar_type) as StyleBoxFlat
+		_expect(
+			hi != null and drag != null and hi.bg_color == EvaEditorTheme.SCROLL_GRABBER_HOVER
+			and drag.bg_color == EvaEditorTheme.ACCENT,
+			"step10: %s grabber hover TEXT_MUTED, drag ACCENT" % bar_type,
+		)
+
 	ed.queue_free()
 	await process_frame
 

@@ -14,7 +14,6 @@ const SURFACE: Color = Color("#1E1E1B")
 const SURFACE_RAISED: Color = Color("#272723")
 const SURFACE_SELECTED: Color = Color("#34342F")
 const GRID_MINOR: Color = Color("#1C1C19")
-const GRID_MAJOR: Color = Color("#252521")
 
 # Surface aliases (kept for compatibility across UI scripts)
 const BG_DARK: Color = BG_BASE
@@ -996,7 +995,7 @@ static func _add_graph(theme: Theme) -> void:
 		make_flat_box(BG_CANVAS, Color.TRANSPARENT, 0, RADIUS_PANEL, 0, 0),
 	)
 	theme.set_color("grid_minor", "GraphEdit", GRID_MINOR)
-	theme.set_color("grid_major", "GraphEdit", GRID_MAJOR)
+	theme.set_color("grid_major", "GraphEdit", BORDER_SUBTLE)
 	var menu_sb: StyleBoxFlat = make_flat_box(
 		BG_CANVAS_TOOLBAR,
 		BORDER_SUBTLE,

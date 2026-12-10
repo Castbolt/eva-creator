@@ -308,6 +308,32 @@ func _test_castbolt_theme(main: LauncherMain) -> void:
 		wordmark != null and wordmark.text == "CASTBOLT",
 		"Castbolt launcher: wordmark CASTBOLT",
 	)
+	# Spec §9 / §0.1 C3: no track, 8 px hit thickness, 4 px painted grabber in SCROLL_GRABBER.
+	var th: Theme = main.theme
+	for bar_type: String in ["VScrollBar", "HScrollBar"]:
+		var vertical: bool = bar_type == "VScrollBar"
+		var grab: StyleBoxFlat = th.get_stylebox("grabber", bar_type) as StyleBoxFlat
+		var hi: StyleBoxFlat = th.get_stylebox("grabber_highlight", bar_type) as StyleBoxFlat
+		var drag: StyleBoxFlat = th.get_stylebox("grabber_pressed", bar_type) as StyleBoxFlat
+		_expect(
+			th.get_stylebox("scroll", bar_type) is StyleBoxEmpty,
+			"Pass 3 launcher: %s has no painted track" % bar_type,
+		)
+		var ok: bool = grab != null and hi != null and drag != null
+		if ok:
+			var thick: float = grab.get_minimum_size().x if vertical else grab.get_minimum_size().y
+			var cut: int = (
+				grab.border_width_left + grab.border_width_right
+				if vertical
+				else grab.border_width_top + grab.border_width_bottom
+			)
+			ok = (
+				is_equal_approx(thick, 8.0) and cut == 4
+				and grab.border_color.a == 0.0 and grab.bg_color == LauncherTheme.SCROLL_GRABBER
+				and hi.bg_color == LauncherTheme.SCROLL_GRABBER_HOVER
+				and drag.bg_color == LauncherTheme.ACCENT
+			)
+		_expect(ok, "Pass 3 launcher: %s grabber 8 px hit / 4 px painted, C3 colours" % bar_type)
 
 
 ## The menu entry follows the option: created after an install (sync_shortcut() is what
