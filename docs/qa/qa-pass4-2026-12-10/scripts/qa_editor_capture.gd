@@ -58,6 +58,8 @@ func _run() -> void:
 		await _g_device()
 	if _want("aboutprobe"):
 		await _g_aboutprobe()
+	if _want("dialogs"):
+		await _g_dialogs()
 	print("qa4: %d screenshots in %s" % [_n, _out])
 	quit(0)
 
@@ -857,3 +859,40 @@ func _g_aboutprobe() -> void:
 			dlg.hide()
 			await _frames(3)
 		await _close(ed)
+
+
+## Fix pass: Shortcuts, Settings and About on 1280x800 at UI 150% (logical 853x533).
+func _g_dialogs() -> void:
+	for lang: String in ["en", "ru"]:
+		var ed: EditorMain = await _editor(Vector2i(853, 533), 1.5, lang)
+		for which: String in ["shortcuts", "settings", "about", "open"]:
+			var dlg: Window = null
+			match which:
+				"shortcuts":
+					ed.open_shortcuts_dialog()
+					dlg = ed.get_shortcuts_dialog()
+				"settings":
+					ed.open_settings_dialog()
+					dlg = ed.get_settings_dialog()
+				"about":
+					ed.open_about_dialog()
+					dlg = ed.get_about_dialog()
+				_:
+					var fd: FileDialog = ed.get_file_dialogs().values()[0]
+					fd.popup_centered_ratio(0.6)
+					dlg = fd
+			await _frames(6)
+			var _i: Image = await _shot("dialog_%s_1280x800_s150_%s" % [which, lang])
+			print(
+				"qa4: %s %s pos=%s size=%s win=%s"
+				% [which, lang, dlg.position, dlg.size, ed.get_viewport().get_visible_rect().size]
+			)
+			dlg.hide()
+			await _frames(2)
+		await _close(ed)
+		var big: EditorMain = await _editor(Vector2i(1600, 900), 1.0, lang)
+		big.open_shortcuts_dialog()
+		await _frames(6)
+		var _b: Image = await _shot("dialog_shortcuts_1600x900_s100_%s" % lang)
+		print("qa4: shortcuts 1x %s size=%s" % [lang, big.get_shortcuts_dialog().size])
+		await _close(big)

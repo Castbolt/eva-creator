@@ -77,6 +77,7 @@ var refresh_button: Button = null
 var close_check: CheckBox = null
 var shortcut_check: CheckBox = null
 var rollback_dialog: ConfirmationDialog = null
+var _rollback_fit: LauncherDialogFit = null
 var rollback_dialog_summary: Label = null
 var rollback_dialog_note: Label = null
 var footer: PanelContainer = null
@@ -325,21 +326,11 @@ func request_rollback() -> void:
 	fit_rollback_dialog()
 
 
-## Shrinks the open rollback dialog to its content at the fixed width and re-centres it.
-## Wrapped labels shaped before their first layout report a minimum height of hundreds of px
-## (one word per line), so this also runs whenever the body's minimum size changes; max_size
-## keeps any intermediate frame inside the window.
+## Refits the open rollback dialog to its content at the fixed width and re-centres it.
+## LauncherDialogFit also does this whenever the wrapped labels re-shape or the window resizes.
 func fit_rollback_dialog() -> void:
-	if not rollback_dialog.visible:
-		return
-	var max_h: int = mini(
-		ROLLBACK_DIALOG_MAX_H,
-		roundi(get_viewport_rect().size.y) - ROLLBACK_DIALOG_MARGIN * 2,
-	)
-	rollback_dialog.max_size = Vector2i(ROLLBACK_DIALOG_SIZE.x, max_h)
-	var content_h: int = ceili(rollback_dialog.get_contents_minimum_size().y)
-	rollback_dialog.size = Vector2i(ROLLBACK_DIALOG_SIZE.x, clampi(content_h, 1, max_h))
-	rollback_dialog.move_to_center()
+	if rollback_dialog.visible and _rollback_fit != null:
+		_rollback_fit.refit(true)
 
 
 func rollback() -> void:
@@ -1321,7 +1312,6 @@ func _build_rollback_dialog() -> void:
 	rollback_dialog.exclusive = true
 	rollback_dialog.ok_button_text = "Roll back"
 	rollback_dialog.cancel_button_text = "Cancel"
-	rollback_dialog.max_size = Vector2i(ROLLBACK_DIALOG_SIZE.x, ROLLBACK_DIALOG_MAX_H)
 	add_child(rollback_dialog)
 
 	var body: VBoxContainer = VBoxContainer.new()
@@ -1336,10 +1326,6 @@ func _build_rollback_dialog() -> void:
 	var gap: Control = Control.new()
 	gap.custom_minimum_size = Vector2(0.0, float(LauncherTheme.SP_8))
 	body.add_child(gap)
-	var _bm: int = body.minimum_size_changed.connect(_on_rollback_body_min_changed)
-	# Label minimum height changes on resize without always propagating minimum_size_changed.
-	var _sr: int = rollback_dialog_summary.resized.connect(_on_rollback_body_min_changed)
-	var _nr: int = rollback_dialog_note.resized.connect(_on_rollback_body_min_changed)
 
 	var ok: Button = rollback_dialog.get_ok_button()
 	ok.theme_type_variation = LauncherTheme.VAR_PRIMARY_BUTTON
@@ -1352,10 +1338,16 @@ func _build_rollback_dialog() -> void:
 	cancel.custom_minimum_size = Vector2(0.0, float(LauncherTheme.CONTROL_H))
 	var _cc: int = rollback_dialog.confirmed.connect(rollback)
 	var _cv: int = rollback_dialog.visibility_changed.connect(_on_rollback_dialog_visibility)
-
-
-func _on_rollback_body_min_changed() -> void:
-	fit_rollback_dialog.call_deferred()
+	# Wrapped labels shaped before their first layout report hundreds of px of height; the rule
+	# caps the dialog from the first frame and refits it to the content (QA Pass 4 14h, B-01).
+	_rollback_fit = LauncherDialogFit.attach(
+		rollback_dialog,
+		ROLLBACK_DIALOG_SIZE.x,
+		LauncherDialogFit.Mode.FIT_CONTENT,
+		null,
+		ROLLBACK_DIALOG_MAX_H,
+	)
+	_rollback_fit.margin = ROLLBACK_DIALOG_MARGIN
 
 
 func _ui_scale() -> float:

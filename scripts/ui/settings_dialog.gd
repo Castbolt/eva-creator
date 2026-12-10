@@ -76,6 +76,14 @@ func _ready() -> void:
 	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
 	ok_btn.custom_minimum_size = Vector2(88.0, float(EvaEditorTheme.CONTROL_H))
 	_build()
+	# open_at() picks the height (the body scrolls); the rule keeps it inside the window.
+	var _fit: EvaDialogFit = EvaDialogFit.attach(
+		self,
+		WIDTH,
+		EvaDialogFit.Mode.CLAMP_ONLY,
+		null,
+		MAX_HEIGHT,
+	)
 
 
 func _exit_tree() -> void:

@@ -1847,6 +1847,8 @@ func _make_file_dialog(
 	dlg.filters = PackedStringArray(filters)
 	dlg.title = title_text
 	add_child(dlg)
+	# popup_centered_ratio() picks the size; the rule keeps it inside the window.
+	var _fit: EvaDialogFit = EvaDialogFit.attach(dlg, 0, EvaDialogFit.Mode.CLAMP_ONLY)
 	return dlg
 
 

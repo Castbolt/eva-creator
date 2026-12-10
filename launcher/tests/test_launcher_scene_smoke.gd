@@ -559,6 +559,7 @@ func _test_pass3_scenarios(packed: PackedScene) -> void:
 		"Pass 3 launcher: StatusRow hidden for 'up to date' (text kept)",
 	)
 
+	await _test_dialog_rule(main)
 	await _test_rollback_confirm(main)
 
 	main.show_check_error("GitHub is temporarily unavailable (HTTP 503). Try again later.")
@@ -712,6 +713,59 @@ func _test_downloading_cancel(main: LauncherMain) -> void:
 	for peer: StreamPeerTCP in peers:
 		peer.disconnect_from_host()
 	server.stop()
+
+
+## Class rule after QA Pass 4 B-01: every launcher dialog follows LauncherDialogFit and stays
+## inside the window with its title bar and buttons, also on a window shorter than the dialog cap.
+func _test_dialog_rule(main: LauncherMain) -> void:
+	var dialogs: Array[AcceptDialog] = []
+	_collect_dialogs(main, dialogs)
+	var no_rule: Array[String] = []
+	for dlg: AcceptDialog in dialogs:
+		if LauncherDialogFit.of(dlg) == null:
+			no_rule.append(dlg.name)
+	_expect(
+		not dialogs.is_empty() and no_rule.is_empty(),
+		"dialog rule: every launcher dialog has a LauncherDialogFit (%d dialogs, missing: %s)"
+		% [dialogs.size(), ", ".join(PackedStringArray(no_rule))],
+	)
+	var orig: Vector2i = root.content_scale_size
+	for win: Vector2i in [orig, Vector2i(640, 300), Vector2i(520, 240)]:
+		root.content_scale_size = win
+		await process_frame
+		main.rollback_dialog_summary.size = Vector2(1.0, 0.0)
+		main.rollback_dialog_note.size = Vector2(1.0, 0.0)
+		main.request_rollback()
+		var dlg: ConfirmationDialog = main.rollback_dialog
+		var frame0_ok: bool = LauncherDialogFit.host_rect(dlg).encloses(
+			LauncherDialogFit.outer_rect(dlg)
+		)
+		await process_frame
+		await process_frame
+		var host: Rect2i = LauncherDialogFit.host_rect(dlg)
+		var outer: Rect2i = LauncherDialogFit.outer_rect(dlg)
+		var inner: Rect2 = Rect2(Vector2.ZERO, Vector2(dlg.size)).grow(0.5)
+		var ok_r: Rect2 = Rect2(dlg.get_ok_button().get_global_position(), dlg.get_ok_button().size)
+		var cancel_r: Rect2 = Rect2(
+			dlg.get_cancel_button().get_global_position(),
+			dlg.get_cancel_button().size,
+		)
+		_expect(
+			frame0_ok and host.encloses(outer) and inner.encloses(ok_r) and inner.encloses(cancel_r),
+			"dialog rule: rollback dialog %s with title and buttons inside window %s"
+			% [outer, host],
+		)
+		dlg.hide()
+		await process_frame
+	root.content_scale_size = orig
+	await process_frame
+
+
+func _collect_dialogs(node: Node, out: Array[AcceptDialog]) -> void:
+	for child: Node in node.get_children():
+		if child is AcceptDialog:
+			out.append(child as AcceptDialog)
+		_collect_dialogs(child, out)
 
 
 ## Rollback confirmation (14h): safe focus on Cancel, Esc cancels, neutral wording, OK rolls back.

@@ -30,6 +30,8 @@ func _run() -> void:
 		await _test_step8_about_dialog(packed)
 		await _test_about_dialog_fits_content(packed, "en")
 		await _test_about_dialog_fits_content(packed, "ru")
+		await _test_all_dialogs_fit_window(packed, "en")
+		await _test_all_dialogs_fit_window(packed, "ru")
 		await _test_step10_grid_and_scrollbars(packed)
 		await _test_step11_incompatible_port_and_toggle_hover(packed)
 
@@ -1758,6 +1760,110 @@ func _test_about_dialog_fits_content(packed: PackedScene, lang: String) -> void:
 	await process_frame
 	ed.queue_free()
 	await process_frame
+
+
+## Class rule after QA Pass 4 B-01: every dialog of the editor follows EvaDialogFit, and opened
+## the way the app opens it, stays inside the window with its title bar and its OK button, from
+## the first frame, at large, medium and 1280x800 @ 150 % window sizes.
+func _test_all_dialogs_fit_window(packed: PackedScene, lang: String) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "dialogs_fit_%s.cfg" % lang)
+	ed.set_ui_language(lang)
+	await process_frame
+	var dialogs: Array[AcceptDialog] = []
+	_collect_dialogs(ed, dialogs)
+	_expect(dialogs.size() >= 9, "dialog rule (%s): found %d dialogs" % [lang, dialogs.size()])
+	var no_rule: Array[String] = []
+	for dlg: AcceptDialog in dialogs:
+		if EvaDialogFit.of(dlg) == null:
+			no_rule.append(dlg.name)
+	_expect(
+		no_rule.is_empty(),
+		"dialog rule (%s): every dialog has an EvaDialogFit (missing: %s)"
+		% [lang, ", ".join(PackedStringArray(no_rule))],
+	)
+	var orig_size: Vector2 = ed.get_viewport().get_visible_rect().size
+	for win: Vector2 in [Vector2(1600, 900), Vector2(1024, 640), Vector2(853, 533)]:
+		ed.apply_layout_for_size(win)
+		await process_frame
+		await process_frame
+		var bad: Array[String] = []
+		for dlg: AcceptDialog in dialogs:
+			if dlg == ed.get_about_dialog():
+				# Never laid out on a fresh open: wrapped labels at ~0 px width.
+				var desc: Label = dlg.find_child("AppDescLabel", true, false) as Label
+				desc.size = Vector2(1.0, 0.0)
+				ed.open_about_dialog()
+			elif dlg == ed.get_settings_dialog():
+				ed.open_settings_dialog()
+			elif dlg == ed.get_shortcuts_dialog():
+				ed.open_shortcuts_dialog()
+			else:
+				dlg.popup_centered_ratio(0.6)
+			var err0: String = _dialog_fit_error(dlg, false)
+			await process_frame
+			await process_frame
+			var err2: String = _dialog_fit_error(dlg, true)
+			if not err0.is_empty():
+				bad.append("%s frame 0: %s" % [dlg.name, err0])
+			if not err2.is_empty():
+				bad.append("%s: %s" % [dlg.name, err2])
+			dlg.hide()
+			await process_frame
+		_expect(
+			bad.is_empty(),
+			"dialog rule (%s, window %s): all dialogs inside the window (%s)"
+			% [lang, win, "; ".join(PackedStringArray(bad))],
+		)
+	ed.apply_layout_for_size(orig_size)
+	ed.set_ui_language("en")
+	await process_frame
+	ed.queue_free()
+	await process_frame
+
+
+func _collect_dialogs(node: Node, out: Array[AcceptDialog]) -> void:
+	for child: Node in node.get_children():
+		if child is AcceptDialog:
+			out.append(child as AcceptDialog)
+		_collect_dialogs(child, out)
+
+
+## Labels are checked only after layout: container sorting is deferred to the end of the frame.
+func _dialog_fit_error(dlg: AcceptDialog, check_labels: bool) -> String:
+	if not dlg.visible:
+		return "not visible"
+	var host: Rect2i = EvaDialogFit.host_rect(dlg)
+	var outer: Rect2i = EvaDialogFit.outer_rect(dlg)
+	if not host.encloses(outer):
+		return "%s with title outside %s" % [outer, host]
+	var ok: Button = dlg.get_ok_button()
+	var ok_rect: Rect2 = Rect2(ok.get_global_position(), ok.size)
+	if not Rect2(Vector2.ZERO, Vector2(dlg.size)).grow(0.5).encloses(ok_rect):
+		return "OK button %s outside dialog %s" % [ok_rect, dlg.size]
+	var cut: String = _label_cut_at_dialog_edge(dlg, dlg.size.x) if check_labels else ""
+	if not cut.is_empty():
+		return cut
+	return ""
+
+
+## A label that runs past the left or right dialog edge is cut off mid-text (QA Pass 4 fix pass:
+## the longest RU Shortcuts row was clipped at 1280x800 @ 150 %).
+func _label_cut_at_dialog_edge(node: Node, dlg_w: int) -> String:
+	for child: Node in node.get_children():
+		var lbl: Label = child as Label
+		if lbl != null and lbl.is_visible_in_tree() and not lbl.text.is_empty():
+			var x0: float = lbl.get_global_position().x
+			if x0 < -0.5 or x0 + lbl.size.x > float(dlg_w) + 0.5:
+				return "label '%s' x %.0f..%.0f cut by dialog width %d" % [
+					lbl.text.left(24),
+					x0,
+					x0 + lbl.size.x,
+					dlg_w,
+				]
+		var deeper: String = _label_cut_at_dialog_edge(child, dlg_w)
+		if not deeper.is_empty():
+			return deeper
+	return ""
 
 
 func _expect_about_inside_window(ed: EditorMain, about: EvaAboutDialog, ctx: String) -> void:
