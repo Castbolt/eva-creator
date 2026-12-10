@@ -1809,6 +1809,43 @@ func _expect_about_fits(ed: EditorMain, about: EvaAboutDialog, ctx: String) -> v
 	_expect(about.get_ok_button().has_focus(), "B-01 About (%s): Close has focus" % ctx)
 
 
+## Pans by fractional offsets (as in QA: 7.3 / 3.7 px steps) and checks that every dot covers the
+## same whole number of device pixels on both axes, with edges on device pixel boundaries.
+func _expect_grid_dots_stable(ui_scale: float, origin: Vector2) -> void:
+	var want_px: int = maxi(1, roundi(EvaGraphEdit.GRID_DOT_PX * ui_scale))
+	var bad: Array[String] = []
+	for i: int in range(8):
+		var offset: Vector2 = Vector2(-60.0 + 7.3 * float(i), -60.0 + 3.7 * float(i))
+		var pts: Array[PackedVector2Array] = EvaGraphEdit.grid_dot_points(
+			offset,
+			Vector2(300, 200),
+			1.0,
+			20.0,
+			ui_scale,
+			origin,
+		)
+		var width_dev: float = (
+			EvaGraphEdit.device_snapped_len(EvaGraphEdit.GRID_DOT_PX, ui_scale) * ui_scale
+		)
+		for list: PackedVector2Array in pts:
+			for k: int in range(0, list.size(), 2):
+				var a: Vector2 = list[k] * ui_scale + origin
+				var b: Vector2 = list[k + 1] * ui_scale + origin
+				var top: float = a.y - width_dev * 0.5
+				var ok: bool = (
+					is_equal_approx(b.x - a.x, float(want_px))
+					and is_equal_approx(width_dev, float(want_px))
+					and is_equal_approx(a.x, roundf(a.x)) and is_equal_approx(top, roundf(top))
+				)
+				if not ok and bad.size() < 3:
+					bad.append("pan%d %s..%s w=%.2f" % [i, a, b, width_dev])
+	_expect(
+		bad.is_empty(),
+		"B-03 grid: %d x %d device px dots on whole pixels at %.2fx while panning (%s)"
+		% [want_px, want_px, ui_scale, ", ".join(PackedStringArray(bad))],
+	)
+
+
 func _test_step10_grid_and_scrollbars(packed: PackedScene) -> void:
 	var ed: EditorMain = await _spawn_editor(packed, "step10.cfg")
 	var ge: EvaGraphEdit = ed.get_graph_edit()
@@ -1905,6 +1942,28 @@ func _test_step10_grid_and_scrollbars(packed: PackedScene) -> void:
 		pts_neg[1].size() / 2 == 4,
 		"step10: negative scroll offsets keep majors on multiples of 5 steps",
 	)
+
+	# QA Pass 4 B-03: fractional UI scale. The grid must size and snap dots in device pixels of
+	# the real window content scale; every pan step then gives the same whole-pixel dot.
+	# Headless stretches the root to an emulated viewport, so compare against the 1x scale.
+	var orig_csf: float = root.content_scale_factor
+	root.content_scale_factor = 1.0
+	await process_frame
+	var base_scale: float = ge.grid_device_transform().get_scale().x
+	for ui_scale: float in [1.0, 1.25, 1.5, 2.0]:
+		root.content_scale_factor = ui_scale
+		await process_frame
+		var dev_scale: float = ge.grid_device_transform().get_scale().x
+		_expect(
+			is_equal_approx(dev_scale, base_scale * ui_scale)
+			and is_equal_approx(dev_scale, root.get_final_transform().get_scale().x),
+			"B-03 grid: device scale %.3f follows UI scale %.2f (1x: %.3f)"
+			% [dev_scale, ui_scale, base_scale],
+		)
+		_expect_grid_dots_stable(ui_scale, Vector2(233.0, 44.0) * ui_scale)
+		_expect_grid_dots_stable(ui_scale, Vector2(261.5, 44.25))
+	root.content_scale_factor = orig_csf
+	await process_frame
 
 	# 3. Scrollbars (§9, §0.1 C3): no track, 8 px hit, 4 px painted grabber, SCROLL_GRABBER.
 	for bar_type: String in ["VScrollBar", "HScrollBar"]:

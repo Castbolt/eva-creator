@@ -678,8 +678,15 @@ func _on_scroll_offset_changed_redraw_grid(_offset: Vector2) -> void:
 	queue_redraw()
 
 
+## Canvas-to-device-pixel transform of the grid, including the window content scale (UI scale).
+## get_screen_transform() leaves content_scale_factor out, so at 1.25 the dots were sized and
+## snapped for 1x and flickered between 2 and 3 device px while panning (QA Pass 4 B-03).
+func grid_device_transform() -> Transform2D:
+	return get_viewport().get_final_transform() * get_global_transform_with_canvas()
+
+
 func _draw() -> void:
-	var xf: Transform2D = get_screen_transform()
+	var xf: Transform2D = grid_device_transform()
 	var pts: Array[PackedVector2Array] = grid_dot_points(
 		scroll_offset,
 		size,
@@ -688,7 +695,7 @@ func _draw() -> void:
 		xf.get_scale().x,
 		xf.origin,
 	)
-	var dot_w: float = _device_snapped_len(GRID_DOT_PX, xf.get_scale().x)
+	var dot_w: float = device_snapped_len(GRID_DOT_PX, xf.get_scale().x)
 	if not pts[0].is_empty():
 		draw_multiline(pts[0], get_theme_color("grid_minor"), dot_w)
 	if not pts[1].is_empty():
@@ -713,7 +720,7 @@ static func grid_dot_points(
 	var with_minor: bool = step >= GRID_MIN_SCREEN_STEP_PX
 	var stride: int = 1 if with_minor else GRID_MAJOR_EVERY
 	var ds: float = maxf(device_scale, 0.01)
-	var dot: float = _device_snapped_len(GRID_DOT_PX, ds)
+	var dot: float = device_snapped_len(GRID_DOT_PX, ds)
 	var half: float = dot * 0.5
 	var first_x: int = floori(offset.x / step)
 	var first_y: int = floori(offset.y / step)
@@ -744,7 +751,7 @@ static func _device_snapped(local: float, ds: float, device_origin: float) -> fl
 	return (roundf(local * ds + device_origin) - device_origin) / ds
 
 
-static func _device_snapped_len(local_len: float, ds: float) -> float:
+static func device_snapped_len(local_len: float, ds: float) -> float:
 	var safe_ds: float = maxf(ds, 0.01)
 	return maxf(roundf(local_len * safe_ds), 1.0) / safe_ds
 
