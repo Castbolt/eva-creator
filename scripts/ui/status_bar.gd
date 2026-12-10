@@ -15,6 +15,7 @@ var _warn_count: int = 0
 var _validated: bool = false
 var _mcp_running: bool = false
 var _mcp_port: int = 0
+var _mcp_runtime_state: int = 0
 
 
 func _ready() -> void:
@@ -107,9 +108,15 @@ func set_counts(errors: int, warnings: int) -> void:
 	refresh_texts()
 
 
-func set_mcp_state(running: bool, port: int) -> void:
+func set_mcp_state(running: bool, port: int, runtime_state: int = -1) -> void:
 	_mcp_running = running
 	_mcp_port = port
+	if runtime_state >= 0:
+		_mcp_runtime_state = runtime_state
+	else:
+		_mcp_runtime_state = (
+			EvaSettingsDialog.McpState.RUNNING if running else EvaSettingsDialog.McpState.OFF
+		)
 	refresh_texts()
 
 
@@ -132,11 +139,21 @@ func refresh_texts() -> void:
 	_warnings.tooltip_text = counts_tip
 
 	var state: String = ""
-	if _mcp_running:
+	if _mcp_runtime_state == EvaSettingsDialog.McpState.RUNNING or _mcp_running:
 		_mcp.icon = EvaEditorTheme.icon("plug-zap")
 		_mcp.text = tr("MCP :%d") % _mcp_port
 		_tint(_mcp, EvaEditorTheme.BORDER_MCP_PULSE)
 		state = tr("running on port %d") % _mcp_port
+	elif _mcp_runtime_state == EvaSettingsDialog.McpState.STARTING:
+		_mcp.icon = EvaEditorTheme.icon("loader-circle")
+		_mcp.text = tr("MCP starting…")
+		_tint(_mcp, EvaEditorTheme.TEXT_MUTED)
+		state = tr("Starting…")
+	elif _mcp_runtime_state == EvaSettingsDialog.McpState.ERROR:
+		_mcp.icon = EvaEditorTheme.icon("circle-x")
+		_mcp.text = tr("MCP error")
+		_tint_pair(_mcp, EvaEditorTheme.TEXT_PRIMARY, EvaEditorTheme.TEXT_ERROR)
+		state = tr("MCP error")
 	else:
 		_mcp.icon = EvaEditorTheme.icon("plug")
 		_mcp.text = tr("MCP off")
@@ -159,7 +176,11 @@ func _make_item(node_name: String, icon_name: String) -> Button:
 
 
 static func _tint(btn: Button, col: Color) -> void:
-	btn.add_theme_color_override("font_color", col)
-	btn.add_theme_color_override("icon_normal_color", col)
-	btn.add_theme_color_override("font_hover_color", col.lightened(0.2))
-	btn.add_theme_color_override("icon_hover_color", col.lightened(0.2))
+	_tint_pair(btn, col, col)
+
+
+static func _tint_pair(btn: Button, font_col: Color, icon_col: Color) -> void:
+	btn.add_theme_color_override("font_color", font_col)
+	btn.add_theme_color_override("icon_normal_color", icon_col)
+	btn.add_theme_color_override("font_hover_color", font_col.lightened(0.2))
+	btn.add_theme_color_override("icon_hover_color", icon_col.lightened(0.2))

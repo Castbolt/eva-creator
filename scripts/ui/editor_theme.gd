@@ -1059,6 +1059,34 @@ static func _add_misc(theme: Theme, ui_scale: float) -> void:
 	)
 	theme.set_icon("grabber", "HSplitContainer", empty_tex)
 	theme.set_icon("grabber", "VSplitContainer", empty_tex)
+	var v_scroll_empty: StyleBoxEmpty = make_empty_box(4, 0)
+	var h_scroll_empty: StyleBoxEmpty = make_empty_box(0, 4)
+	var v_grab_idle: StyleBoxFlat = _make_scrollbar_grabber(SCROLL_GRABBER, true)
+	var v_grab_hi: StyleBoxFlat = _make_scrollbar_grabber(SCROLL_GRABBER_HOVER, true)
+	var v_grab_drag: StyleBoxFlat = _make_scrollbar_grabber(ACCENT, true)
+	var h_grab_idle: StyleBoxFlat = _make_scrollbar_grabber(SCROLL_GRABBER, false)
+	var h_grab_hi: StyleBoxFlat = _make_scrollbar_grabber(SCROLL_GRABBER_HOVER, false)
+	var h_grab_drag: StyleBoxFlat = _make_scrollbar_grabber(ACCENT, false)
+	theme.set_stylebox("scroll", "VScrollBar", v_scroll_empty)
+	theme.set_stylebox("scroll_focus", "VScrollBar", v_scroll_empty)
+	theme.set_stylebox("grabber", "VScrollBar", v_grab_idle)
+	theme.set_stylebox("grabber_highlight", "VScrollBar", v_grab_hi)
+	theme.set_stylebox("grabber_pressed", "VScrollBar", v_grab_drag)
+	theme.set_stylebox("scroll", "HScrollBar", h_scroll_empty)
+	theme.set_stylebox("scroll_focus", "HScrollBar", h_scroll_empty)
+	theme.set_stylebox("grabber", "HScrollBar", h_grab_idle)
+	theme.set_stylebox("grabber_highlight", "HScrollBar", h_grab_hi)
+	theme.set_stylebox("grabber_pressed", "HScrollBar", h_grab_drag)
+	for bar_type: String in ["VScrollBar", "HScrollBar"]:
+		for arrow_icon: String in [
+			"increment",
+			"increment_highlight",
+			"increment_pressed",
+			"decrement",
+			"decrement_highlight",
+			"decrement_pressed",
+		]:
+			theme.set_icon(arrow_icon, bar_type, empty_tex)
 	theme.set_stylebox(
 		"background",
 		"ProgressBar",
@@ -1100,3 +1128,23 @@ static func _add_misc(theme: Theme, ui_scale: float) -> void:
 	theme.set_icon("unchecked", "CheckBox", make_check_icon(false, false, ui_scale))
 	theme.set_icon("checked_disabled", "CheckBox", make_check_icon(true, true, ui_scale))
 	theme.set_icon("unchecked_disabled", "CheckBox", make_check_icon(false, true, ui_scale))
+
+
+static func _make_scrollbar_grabber(col: Color, vertical: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(0)
+	sb.shadow_size = 0
+	sb.border_color = Color.TRANSPARENT
+	sb.border_blend = false
+	if vertical:
+		sb.border_width_left = 2
+		sb.border_width_right = 2
+		sb.content_margin_left = 4.0
+		sb.content_margin_right = 4.0
+	else:
+		sb.border_width_top = 2
+		sb.border_width_bottom = 2
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+	return sb

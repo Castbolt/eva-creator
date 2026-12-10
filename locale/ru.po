@@ -191,6 +191,29 @@ msgstr "Применяется при следующем запуске серв
 msgid "Off"
 msgstr "Выключен"
 
+msgctxt "toggle"
+msgid "On"
+msgstr "Вкл"
+
+msgctxt "toggle"
+msgid "Off"
+msgstr "Выкл"
+
+msgid "Starting…"
+msgstr "Запуск…"
+
+msgid "MCP starting…"
+msgstr "Запуск MCP…"
+
+msgid "Error: port %d is busy"
+msgstr "Ошибка: порт %d занят"
+
+msgid "MCP error"
+msgstr "Ошибка MCP"
+
+msgid "Read-only"
+msgstr "Только чтение"
+
 msgid "off"
 msgstr "выключен"
 

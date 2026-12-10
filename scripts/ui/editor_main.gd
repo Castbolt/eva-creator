@@ -60,6 +60,7 @@ var _mcp_server: EvaMcpHttpServer = null
 var _mcp_router: EvaMcpRouter = null
 var _mcp_port: int = EvaMcpHttpServer.DEFAULT_PORT
 var _mcp_error: String = ""
+var _mcp_state: int = EvaSettingsDialog.McpState.OFF
 
 var _camera_tween: Tween = null
 var _layout_tween: Tween = null
@@ -466,14 +467,23 @@ func _refresh_graph_node_texts() -> void:
 func start_mcp_server(port: int = EvaMcpHttpServer.DEFAULT_PORT) -> bool:
 	if _mcp_server == null:
 		_init_mcp_subsystem()
+	_mcp_port = port
+	_mcp_error = ""
+	_mcp_state = EvaSettingsDialog.McpState.STARTING
+	_update_mcp_ui()
 	var err: Error = _mcp_server.start(port)
 	if err != OK:
-		_mcp_error = tr("Could not start MCP on 127.0.0.1:%d (error %d)") % [port, err]
+		_mcp_state = EvaSettingsDialog.McpState.ERROR
+		if err == ERR_ALREADY_IN_USE or err == ERR_CANT_CREATE:
+			_mcp_error = tr("Error: port %d is busy") % port
+		else:
+			_mcp_error = tr("Could not start MCP on 127.0.0.1:%d (error %d)") % [port, err]
 		_update_mcp_ui()
 		_set_status(_mcp_error)
 		return false
 	_mcp_port = port
 	_mcp_error = ""
+	_mcp_state = EvaSettingsDialog.McpState.RUNNING
 	_update_mcp_ui()
 	_set_status(tr("Local MCP server running: http://127.0.0.1:%d/mcp") % port)
 	return true
@@ -483,6 +493,7 @@ func stop_mcp_server() -> void:
 	if _mcp_server != null:
 		_mcp_server.stop()
 	_mcp_error = ""
+	_mcp_state = EvaSettingsDialog.McpState.OFF
 	_update_mcp_ui()
 	_set_status(tr("Local MCP server stopped."))
 
@@ -1794,6 +1805,9 @@ func _build_dialogs() -> void:
 			_settings.set_mcp_port(port)
 			if not is_mcp_running():
 				_mcp_port = _settings.get_mcp_port()
+				if _mcp_state == EvaSettingsDialog.McpState.ERROR:
+					var _retried: bool = start_mcp_server(_mcp_port)
+					return
 			_update_mcp_ui(),
 	)
 	var _s8: int = _settings_dialog.mcp_autostart_changed.connect(
@@ -1899,10 +1913,15 @@ func _update_history_buttons() -> void:
 func _update_mcp_ui() -> void:
 	var running: bool = is_mcp_running()
 	var port: int = get_mcp_port()
+	var state: int = _mcp_state
+	if running:
+		state = EvaSettingsDialog.McpState.RUNNING
+	elif state == EvaSettingsDialog.McpState.RUNNING:
+		state = EvaSettingsDialog.McpState.OFF
 	if _status_bar != null:
-		_status_bar.set_mcp_state(running, port)
+		_status_bar.set_mcp_state(running, port, state)
 	if _settings_dialog != null:
-		_settings_dialog.set_mcp_state(running, port, _mcp_error)
+		_settings_dialog.set_mcp_state(running, port, _mcp_error, state)
 
 
 func _on_mcp_server_toggled(enabled: bool) -> void:

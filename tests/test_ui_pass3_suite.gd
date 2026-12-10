@@ -26,6 +26,7 @@ func _run() -> void:
 		await _test_step4_components_and_keyboard(packed)
 		await _test_step5_typography_contrast_counters(packed)
 		await _test_step6_node_anatomy(packed)
+		await _test_step7_settings_dialog(packed)
 
 	_remove_dir_recursive(_tmp_root)
 	if _failures.is_empty():
@@ -1336,6 +1337,226 @@ func _test_step6_node_anatomy(packed: PackedScene) -> void:
 		"step6: LIVE and MCP tags stay untranslated in RU",
 	)
 	ed.set_ui_language("en")
+	await process_frame
+
+	ed.queue_free()
+	await process_frame
+
+
+func _test_step7_settings_dialog(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, "step7.cfg")
+	var dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	_expect(dlg != null, "step7: SettingsDialog exists")
+	if dlg == null:
+		ed.queue_free()
+		await process_frame
+		return
+
+	# 1. Geometry: width 640, rows >= 56, control columns == 240, footer BG_BASE
+	dlg.open_at("")
+	await process_frame
+	await process_frame
+	_expect(dlg.size.x == 640, "step7: SettingsDialog width == 640 (got %d)" % dlg.size.x)
+	var rows: Array[Control] = dlg.get_row_containers()
+	var cols: Array[Control] = dlg.get_control_columns()
+	var all_rows_56: bool = rows.size() == 8
+	for r: Control in rows:
+		if r.size.y < 55.5:
+			all_rows_56 = false
+	_expect(all_rows_56, "step7: all 8 Settings rows have height >= 56 px")
+	var all_cols_240: bool = cols.size() == 8
+	for c: Control in cols:
+		if absf(c.size.x - 240.0) > 1.0:
+			all_cols_240 = false
+	_expect(all_cols_240, "step7: all 8 Settings control columns are 240 px wide")
+	var footer_sb: StyleBoxFlat = dlg.get_footer_stylebox()
+	_expect(
+		dlg.get_footer_bar() != null and footer_sb != null
+		and footer_sb.bg_color == EvaEditorTheme.BG_BASE and footer_sb.border_width_top == 1
+		and footer_sb.border_color == EvaEditorTheme.BG_DEEP,
+		"step7: Settings footer sits on BG_BASE with 1 px BG_DEEP top seam",
+	)
+
+	# 2. OptionButtons in RU: ellipsis enabled, min width <= 240, no clipping
+	ed.set_ui_language("ru")
+	await process_frame
+	var opts_ok: bool = true
+	for opt_name: String in ["UiLanguageOption", "UiScaleOption", "StartupOption"]:
+		var opt: OptionButton = dlg.find_child(opt_name, true, false) as OptionButton
+		if (
+			opt == null or opt.fit_to_longest_item or not opt.clip_text
+			or opt.text_overrun_behavior != TextServer.OVERRUN_TRIM_ELLIPSIS
+			or opt.get_minimum_size().x > 240.5
+		):
+			opts_ok = false
+	_expect(opts_ok, "step7: Settings OptionButtons use ellipsis and fit <= 240 px in RU")
+
+	# 3. Toggle On/Off labels track state in RU (Вкл/Выкл via msgctxt) & EN (On/Off); MCP has none
+	var mini_lbl: Label = dlg.find_child("ToggleState_minimap", true, false) as Label
+	var auto_lbl: Label = dlg.find_child("ToggleState_autostart", true, false) as Label
+	var mini_sw: CheckButton = dlg.find_child("MinimapCheck", true, false) as CheckButton
+	var mcp_col: Node = dlg.get_mcp_toggle().get_parent()
+	_expect(
+		mini_lbl != null and auto_lbl != null and mini_sw != null
+		and mcp_col != null and mcp_col.get_child_count() == 1,
+		"step7: ToggleState_minimap & ToggleState_autostart exist; MCP row has no On/Off label",
+	)
+	if mini_lbl != null and mini_sw != null:
+		mini_sw.button_pressed = true
+		await process_frame
+		_expect(
+			mini_lbl.text == "Вкл"
+			and mini_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_PRIMARY,
+			"step7: RU toggle On shows 'Вкл' in TEXT_PRIMARY (got '%s')" % mini_lbl.text,
+		)
+		mini_sw.button_pressed = false
+		await process_frame
+		_expect(
+			mini_lbl.text == "Выкл"
+			and mini_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED,
+			"step7: RU toggle Off shows 'Выкл' in TEXT_MUTED (got '%s')" % mini_lbl.text,
+		)
+		_expect(
+			dlg.get_mcp_state_text() == "Выключен",
+			"step7: RU MCP Off keeps 'Выключен' distinct from toggle 'Выкл' (got '%s')"
+			% dlg.get_mcp_state_text(),
+		)
+	ed.set_ui_language("en")
+	await process_frame
+	if mini_lbl != null and mini_sw != null:
+		mini_sw.button_pressed = true
+		await process_frame
+		_expect(mini_lbl.text == "On", "step7: EN toggle On shows 'On'")
+		mini_sw.button_pressed = false
+		await process_frame
+		_expect(mini_lbl.text == "Off", "step7: EN toggle Off shows 'Off'")
+
+	# 4. MCP runtime states: Off -> Starting -> Running -> Error (busy port) + no focus steal outside Settings
+	dlg.set_mcp_state(false, 18765, "", EvaSettingsDialog.McpState.STARTING)
+	ed.get_status_bar().set_mcp_state(false, 18765, EvaSettingsDialog.McpState.STARTING)
+	await process_frame
+	var port_le: LineEdit = dlg.get_mcp_port_spin().get_line_edit()
+	_expect(
+		dlg.get_mcp_toggle().button_pressed and dlg.get_mcp_state_text() == "Starting…"
+		and not port_le.editable and port_le.right_icon != null
+		and ed.get_status_bar().get_mcp_item().text == "MCP starting…",
+		"step7: MCP Starting state sets toggle On, Starting… hint, read-only Port and status bar",
+	)
+	dlg.hide()
+	await process_frame
+
+	# Bind a blocker TCPServer to simulate a busy port
+	var blocker: TCPServer = TCPServer.new()
+	var busy_port: int = 0
+	for p: int in range(28910, 28960):
+		if blocker.listen(p, "127.0.0.1") == OK:
+			busy_port = p
+			break
+	_expect(busy_port > 0, "step7: allocated busy port for MCP error test")
+	if busy_port > 0:
+		# Reset to OFF first
+		ed.stop_mcp_server()
+		await process_frame
+		# Trigger busy port while Settings is CLOSED: must NOT steal focus from editor controls!
+		ed.focus_node("episode_01", "s1_open_01")
+		await process_frame
+		var id_edit: LineEdit = ed.get_inspector_panel().find_child("IdEdit", true, false) as LineEdit
+		if id_edit != null:
+			id_edit.grab_focus()
+			await process_frame
+		var started_busy: bool = ed.start_mcp_server(busy_port)
+		await process_frame
+		_expect(not started_busy, "step7: start_mcp_server fails on busy port")
+		_expect(
+			ed.get_status_bar().get_mcp_item().text == "MCP error"
+			and ed.get_status_bar().get_mcp_item().get_theme_color("font_color")
+			== EvaEditorTheme.TEXT_PRIMARY
+			and ed.get_status_bar().get_mcp_item().get_theme_color("icon_normal_color")
+			== EvaEditorTheme.TEXT_ERROR,
+			"step7: status bar shows 'MCP error' with ivory text and TEXT_ERROR icon (C2)",
+		)
+		_expect(
+			dlg.get_mcp_toggle().button_pressed
+			and dlg.get_mcp_state_text() == "Error: port %d is busy" % busy_port
+			and dlg.get_mcp_state_label().get_theme_color("font_color")
+			== EvaEditorTheme.TEXT_PRIMARY
+			and dlg.get_mcp_state_icon().modulate == EvaEditorTheme.TEXT_ERROR,
+			"step7: Settings MCP error keeps toggle On, ivory message + TEXT_ERROR circle-x icon (C2)",
+		)
+		var port_err_sb: StyleBoxFlat = port_le.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(
+			port_err_sb != null and port_err_sb.border_color == EvaEditorTheme.TEXT_ERROR,
+			"step7: MCP error puts TEXT_ERROR border on Port field",
+		)
+		_expect(
+			not port_le.has_focus() and (id_edit == null or id_edit.has_focus()),
+			"step7: busy port outside Settings does NOT steal focus from editor",
+		)
+
+		# Now trigger busy port INSIDE open Settings dialog: Port field SHOULD receive focus
+		ed.stop_mcp_server()
+		dlg.get_mcp_port_spin().value = float(busy_port)
+		ed.get_settings().set_mcp_port(busy_port)
+		dlg.open_at(EvaSettingsDialog.SECTION_MCP)
+		await process_frame
+		dlg.get_mcp_toggle().button_pressed = true
+		await process_frame
+		_expect(
+			dlg.get_mcp_runtime_state() == EvaSettingsDialog.McpState.ERROR
+			and dlg.get_mcp_toggle().button_pressed and port_le.has_focus(),
+			"step7: busy port inside open Settings keeps toggle On and focuses Port field",
+		)
+		blocker.stop()
+		# Retry on the now-free port via toggle Off -> On -> RUNNING
+		dlg.get_mcp_toggle().button_pressed = false
+		await process_frame
+		dlg.get_mcp_toggle().button_pressed = true
+		await process_frame
+		_expect(
+			ed.is_mcp_running()
+			and dlg.get_mcp_state_text() == "Running on 127.0.0.1:%d" % busy_port
+			and not port_le.editable and port_le.right_icon != null,
+			"step7: MCP Running shows Running hint and makes Port field read-only with lock",
+		)
+		dlg.get_mcp_toggle().button_pressed = false
+		await process_frame
+		_expect(
+			not ed.is_mcp_running() and port_le.editable and port_le.right_icon == null,
+			"step7: MCP Off restores editable Port field without lock",
+		)
+		dlg.hide()
+		await process_frame
+
+	# 5. RU at UI scale 1.5 on 1280x800: body scrolls with visible grabber, footer stays pinned
+	var orig_size: Vector2i = root.size
+	var orig_scale: float = root.content_scale_factor
+	ed.set_ui_language("ru")
+	root.size = Vector2i(1280, 800)
+	root.content_scale_factor = 1.5
+	await process_frame
+	dlg.open_at("")
+	await process_frame
+	await process_frame
+	var body_scroll: ScrollContainer = dlg.get_body_scroll()
+	var vbar: VScrollBar = body_scroll.get_v_scroll_bar() if body_scroll != null else null
+	var grab_sb: StyleBoxFlat = (
+		vbar.get_theme_stylebox("grabber") as StyleBoxFlat if vbar != null else null
+	)
+	var dlg_local_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(dlg.size))
+	var ok_rect: Rect2 = dlg.get_ok_button().get_global_rect()
+	var body_margin: MarginContainer = dlg.find_child("BodyMargin", true, false) as MarginContainer
+	_expect(
+		dlg.size.y <= 534 and vbar != null and vbar.visible and grab_sb != null
+		and grab_sb.bg_color == EvaEditorTheme.SCROLL_GRABBER and dlg_local_rect.encloses(ok_rect)
+		and body_margin != null and body_margin.get_theme_constant("margin_left") >= 4
+		and body_margin.get_theme_constant("margin_top") >= 4,
+		"step7: RU 1280x800 @ 1.5x scrolls body with visible SCROLL_GRABBER, pinned footer and >=4 px focus margin (dlg=%s, vbar=%s, ok=%s)"
+		% [dlg.size, str(vbar.visible if vbar != null else false), ok_rect],
+	)
+	dlg.hide()
+	ed.set_ui_language("en")
+	root.content_scale_factor = orig_scale
+	root.size = orig_size
 	await process_frame
 
 	ed.queue_free()
