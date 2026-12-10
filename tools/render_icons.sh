@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Renders the Eva Creator icon from the SVG masters in assets/icon/ into PNGs:
-#   launcher/assets/icons/eva-creator-<size>.png  (16 32 48 64 128 256 512; launcher window + menu entry)
+# Renders the Eva Creator Bolt Notch icon from the SVG masters in assets/icon/ into PNGs:
+#   launcher/assets/icons/eva-creator-<size>.png  (16 24 32 48 64 128 256 512; launcher window + menu entry)
 #   assets/icon/eva-creator-128.png               (editor window icon)
-# 16-48 px come from eva-creator-small.svg (thicker lines), 64 px and up from eva-creator.svg.
+# Optical sizes: 16 px from eva-creator-16.svg, 24-32 px from eva-creator-small.svg, 48-512 px from eva-creator.svg.
 # Needs rsvg-convert or ImageMagick (`magick`) with SVG support. Output carries no timestamps.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,16 +15,23 @@ render() { # <svg> <size> <png>
 	if command -v rsvg-convert >/dev/null 2>&1; then
 		rsvg-convert -w "$2" -h "$2" -o "$tmp" "$1"
 	else
-		# The masters are 512x512 at 96 dpi, so this density renders exactly <size> px.
-		magick -background none -density "$((96 * $2 / 512))" "$1" "PNG32:$tmp"
+		# The masters are 512x512 at 96 dpi, so density = 96 * size / 512 renders exactly <size> px
+		# (floating-point density is required for 24 px -> 4.5 dpi).
+		local density
+		density="$(awk "BEGIN { printf \"%.6f\", 96 * $2 / 512 }")"
+		magick -background none -density "$density" "$1" "PNG32:$tmp"
 	fi
 	magick "$tmp" -strip -define png:exclude-chunks=date,time "PNG32:$3"
 	rm -f "$tmp"
 }
 
-for size in 16 32 48 64 128 256 512; do
+for size in 16 24 32 48 64 128 256 512; do
 	svg="$SRC/eva-creator.svg"
-	((size <= 48)) && svg="$SRC/eva-creator-small.svg"
+	if ((size == 16)); then
+		svg="$SRC/eva-creator-16.svg"
+	elif ((size <= 32)); then
+		svg="$SRC/eva-creator-small.svg"
+	fi
 	render "$svg" "$size" "$OUT/eva-creator-$size.png"
 	echo "  $OUT/eva-creator-$size.png"
 done

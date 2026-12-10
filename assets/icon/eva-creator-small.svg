@@ -1,22 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!-- Eva Creator icon, 16-48 px variant: thicker branches, larger nodes and gaps. -->
-  <rect x="16" y="16" width="480" height="480" rx="96" fill="#1A0F4A"/>
-  <g fill="none" stroke="#FF6F5E" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M196 340 C226 342 250 322 272 300"/>
-    <path d="M272 300 C300 268 318 170 378 170"/>
-    <path d="M272 300 C296 282 324 272 388 272"/>
-    <path d="M272 300 C304 290 324 374 372 374"/>
-  </g>
-  <g fill="#FBF3E4">
-    <circle cx="408" cy="170" r="40"/>
-    <circle cx="418" cy="272" r="40"/>
-    <circle cx="402" cy="374" r="40"/>
-  </g>
-  <g transform="translate(196 340) rotate(-22) scale(0.92)">
-    <path fill="#FBF3E4" d="M0 0 C14 -34 44 -74 46 -116 L42 -148 L-42 -148 L-46 -116 C-44 -74 -14 -34 0 0 Z"/>
-    <path stroke="#1A0F4A" stroke-width="16" stroke-linecap="round" d="M0 -16 L0 -82"/>
-    <circle fill="#1A0F4A" cx="0" cy="-94" r="22"/>
-    <rect fill="#FF6F5E" x="-52" y="-198" width="104" height="34" rx="14"/>
-    <path fill="#FBF3E4" d="M-46 -214 L-46 -276 Q-46 -300 -22 -300 L22 -300 Q46 -300 46 -276 L46 -214 Z"/>
-  </g>
+  <path d="M72 16 H440 L496 72 V440 L440 496 H72 L16 440 V72 Z" fill="#55554D"/>
+  <path d="M78.63 32 H433.37 L480 78.63 V433.37 L433.37 480 H78.63 L32 433.37 V78.63 Z" fill="#161614"/>
+  <path d="M352 16 L440 16 L496 72 L496 160 L448 112 L448 92 L420 64 L400 64 Z M16 352 L16 440 L72 496 L160 496 L112 448 L92 448 L64 420 L64 400 Z" fill="#F5C400"/>
+  <path d="M96 316 L148 172 L272 52 L352 132 L228 256 Z" fill="#F3EFE6"/>
+  <path d="M96 316 L208 204" fill="none" stroke="#161614" stroke-width="24"/>
+  <circle cx="208" cy="204" r="24" fill="#161614"/>
+  <path d="M208 368 H320 V272 H400 M320 368 V432 H400" fill="none" stroke="#709B91" stroke-width="32"/>
+  <rect x="176" y="336" width="64" height="64" fill="#709B91"/>
+  <rect x="368" y="240" width="64" height="64" fill="#709B91"/>
+  <rect x="368" y="400" width="64" height="64" fill="#709B91"/>
 </svg>

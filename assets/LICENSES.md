@@ -2,7 +2,7 @@
 
 Eva Creator uses built-in Godot 4.7 engine controls and original code/samples authored under the MIT License (`LICENSE`).
 
-The application icon (`assets/icon/eva-creator*.svg` and the PNGs rendered from it, including `launcher/assets/icons/eva-creator-*.png`) and the Castbolt mark (`assets/icon/castbolt-mark.svg`, `launcher/assets/icons/castbolt-mark.svg`) are original works, MIT License.
+The Bolt Notch application icon (`assets/icon/eva-creator*.svg` and the PNGs rendered from it, including `launcher/assets/icons/eva-creator-*.png`) and the Castbolt mark (`assets/icon/castbolt-mark.svg`, `launcher/assets/icons/castbolt-mark.svg`) are original works, MIT License.
 
 ## Fonts (SIL Open Font License 1.1)
 

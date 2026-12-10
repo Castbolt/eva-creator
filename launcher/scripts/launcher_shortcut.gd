@@ -5,7 +5,7 @@ extends RefCounted
 ## applications/eva-creator.desktop and icons/hicolor/<size>x<size>/apps/eva-creator.png.
 
 const APP_ID: String = "eva-creator"
-const ICON_SIZES: Array[int] = [16, 32, 48, 64, 128, 256, 512]
+const ICON_SIZES: Array[int] = [16, 24, 32, 48, 64, 128, 256, 512]
 const ICON_SOURCE: String = "res://assets/icons/eva-creator-%d.png"
 const PNG_SIGNATURE_HEX: String = "89504e470d0a1a0a"
 ## WM_CLASS class of the launcher window (Godot uses application/config/name), so the panel
