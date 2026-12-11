@@ -11,7 +11,7 @@ The Bolt Notch application icon (`assets/icon/eva-creator*.svg` and the PNGs ren
 
 ## Lucide Icons
 
-- **Project:** Lucide `1.89.0` (<https://lucide.dev>)
+- **Project:** Lucide `1.89.0` (icons added in 0.4.0: `1.90.0`) (<https://lucide.dev>)
 - **License:** ISC License
 - **Bundled locations:** `assets/icons/*.svg` (editor), `launcher/assets/icons/*.svg` (launcher)
 - **Attribution & license text:** [`assets/icons/NOTICE.md`](icons/NOTICE.md), [`assets/icons/LICENSE-lucide.txt`](icons/LICENSE-lucide.txt) (mirrored in `launcher/assets/icons/`).

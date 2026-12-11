@@ -75,3 +75,20 @@ Geometry, viewBox (24x24), stroke width (2) and caps are unchanged.
 | `lock.svg` | lock | Read-only fields |
 | `wifi-off.svg` | wifi-off | Offline notice |
 | `loader-circle.svg` | loader-circle | MCP starting state |
+
+## Added in 0.4.0 (spec §15)
+
+From `lucide-static` **1.90.0**, same licence and the same two mechanical changes as above.
+The original addendum notice is kept in [`NOTICE-040.md`](NOTICE-040.md).
+
+| File | Lucide name | Used for |
+|---|---|---|
+| `scroll-text.svg` | scroll-text | Scenario language select |
+| `mouse-pointer-click.svg` | mouse-pointer-click | Inspector empty state |
+| `crosshair.svg` | crosshair | Inspector: Show on canvas |
+| `folder.svg` | folder | FileDialog folders |
+| `file.svg` | file | FileDialog files |
+| `arrow-up.svg` | arrow-up | FileDialog: parent folder |
+| `chevron-left.svg` | chevron-left | FileDialog: previous folder |
+| `eye.svg` | eye | FileDialog: toggle hidden files |
+| `folder-plus.svg` | folder-plus | FileDialog: create folder |
