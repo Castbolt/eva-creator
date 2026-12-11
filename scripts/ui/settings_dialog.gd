@@ -7,7 +7,6 @@ signal ui_language_changed(code: String)
 signal ui_scale_changed(value: float)
 signal startup_changed(mode: String)
 signal snap_step_changed(step: int)
-signal minimap_changed(enabled: bool)
 signal mcp_server_toggled(enabled: bool)
 signal mcp_port_changed(port: int)
 signal mcp_autostart_changed(enabled: bool)
@@ -38,8 +37,6 @@ var _ui_language: OptionButton = null
 var _ui_scale: OptionButton = null
 var _startup: OptionButton = null
 var _snap_step: SpinBox = null
-var _minimap: CheckButton = null
-var _minimap_state_lbl: Label = null
 var _mcp_toggle: CheckButton = null
 var _mcp_state_icon: TextureRect = null
 var _mcp_state: Label = null
@@ -163,7 +160,6 @@ func sync_from(settings: EvaEditorSettings, auto_scale_percent: int) -> void:
 	_ui_scale.select(maxi(0, scale_idx))
 	_startup.select(maxi(0, EvaEditorSettings.STARTUP_MODES.find(settings.get_startup())))
 	_snap_step.set_value_no_signal(float(settings.get_snap_step()))
-	_minimap.set_pressed_no_signal(settings.get_minimap())
 	_mcp_port.set_value_no_signal(float(settings.get_mcp_port()))
 	_mcp_autostart.set_pressed_no_signal(settings.get_mcp_autostart())
 	_refresh_dynamic_texts()
@@ -292,20 +288,6 @@ func _build() -> void:
 		"Grid snapping is toggled on the canvas toolbar.",
 		_snap_step,
 	)
-	_minimap = _make_switch("MinimapCheck")
-	_minimap_state_lbl = _make_toggle_state_label("ToggleState_minimap")
-	var _c5: int = _minimap.toggled.connect(
-		func(on: bool) -> void:
-			_refresh_toggle_label(_minimap, _minimap_state_lbl)
-			minimap_changed.emit(on),
-	)
-	var _r5: Label = _add_row(
-		body,
-		"Show minimap on wide canvases",
-		"Auto-hidden when the canvas is under 900 px wide.",
-		_minimap,
-		_minimap_state_lbl,
-	)
 
 	_add_section(body, SECTION_MCP, "MCP", false)
 	_mcp_toggle = _make_switch("McpServerToggle")
@@ -424,7 +406,6 @@ func get_focus_order() -> Array[Control]:
 		_ui_scale,
 		_startup,
 		_snap_step.get_line_edit() if _snap_step != null else null,
-		_minimap,
 		_mcp_toggle,
 		_mcp_port.get_line_edit() if _mcp_port != null else null,
 		_mcp_autostart,
@@ -453,7 +434,6 @@ func _refresh_dynamic_texts() -> void:
 	if _ui_scale == null:
 		return
 	_ui_scale.set_item_text(0, tr("Auto (%d%%)") % _auto_scale_percent)
-	_refresh_toggle_label(_minimap, _minimap_state_lbl)
 	_refresh_toggle_label(_mcp_autostart, _mcp_autostart_state_lbl)
 	_refresh_mcp_widgets()
 

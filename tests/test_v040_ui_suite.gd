@@ -27,6 +27,7 @@ func _run() -> void:
 		await _test_headless_default_settings_isolated(packed)
 		await _test_addendum_dialog_chrome(packed)
 		await _test_addendum_auto_layout_zoom(packed)
+		await _test_addendum_minimap(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -495,7 +496,7 @@ func _test_main_editor(packed: PackedScene) -> void:
 	minimap_btn.button_pressed = true
 	_expect(
 		graph.minimap_enabled,
-		"AC 21: Minimap toggle enables minimap on wide canvas (>=900 px)",
+		"AC 21: Minimap toggle enables the minimap (canvas >= 480 x 320)",
 	)
 	minimap_btn.button_pressed = false
 	_expect(not graph.minimap_enabled, "AC 21: Minimap toggle disables minimap")
@@ -1339,6 +1340,80 @@ func _test_addendum_auto_layout_zoom(packed: PackedScene) -> void:
 		bad.is_empty(),
 		"P0-02: node scale equals zoom 0.6 during and after auto layout (%s)"
 		% ", ".join(PackedStringArray(bad.slice(0, 3))),
+	)
+	ed.queue_free()
+	await process_frame
+
+
+## §15.2 minimap: size steps, disabled state below 480 x 320, flat theme, one control.
+func _test_addendum_minimap(packed: PackedScene) -> void:
+	var sizes: Dictionary[int, Vector2] = {
+		502: Vector2(160, 100),
+		726: Vector2(176, 112),
+		818: Vector2(192, 120),
+		960: Vector2(240, 152),
+		1400: Vector2(240, 152),
+	}
+	var size_bad: Array[String] = []
+	for cw: int in sizes:
+		var got: Vector2 = EvaGraphEdit.minimap_size_for(float(cw))
+		if got != sizes[cw]:
+			size_bad.append("%d -> %s" % [cw, got])
+	_expect(
+		size_bad.is_empty(),
+		"§15.2: minimap size table 502/726/818/960 (%s)" % ", ".join(PackedStringArray(size_bad)),
+	)
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("minimap.cfg"))
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var btn: Button = ge.get_minimap_button()
+	btn.button_pressed = true
+	await process_frame
+	_expect(
+		ge.minimap_enabled and ge.minimap_size == EvaGraphEdit.minimap_size_for(ge.size.x)
+		and btn.tooltip_text == "Hide minimap (M)" and not btn.disabled,
+		"§15.2: minimap on at canvas %s, size %s, tooltip '%s'"
+		% [ge.size, ge.minimap_size, btn.tooltip_text],
+	)
+	_expect(
+		btn.shortcut != null and btn.shortcut_context == ge,
+		"§15.2: M toggles the minimap while the canvas has focus",
+	)
+	# Narrow canvas: disabled, hidden, reason in the tooltip, intent kept.
+	ge.size = Vector2(470.0, ge.size.y)
+	await process_frame
+	_expect(
+		btn.disabled and not ge.minimap_enabled and btn.button_pressed
+		and btn.tooltip_text
+		== "Minimap needs a canvas at least 480 × 320 px. Widen the window or narrow the side panels.",
+		"§15.2: canvas 470 px wide disables the button with the reason (disabled=%s, tip='%s')"
+		% [btn.disabled, btn.tooltip_text],
+	)
+	ed.apply_layout_for_size(Vector2(1601.0, 900.0))
+	await process_frame
+	await process_frame
+	_expect(
+		not btn.disabled and ge.minimap_enabled,
+		"§15.2: minimap comes back when the canvas is wide enough again",
+	)
+	btn.button_pressed = false
+	await process_frame
+	_expect(btn.tooltip_text == "Minimap (M)", "§15.2: tooltip 'Minimap (M)' when off")
+	var panel_sb: StyleBoxFlat = ge.get_theme_stylebox("panel", "GraphEditMinimap") as StyleBoxFlat
+	var node_sb: StyleBoxFlat = ge.get_theme_stylebox("node", "GraphEditMinimap") as StyleBoxFlat
+	var cam_sb: StyleBoxFlat = ge.get_theme_stylebox("camera", "GraphEditMinimap") as StyleBoxFlat
+	_expect(
+		panel_sb != null and panel_sb.corner_radius_top_left == 0
+		and panel_sb.bg_color == EvaEditorTheme.SURFACE_RAISED and node_sb != null
+		and node_sb.border_color == EvaEditorTheme.BORDER_ON_RAISED
+		and cam_sb != null and not cam_sb.draw_center
+		and cam_sb.border_color == EvaEditorTheme.ACCENT and ge.minimap_opacity == 1.0,
+		"§15.2: GraphEditMinimap theme flat, square, outlined nodes, accent camera, opacity 1.0",
+	)
+	_expect(
+		ed.get_settings_dialog().find_child("MinimapCheck", true, false) == null,
+		"P2-5: Settings has no MinimapCheck; the toolbar toggle is the only control",
 	)
 	ed.queue_free()
 	await process_frame

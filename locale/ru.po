@@ -1052,3 +1052,15 @@ msgstr "В заголовке CSV отсутствует обязательна�
 
 msgid "CSV has no valid rows with a non-empty 'id' column."
 msgstr "В CSV нет ни одной валидной строки с заполненной колонкой 'id'."
+
+msgid "Close (Esc)"
+msgstr "Закрыть (Esc)"
+
+msgid "Minimap needs a canvas at least 480 × 320 px. Widen the window or narrow the side panels."
+msgstr "Для миникарты нужен холст не меньше 480 × 320 px. Расширьте окно или сузьте боковые панели."
+
+msgid "Minimap (M)"
+msgstr "Миникарта (M)"
+
+msgid "Hide minimap (M)"
+msgstr "Скрыть миникарту (M)"

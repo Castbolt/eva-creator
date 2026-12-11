@@ -878,8 +878,8 @@ func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
 	var settings_dlg: EvaSettingsDialog = ed.get_settings_dialog()
 	var order: Array[Control] = settings_dlg.get_focus_order()
 	_expect(
-		order.size() == 11 and order[10] == settings_dlg.get_chrome().get_close_button(),
-		"step4: SettingsDialog has 11 controls in Tab order, title-bar close last (got %d)"
+		order.size() == 10 and order[9] == settings_dlg.get_chrome().get_close_button(),
+		"step4: SettingsDialog has 10 controls in Tab order, title-bar close last (got %d)"
 		% order.size(),
 	)
 	var tab_chain_ok: bool = true
@@ -1378,16 +1378,16 @@ func _test_step7_settings_dialog(packed: PackedScene) -> void:
 	_expect(dlg.size.x == 640, "step7: SettingsDialog width == 640 (got %d)" % dlg.size.x)
 	var rows: Array[Control] = dlg.get_row_containers()
 	var cols: Array[Control] = dlg.get_control_columns()
-	var all_rows_56: bool = rows.size() == 8
+	var all_rows_56: bool = rows.size() == 7
 	for r: Control in rows:
 		if r.size.y < 55.5:
 			all_rows_56 = false
-	_expect(all_rows_56, "step7: all 8 Settings rows have height >= 56 px")
-	var all_cols_240: bool = cols.size() == 8
+	_expect(all_rows_56, "step7: all 7 Settings rows have height >= 56 px")
+	var all_cols_240: bool = cols.size() == 7
 	for c: Control in cols:
 		if absf(c.size.x - 240.0) > 1.0:
 			all_cols_240 = false
-	_expect(all_cols_240, "step7: all 8 Settings control columns are 240 px wide")
+	_expect(all_cols_240, "step7: all 7 Settings control columns are 240 px wide")
 	var footer_sb: StyleBoxFlat = dlg.get_footer_stylebox()
 	_expect(
 		dlg.get_footer_bar() != null and footer_sb != null
@@ -1411,14 +1411,14 @@ func _test_step7_settings_dialog(packed: PackedScene) -> void:
 	_expect(opts_ok, "step7: Settings OptionButtons use ellipsis and fit <= 240 px in RU")
 
 	# 3. Toggle On/Off labels track state in RU (Вкл/Выкл via msgctxt) & EN (On/Off); MCP has none
-	var mini_lbl: Label = dlg.find_child("ToggleState_minimap", true, false) as Label
-	var auto_lbl: Label = dlg.find_child("ToggleState_autostart", true, false) as Label
-	var mini_sw: CheckButton = dlg.find_child("MinimapCheck", true, false) as CheckButton
+	# (The minimap row moved to the canvas toolbar in 0.4.0, spec §15.2 P2-5.)
+	var mini_lbl: Label = dlg.find_child("ToggleState_autostart", true, false) as Label
+	var mini_sw: CheckButton = dlg.get_mcp_autostart_check()
 	var mcp_col: Node = dlg.get_mcp_toggle().get_parent()
 	_expect(
-		mini_lbl != null and auto_lbl != null and mini_sw != null
+		mini_lbl != null and mini_sw != null and dlg.find_child("MinimapCheck", true, false) == null
 		and mcp_col != null and mcp_col.get_child_count() == 1,
-		"step7: ToggleState_minimap & ToggleState_autostart exist; MCP row has no On/Off label",
+		"step7: ToggleState_autostart exists, no MinimapCheck; MCP row has no On/Off label",
 	)
 	if mini_lbl != null and mini_sw != null:
 		mini_sw.button_pressed = true

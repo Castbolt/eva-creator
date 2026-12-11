@@ -1095,6 +1095,29 @@ static func _add_tabs(theme: Theme) -> void:
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
 
 
+## GraphEditMinimap (spec §15.2): flat, square, nodes outlined so they read on the raised fill.
+static func _add_minimap(theme: Theme) -> void:
+	theme.set_stylebox(
+		"panel",
+		"GraphEditMinimap",
+		make_flat_box(SURFACE_RAISED, BORDER_SUBTLE, 1, RADIUS_PANEL, 0, 0),
+	)
+	theme.set_stylebox(
+		"node",
+		"GraphEditMinimap",
+		make_flat_box(SURFACE, BORDER_ON_RAISED, 1, RADIUS_PANEL, 0, 0),
+	)
+	var camera: StyleBoxFlat = make_flat_box(Color.TRANSPARENT, ACCENT, 1, RADIUS_PANEL, 0, 0)
+	camera.draw_center = false
+	theme.set_stylebox("camera", "GraphEditMinimap", camera)
+	theme.set_icon(
+		"resizer",
+		"GraphEditMinimap",
+		ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)),
+	)
+	theme.set_color("resizer_color", "GraphEditMinimap", Color(0.0, 0.0, 0.0, 0.0))
+
+
 static func _add_graph(theme: Theme) -> void:
 	theme.set_stylebox(
 		"panel",
@@ -1123,6 +1146,7 @@ static func _add_graph(theme: Theme) -> void:
 		Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	)
 	theme.set_icon("zoom_reset", "GraphEdit", empty_reset)
+	_add_minimap(theme)
 	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 12)
 	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 16)
 	theme.set_constant("connection_hover_thickness", "GraphEdit", 0)

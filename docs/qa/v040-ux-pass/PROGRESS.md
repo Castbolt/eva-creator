@@ -12,7 +12,8 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | P0-01, P2-14, P2-16: shared `EvaDialogChrome` (Settings, About, Shortcuts, 6 FileDialogs + their sub-dialogs, launcher rollback) | §15.1 | 858459f | done |
 | P1-02 Settings height = laid-out content (FIT_CONTENT 640, no pre-layout sizing) | §15.1 size rule | 858459f | done |
 | P2-4 Settings footer path Mono 12 muted, `~`, middle ellipsis | §15.14 #4 | 858459f | done |
-| P0-02 auto layout keeps node scale = zoom (no `scale = ONE` in `cancel_position_animations`) | §15.11 note | (next) | done |
+| P0-02 auto layout keeps node scale = zoom (no `scale = ONE` in `cancel_position_animations`) | §15.11 note | 40104e8 | done |
+| P0-03, P1-12, P2-5: minimap 160–240 px by canvas width, disabled below 480 × 320 with the reason, flat `GraphEditMinimap` theme, opacity 1.0, M shortcut, Settings row removed | §15.2 | (next) | done |
 
 ## Deviations
 
@@ -23,3 +24,5 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | About RU footer | Mockup 01-B: brand line `by Castbolt` | `BrandAnchor` (mark + wordmark + tagline) kept in `FooterMeta`; RU `Copy version info` shortened to `Копировать версию` (as in mockup 01-B) so the wordmark is never clipped | Brand identity tests and spec §12 keep the anchor; the mockup text is used for the RU label |
 | Launcher rollback body | Content height | Body is a `ScrollContainer` (padding 24 inside) | At the launcher minimum window (520 × 240) the 40 + 56 chrome leaves too little room; a capped body scrolls (§15.1) |
 | Headless FileDialog size | 800 × 560 | Headless DisplayServer reports a tiny usable screen, so `Window.popup()` shrinks the FileDialog to content in tests | On X11 (Xvfb capture) it opens at 800 × 560; tests check the rule on the laid-out frame |
+| `minimap_changed` signal | "stays for internal use" | Removed with the Settings row | Nothing emitted it any more; an unused signal is dead code (project standard). Persistence still goes through `EvaGraphEdit.minimap_toggled` → `canvas/minimap` |
+| Minimap resizer | Not offered | Transparent 1 × 1 icon, colour `#0000`; the engine still accepts a corner drag | `GraphEditMinimap` has no API to turn the resizer off; the next canvas resize restores the computed size |

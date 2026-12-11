@@ -1805,11 +1805,6 @@ func _build_dialogs() -> void:
 			_settings.set_snap_step(step)
 			_graph_edit.snapping_distance = _settings.get_snap_step(),
 	)
-	var _s5: int = _settings_dialog.minimap_changed.connect(
-		func(on: bool) -> void:
-			_settings.set_minimap(on)
-			_graph_edit.set_minimap_intent(on),
-	)
 	var _s6: int = _settings_dialog.mcp_server_toggled.connect(_on_mcp_server_toggled)
 	var _s7: int = _settings_dialog.mcp_port_changed.connect(
 		func(port: int) -> void:

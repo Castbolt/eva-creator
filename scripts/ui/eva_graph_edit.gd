@@ -37,8 +37,10 @@ const HOTZONE_INNER_MAX_GRAPH: float = 40.0
 const HOTZONE_MIN_HALF_H: float = 12.0
 const WIRE_THICKNESS_PX: float = 2.0
 const WIRE_CURVATURE: float = 0.5
-## Below this canvas width the minimap is hidden even when the user enabled it.
-const MINIMAP_MIN_CANVAS_WIDTH: float = 900.0
+## Below this canvas size the minimap button is disabled and the minimap hidden (spec §15.2).
+const MINIMAP_MIN_CANVAS: Vector2 = Vector2(480.0, 320.0)
+const MINIMAP_MIN_W: int = 160
+const MINIMAP_MAX_W: int = 240
 ## Grid C (spec §0.9): custom 2x2 logical-px dots instead of Godot's fixed 3x3 screen-px DOTS.
 ## Dots scale with the UI scale factor (content_scale_factor), never with zoom.
 const GRID_DOT_PX: float = 2.0
@@ -104,6 +106,7 @@ func _ready() -> void:
 	show_minimap_button = false
 	show_zoom_buttons = true
 	minimap_enabled = false
+	minimap_opacity = 1.0
 	connection_lines_thickness = WIRE_THICKNESS_PX
 	connection_lines_antialiased = true
 	connection_lines_curvature = WIRE_CURVATURE
@@ -234,7 +237,9 @@ func _ready() -> void:
 			snap_toggled.emit(on),
 	)
 	menu.add_child(_snap_button)
-	_minimap_button = _make_tool("MinimapButton", "map", "Show minimap", null)
+	_minimap_button = _make_tool("MinimapButton", "map", "", _ctrl_key(KEY_M, false, false))
+	# The tooltip names the shortcut itself (spec §15.2 wording).
+	_minimap_button.shortcut_in_tooltip = false
 	_minimap_button.toggle_mode = true
 	var _cm: int = _minimap_button.toggled.connect(
 		func(on: bool) -> void:
@@ -259,6 +264,7 @@ func refresh_texts() -> void:
 		tr("Disconnect links of selected node") + "\n"
 		+ tr("Tip: drag a link off its input port to remove just that one.")
 	)
+	_update_minimap_tooltip()
 
 
 func get_add_menu() -> MenuButton:
@@ -551,7 +557,7 @@ func is_minimap_intent() -> bool:
 	return _minimap_intent
 
 
-## User intent; the minimap is shown only when the canvas is at least 900 px wide.
+## User intent; the minimap is shown only on a canvas of at least MINIMAP_MIN_CANVAS.
 func set_minimap_intent(enabled: bool) -> void:
 	_minimap_intent = enabled
 	if _minimap_button != null and _minimap_button.button_pressed != enabled:
@@ -599,10 +605,45 @@ func local_to_graph(local_pos: Vector2) -> Vector2:
 	return (scroll_offset + local_pos) / maxf(zoom, 0.01)
 
 
+## Minimap size for a canvas `canvas_w` px wide: 16-px steps between 160 and 240, 5:8 aspect,
+## height a multiple of 4 (spec §15.2).
+static func minimap_size_for(canvas_w: float) -> Vector2:
+	var w: int = clampi(16 * floori(canvas_w / 64.0), MINIMAP_MIN_W, MINIMAP_MAX_W)
+	var h: int = 4 * floori(float(w) * 5.0 / 32.0 + 0.5)
+	return Vector2(float(w), float(h))
+
+
+func is_minimap_available() -> bool:
+	return size.x >= MINIMAP_MIN_CANVAS.x and size.y >= MINIMAP_MIN_CANVAS.y
+
+
 func _update_minimap() -> void:
-	var want: bool = _minimap_intent and size.x >= MINIMAP_MIN_CANVAS_WIDTH
+	var available: bool = is_minimap_available()
+	var want_size: Vector2 = minimap_size_for(size.x)
+	if minimap_size != want_size:
+		minimap_size = want_size
+	var want: bool = _minimap_intent and available
 	if minimap_enabled != want:
 		minimap_enabled = want
+	if _minimap_button != null and _minimap_button.disabled == available:
+		_minimap_button.disabled = not available
+	_update_minimap_tooltip()
+
+
+func _update_minimap_tooltip() -> void:
+	if _minimap_button == null:
+		return
+	var tip: String
+	if not is_minimap_available():
+		tip = tr(
+			"Minimap needs a canvas at least 480 × 320 px. Widen the window or narrow the side panels."
+		)
+	elif _minimap_intent:
+		tip = tr("Hide minimap (M)")
+	else:
+		tip = tr("Minimap (M)")
+	if _minimap_button.tooltip_text != tip:
+		_minimap_button.tooltip_text = tip
 
 
 func _on_add_menu_id(id: int) -> void:
