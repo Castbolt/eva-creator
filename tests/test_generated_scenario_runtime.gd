@@ -206,17 +206,17 @@ func _run_integration_test() -> void:
 	_runner_node.call("set_language", "ru")
 
 	# Test step_back() and state serialization (to_dict / from_dict / clone)
-	_runner_node.call("advance") # s1_open_02
-	_expect(
-		EvaJsonUtil.get_str(last_speech, "line_id", "") == "s1_open_02",
-		"Advance: moved to s1_open_02",
-	)
+	_runner_node.call("advance") # s1_reply (CHOICE right after the opening line)
 	var state_obj: Object = _runner_node.get("state")
+	_expect(
+		str(state_obj.get("current_node_id")) == "s1_reply",
+		"Advance: moved to the s1_reply CHOICE",
+	)
 	var saved_dict: Dictionary = state_obj.call("to_dict")
 	var cloned_state: Object = state_obj.call("clone")
 	var cloned_dict: Dictionary = cloned_state.call("to_dict")
 	_expect(
-		EvaJsonUtil.get_str(cloned_dict, "current_node_id", "") == "s1_open_02",
+		EvaJsonUtil.get_str(cloned_dict, "current_node_id", "") == "s1_reply",
 		"State: clone() preserved current_node_id",
 	)
 	var backed: bool = _runner_node.call("step_back")
@@ -227,14 +227,14 @@ func _run_integration_test() -> void:
 	)
 	state_obj.call("from_dict", saved_dict)
 	_expect(
-		str(state_obj.get("current_node_id")) == "s1_open_02",
-		"State: from_dict() restored s1_open_02",
+		str(state_obj.get("current_node_id")) == "s1_reply",
+		"State: from_dict() restored s1_reply",
 	)
 
-	# Exhaustively play ALL 2 x 4 x 3 = 24 branches of the Cape Lighthouse demo!
-	var tones: Array[String] = ["calm", "curious"]
+	# Exhaustively play ALL 3 x 4 x 3 = 36 branches of the Cape Lighthouse demo!
+	var tones: Array[String] = ["calm", "curious", "wary"]
 	var lenses: Array[String] = ["amber", "cobalt", "emerald", "ivory"]
-	var log_actions: Array[String] = ["keep_in_desk", "archive_shelf", "pin_to_wall"]
+	var log_actions: Array[String] = ["archive_shelf", "keep_in_desk", "pin_to_wall"]
 
 	var branch_count: int = 0
 	for tone_idx: int in range(tones.size()):
@@ -251,7 +251,8 @@ func _run_integration_test() -> void:
 					last_command,
 					finished_flag,
 				)
-				var expected_reply_node: String = "s1_reply_a_01" if tone_idx == 0 else "s1_reply_b_01"
+				var expected_reply_node: String = "s1_reply_%s_01" % ["a", "b", "c"][tone_idx]
+				var expected_ep_tone: String = "ep_tone_%d" % (tone_idx + 1)
 				var expected_lens_node: String = "s1_lens_b%d" % (lens_idx + 1)
 				var expected_log_node: String = "s2_log_res_%d" % (log_idx + 1)
 				var expected_ep_lens: String = "ep_lens_b%d" % (lens_idx + 1)
@@ -269,11 +270,12 @@ func _run_integration_test() -> void:
 				_expect(visited.has(expected_log_node), "%s: hit %s" % [tag, expected_log_node])
 				_expect(visited.has(expected_ep_lens), "%s: hit %s" % [tag, expected_ep_lens])
 				_expect(visited.has(expected_ep_log), "%s: hit %s" % [tag, expected_ep_log])
+				_expect(visited.has(expected_ep_tone), "%s: hit %s" % [tag, expected_ep_tone])
 				if test_mid_lamp:
 					_expect(visited.has("s2_lamp_mid"), "%s: hit 50%% lamp mid-line" % tag)
 				branch_count += 1
 
-	_expect(branch_count == 24, "Exhaustive coverage: verified all 24 branches")
+	_expect(branch_count == 36, "Exhaustive coverage: verified all 36 branches")
 
 	# Test clean reset()
 	_runner_node.call("reset")

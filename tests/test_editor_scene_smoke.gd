@@ -129,8 +129,8 @@ func _run_assertions() -> void:
 		"Simulator: mounted white Node tree in memory",
 	)
 
-	runner.advance() # s1_open_02
-	_expect(runner.state.current_node_id == "s1_open_02", "Simulator: advance moved to s1_open_02")
+	runner.advance() # s1_reply CHOICE
+	_expect(runner.state.current_node_id == "s1_reply", "Simulator: advance moved to the s1_reply CHOICE")
 	var backed: bool = runner.step_back()
 	_expect(
 		backed and runner.state.current_node_id == "s1_open_01",

@@ -140,7 +140,7 @@ EOF
 ## Getting Started
 
 1. Open the repository in **Godot 4.7.2+** (`GL Compatibility`) and run the main scene (`res://scenes/editor_main.tscn`).
-2. The built-in open-source demo **`samples/demo_story.story.json`** (*Cape Lighthouse*, 24 branches across all 7 node types) opens automatically. You can also click **Open demo** on the top toolbar at any time.
+2. The built-in open-source demo **`samples/demo_story.story.json`** (*Cape Lighthouse*, 36 branches across all 7 node types) opens automatically. You can also click **Open demo** on the top toolbar at any time.
 3. Click **Simulator** to play through the story live, or **Export scenario/** to generate a ready-to-use `scenario/` folder.
 
 ## Running Automated Tests
@@ -154,7 +154,7 @@ godot --headless --path . --quit
 # Unit tests (serialization, validator, CSV importer, export determinism)
 godot --headless --path . --script res://tests/test_unit_suite.gd
 
-# Generated scenario/ runtime integration test (compiles export, runs all 24 branches)
+# Generated scenario/ runtime integration test (compiles export, runs all 36 branches)
 godot --headless --path . --script res://tests/test_generated_scenario_runtime.gd
 
 # Visual editor headless smoke test (GraphEdit, live simulator, fallback font glyph check)
