@@ -869,6 +869,7 @@ Every step is one commit with green tests (`godot --headless --path . --script r
 | `08-shortcuts-1440.png` | Shortcuts at 640: groups, key chips, footer Close, capped body | §15.8 |
 | `09-left-panel-tabs-language.png` | Left panel: no selection / edit / create; Issues dot at 4×; Issues rows; scenario language in an RU UI | §15.9, §15.10, §15.3 |
 | `10-first-view-show-on-canvas-1440.png` | First view of the demo at 0.83 with the safe rect; Inspector `Show on canvas` + tooltip | §15.11, §15.12 |
+| `11-l10n-language-menu.png` … `15-l10n-editor-missing-de-1440.png` | Project localisation: language menu, Project languages dialog and its states, inspector tag and missing state, editor with DE active (source: `mockups-040/src-l10n/l10n.py`) | §15.18 |
 
 **Precedence.** §15 wins over §0 and Pass 2 wherever they differ, which happens in four places:
 - list row height is 28, not 32 (§7);
@@ -1042,6 +1043,8 @@ Node category colours inside the minimap are not possible with the built-in mini
 The simulator's language chip (`[EN]`) is removed from the Line row (§15.6). Where the simulator still shows the language, it uses a neutral tag: 1 px `BORDER_SUBTLE` border, Mono caps 11 `TEXT_MUTED`, no accent.
 
 The 0.5 per-project language list (code, description, order) will reuse this control, so the control is final for 0.4.0.
+
+**Update (2026-12-11):** the per-project language list ships in 0.4.0 in this same control. The popup items, the `Manage languages…` item and the new tooltip are defined in §15.18.4; the paragraph above is superseded by it.
 
 **Tested by:** `ScenarioLanguageOption` has the icon resource `scroll-text.svg`, the label text is `EN` in an RU UI with an EN scenario, and the font size is 11.
 
@@ -1512,6 +1515,512 @@ Pressing it runs the same action as the double-click. `Shift+2` with the canvas 
 
 Not in 0.4.0: the per-project language model (0.5; §15.3 keeps the control compatible), minimap node colours (0.5), the critical tier and LOD.
 
+### 15.18 Project localisation (operator notes 2026-12-11, in 0.4.0)
+
+**Input.** The operator's visual test of 0.4.0. Five notes, ordered into 0.4.0: a per-project language list in the top-bar select; one inspector field per translatable text; translatable actor and episode names; a visual tag on translatable fields; a review of every field (§15.18.9).
+
+**Precedence.** §15.18 supersedes three earlier statements:
+- the file header's "out of scope: data structures and `*.story.json` formats": the format changes, see §15.18.1;
+- the last paragraph of §15.3 ("0.5 per-project language list"): the list ships in 0.4.0 in the same control;
+- the line "Not in 0.4.0: the per-project language model" at the end of §15.17.
+
+Everything else in §15.1–§15.17 stands. The Project languages dialog and the delete confirmation use the §15.1 chrome. The language select is the §15.3 control; its icon, label, font and tests stay.
+
+**Mockups** (in `mockups-040/`; source `mockups-040/src-l10n/l10n.py`, which reuses `src/pass040.py`):
+
+| File | Shows |
+|---|---|
+| `11-l10n-language-menu.png` | Select popup: open, hover, Manage languages…, tooltip, RU interface |
+| `12-l10n-manage-languages-1440.png` | Project languages dialog over the editor; disabled delete on the source row with its tooltip |
+| `13-l10n-manage-languages-states.png` | Invalid code; source changed with a warning; new row; Apply enabled; delete confirmation; drag reorder |
+| `14-l10n-inspector-tag-missing.png` | SPEECH translated / missing, CHOICE with one missing option, Actor and Episode forms, tag anatomy at 3× |
+| `15-l10n-editor-missing-de-1440.png` | Editor with DE active: fallback previews, node markers, Issues tab with translation warnings, inspector in the missing state |
+
+#### 15.18.1 Data model (`*.story.json`, `schema_version` 2)
+
+```json
+{
+  "schema_version": 2,
+  "project_name": "Cape Lighthouse",
+  "languages": [
+    { "code": "ru", "label": "Русский" },
+    { "code": "en", "label": "English" },
+    { "code": "de", "label": "Deutsch" }
+  ],
+  "source_language": "ru",
+  "actors": [
+    { "id": "guest", "display_names": { "ru": "Гость", "en": "Guest" },
+      "display_name": "Гость", "emotions": ["warm"], "color": "#c99a6b" }
+  ],
+  "episodes": [
+    { "id": "episode_04", "titles": { "ru": "Шторм над мысом Варден", "en": "Storm Over Cape Varden" },
+      "title": "Шторм над мысом Варден", "nodes": [
+        { "id": "s1_open_01", "node_type": "SPEECH",
+          "texts": { "ru": "Вечерний туман…", "en": "Evening mist…" },
+          "text_ru": "Вечерний туман…", "text_en": "Evening mist…", "notes": "…" },
+        { "id": "s2_door", "node_type": "CHOICE", "choices": [
+          { "id": "opt_open", "texts": { "ru": "Открыть дверь.", "en": "Open the door.", "de": "Öffne die Tür." },
+            "text_ru": "Открыть дверь.", "text_en": "Open the door.", "condition": "" } ] }
+      ] }
+  ],
+  "editor": { "scenario_language": "de" }
+}
+```
+
+**Language list**
+
+| Field | Rule |
+|---|---|
+| `languages[]` | Array of `{code, label}`. **The array position is the order**: there is no separate `order` number, so order has one source of truth. 1–16 entries |
+| `code` | BCP 47, the subset `language[-Script][-REGION]`: `^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$` after normalisation. Normalise on input: language lower case, script title case, region upper case, `_` becomes `-` (`pt_br` → `pt-BR`, `zh-hans` → `zh-Hans`). Unique case-insensitively. Read-only after the language is added (renaming a code is 0.5) |
+| `label` | Free text, 1–40 characters, project data, never translated by the UI. When empty, the built-in autonym for the code is used (table below), otherwise the upper-case code |
+| `source_language` | A top-level key, not a per-entry flag, so the file cannot have two sources. It must be a code from `languages`; otherwise the first entry becomes the source on load |
+| `editor.scenario_language` | The **active** language (existing key, kept for compatibility). Not in the list → source. View state: changing it **does not** mark the project unsaved (a change from 0.3.x); it is written on the next save |
+
+**Autonyms** for an empty label (`EvaLanguages.AUTONYMS`, data, not translated): `en` English · `ru` Русский · `de` Deutsch · `fr` Français · `es` Español · `es-419` Español (Latinoamérica) · `it` Italiano · `pt` Português · `pt-BR` Português (Brasil) · `pl` Polski · `uk` Українська · `tr` Türkçe · `ja` 日本語 · `ko` 한국어 · `zh-Hans` 简体中文 · `zh-Hant` 繁體中文.
+
+**Translatable values** are maps `code → string`. They use new plural keys, so 0.3.x loaders, which read only the scalar keys, never meet a dictionary where they expect a string:
+
+| Owner | New key (authoritative) | Legacy mirror (written in 0.4.x, read only if the new key is absent) |
+|---|---|---|
+| SPEECH node | `texts` | `text_ru`, `text_en` |
+| CHOICE option | `choices[i].texts` | `choices[i].text_ru`, `choices[i].text_en` |
+| Actor | `display_names` | `display_name` |
+| Episode | `titles` | `title` |
+
+**Map rules**
+- A key that is absent and a key holding `""` both mean **missing**. The writer omits empty values and writes keys in project language order, which keeps diffs stable.
+- Keys whose code is not in `languages` (from hand edits) are kept on load and written back unchanged. They are never shown and never validated.
+- **Legacy mirror.** `text_ru` / `text_en` are written only when the exact codes `ru` / `en` are in the list (always both keys for SPEECH, as in 0.3.x). `display_name` and `title` carry the **source** value, or the first non-empty value if the source is empty. The mirror is derived on save; it is never edited separately.
+- **Read precedence.** If the plural key exists (even as `{}`), it wins. Otherwise the legacy keys are converted (§15.18.2).
+
+**Model API** (names are binding, because the tests use them):
+- `class_name EvaLanguage` (`scripts/model/language_def.gd`): `code`, `label`; `static func normalize_code(raw) -> String`; `static func is_valid_code(code) -> bool`; `static func autonym(code) -> String`; `static func voice_locale(code) -> String` (below).
+- `StoryProject`: `languages: Array[EvaLanguage]`, `source_language: String`, `editor_scenario_language` (kept). Helpers: `get_language_codes() -> PackedStringArray`, `has_language(code)`, `resolve(map: Dictionary, code: String) -> Dictionary` returning `{ "text": String, "fallback": bool }`, where the fallback is the source text, `fallback == true` only when the text for `code` is missing and the source text is not, and `text == ""` when both are empty.
+- `NodeDef.texts: Dictionary[String, String]`; `choices[i]["texts"]`; `ActorDef.display_names`; `EpisodeDef.titles`. `NodeDef.get_text(lang)` / `get_choice_text(idx, lang)` / `is_*_fallback` keep their names but fall back to the **source**, not to "the other language". They get the source code as a parameter: `get_text(lang, source)`.
+- `StoryProject.SCENARIO_LANGUAGES` and `editor_main.SCENARIO_LANGUAGE_ITEMS` / `VOICE_LOCALES` are removed.
+
+**Voice locale.** `EvaLanguage.voice_locale(code)` returns:
+- `code` unchanged if it has a region (`pt-BR`);
+- otherwise the table value: `ru`→`ru-RU`, `en`→`en-US`, `de`→`de-DE`, `fr`→`fr-FR`, `es`→`es-ES`, `it`→`it-IT`, `pt`→`pt-PT`, `pl`→`pl-PL`, `uk`→`uk-UA`, `tr`→`tr-TR`, `ja`→`ja-JP`, `ko`→`ko-KR`;
+- otherwise `code`.
+
+For `ru` and `en` this gives the same values as 0.3.x.
+
+#### 15.18.2 Migration of 0.3.x projects (no data loss)
+
+**Trigger.** Migration runs when `languages` is absent or yields no valid entry. It does **not** depend on `schema_version`, because a 0.3.x editor that re-saves a 0.4 file keeps `schema_version: 2` but drops `languages`.
+
+**Steps** (in memory, in `StoryProject.from_dict`):
+1. `languages = [ru "Русский", en "English"]`.
+2. Pick the source:
+   - `ru`, unless the project has 0 non-empty RU texts (SPEECH + CHOICE) and at least 1 non-empty EN text; then `en`;
+   - this follows the 0.3.x data: the validator required `text_ru`, and the runtime fell back to RU.
+3. Put the source first in the list.
+4. Convert the texts: each SPEECH gets `texts = {ru: text_ru, en: text_en}`, empty values dropped; each CHOICE option is converted the same way.
+5. Convert the names: actors get `display_names = {source: display_name}` and episodes `titles = {source: title}`. A 0.3.x name has no language, so it goes to the source; there is no script detection. Nothing is lost: the value stays visible in the source and as the fallback everywhere.
+6. `editor.scenario_language`: keep it if it is `ru` or `en`, otherwise use the source.
+
+**What the user sees**
+- Migration alone does **not** mark the project unsaved; the file on disk stays in the 0.3 format until the first save.
+- Status bar on load: `Languages: RU (source), EN. The file is saved in the new format on the next save.`
+- **Backup.** On the first save of a migrated project, the original bytes are first copied to `<file>.v1.bak`, next to the file. If that file already exists it is kept. Status: `Project upgraded to the multi-language format. The original file is kept as %s.` (`%s` = the backup file name).
+
+**Round trip.** Load 0.3 → save 0.4 → load: every 0.3.x value is present, at the same codes.
+
+**0.3.x editors** can open a 0.4 file and see RU/EN texts and source-language names through the mirror. If they save it, they drop every other language and the non-source names. 0.4.0 restores what it can on the next load: it re-migrates from the mirror. That loss is documented in the release notes ("Do not edit 0.4 projects with 0.3.x; a backup is kept").
+
+**Undo/Redo.** Snapshots go through `to_dict` / `from_dict`, so the language list is part of content and is undone with it. The active language is view state and is kept across a restore, as now (`_restore_snapshot`).
+
+**New projects** (`create_starter`):
+- the source is the interface language at creation time, `en` or `ru`;
+- the list is `[source, the other of en/ru]`;
+- the starter texts and actor names are filled in both languages (`Narrator` / `Рассказчик`, `Hero` / `Герой`, `Episode 1` / `Эпизод 1`).
+
+#### 15.18.3 Compatibility of imports, exports and MCP
+
+**CSV import** (`csv_episode_importer.gd`)
+
+| Rule | Detail |
+|---|---|
+| Reserved columns | `id`, `scene`, `speaker`, `emotion`, `condition`, `notes`, and the new optional `description` and `payload` (case-insensitive) |
+| Language columns | Every other header that passes `EvaLanguage.is_valid_code` after normalisation. The legacy `ru,en` files work unchanged. Other headers are ignored, as now |
+| Project languages | The language columns in file order; labels come from the autonyms |
+| Source | The first language column with at least 1 non-empty cell in a SPEECH or CHOICE row. For legacy `ru,en` files that is `ru`, as in 0.3.x |
+| Texts | Each language column fills `texts[code]` |
+| Command rows (`speaker == command`) | The description comes from the `description` column, otherwise from `ru`, otherwise from the first language column. The payload comes from `payload`, otherwise from `en`, otherwise from the second language column, otherwise `{}`. The legacy rule stays bit-exact for `ru,en` files |
+| Actor names | The built-in defaults (`Рассказчик`, …) go to `display_names.ru` if `ru` is a language, otherwise to the source |
+| Indonesian | The bare code `id` collides with the reserved `id` column. Use `id-ID`; the import error text says so |
+
+**Scenario export** (`scenario_exporter.gd`, the runtime contract for games)
+
+| File | Rule |
+|---|---|
+| `l10n/strings.csv` | Header `key,<codes…>,notes`. **Column order:** if both `ru` and `en` exist, they come first in that order (the 0.3 runtime reads column 1 as RU and column 2 as EN by position), then the other codes in project order. Otherwise the codes go in project order with the source first |
+| New rows | `actor.<actor_id>` holds the display names and `episode.<episode_id>` the titles, with an empty `notes`. A 0.3 runtime loads them as unused keys; nothing breaks |
+| Generated runtime | `load_strings_csv` maps columns by **header name**, not by position. `_resolve_text`: active code → source code → the inline source text. `set_language(code)` accepts any code in the contract's `LANGUAGES`, otherwise the source. The contract gets `const LANGUAGES: PackedStringArray` and `const SOURCE_LANGUAGE: String` |
+| Episode `.gd` | Node properties `text_ru` / `text_en` stay (filled when the language exists, otherwise `""`). New `text_source` holds the inline fallback. Option dictionaries get the same keys |
+| `manifest.json` | Adds `"languages": [codes]` and `"source_language"`. Episode entries keep `title` (source) and add `titles` |
+
+**Voice Job export** (`voice_job_exporter.gd`)
+- The JSON contract is **unchanged** (no new keys), so Voice Asset Maker needs no change.
+- `options.locale` = `EvaLanguage.voice_locale(active)`. The exporter receives the project language code as the new option `language` instead of guessing from `locale.begins_with("en")`.
+- `text` = the active language, falling back to the source. `description` uses the episode title and actor name in the active language, falling back to the source.
+- **Before export**, if any line uses the fallback, a generic Confirmation (§15.1, W 480) appears:
+  - title `Export Voice Job`;
+  - body `%d of %d lines have no %s text. They will be exported with the %s source text.`;
+  - Ghost `Cancel` (initial focus), Primary `Export anyway`.
+  - Recording a line in the wrong language costs real money, so the user must see this before the export.
+- The status after export repeats the count.
+
+**Voice Pack import.** Unchanged: clips are keyed by the manifest locale (`voice_clips["de-DE"]`), and lookup by the active code already matches the language prefix (`get_voice_clip_for_language`).
+
+**MCP** (`mcp_router.gd`)
+- `add_node` / `update_node` accept `texts: {code: string}` for SPEECH and `choices[i].texts`.
+- The legacy `text_ru` / `text_en` are still accepted as aliases of `texts.ru` / `texts.en`. If the code is not in the project, the call fails with `Language '%s' is not in the project.`
+- `upsert_actor` accepts `display_names`; `display_name` sets the source. `create_episode` accepts `titles`; `title` sets the source.
+- `get_graph` returns `texts` plus the legacy keys for `ru` / `en`, marked deprecated in the schema description; removal is planned for 0.5. `get_project_summary` adds `languages` and `source_language`.
+- Adding or removing languages over MCP is not in 0.4.0.
+
+#### 15.18.4 Language menu (top bar, §15.3 control)
+
+**Control.** It stays `ScenarioLanguageOption` (an `OptionButton`, variation `ToolbarSelect`, icon `scroll-text`, code label Mono caps 11, chevron). §15.3 applies unchanged. Only the popup items change; they are rebuilt on project load and on every Apply of the dialog.
+
+| # | Item | Rule |
+|---|---|---|
+| 1…n | One per project language, in project order | Text `"%s — %s" % [CODE, label]`. A suffix follows: ` · source` (translated: `исходный`) for the source, and ` · %d missing` (`tr_n`; RU `без перевода: %d`) when that language has untranslated texts. No suffix at 0. `set_item_auto_translate_mode(DISABLED)` (the suffix is translated in code with `tr`). Metadata = code. The check icon (16) marks the active item; every item has the icon slot (§15.14 #15) |
+| — | Separator | `add_separator()`: 1 px `BORDER_SUBTLE`, 4 above and 4 below |
+| n+1 | `Manage languages…` | id `LANG_MENU_MANAGE = 1000`, metadata `""`. Choosing it calls `_sync_language_picker()` (re-selects the active item, label unchanged) and opens the dialog (§15.18.5) |
+
+**Popup details**
+- Items are 28 high.
+- The popup is engine-sized to its longest item. A label longer than 32 characters is cut with `…` in the menu only.
+- Max height 12 items (`max_size.y = 12 × 28 + 8`); the popup scrolls beyond that.
+- One-language project: the menu has that item (` · source`), the separator and Manage languages….
+
+**Missing counts** come from the validator cache (§15.18.8) and refresh when validation reruns (debounced, as now).
+
+**Tooltip** (replaces the §15.3 tooltip text, same style):
+```
+Scenario language: %s (%s)
+Canvas previews, simulator and Voice Job export.
+Ctrl+L opens this menu · Alt+L switches to the source and back.
+```
+The first `%s` is the label and the second the code.
+
+**Effect of a change.** As now (`_apply_scenario_language`): canvas previews, Inspector, simulator, Voice Job locale, the Episodes and Actors lists, and Issues (§15.18.8). The focused inspector field keeps focus (§15.18.10).
+
+#### 15.18.5 Project languages dialog
+
+**Name and chrome.** `ProjectLanguagesDialog` (`scripts/ui/project_languages_dialog.gd`), §15.1 chrome, W **640** fixed, height from content and capped. Title `Project languages`.
+
+**Model.** The dialog edits a **working copy** of the list, the labels and the source. Nothing touches the project until **Apply**. Apply is one Undo step, `Change project languages`, and marks the project unsaved. Cancel, Esc and × discard the copy without asking.
+
+```
+DialogBody (pad 24)
+├─ SourceLabel           Label "Source language"            12 TEXT_MUTED
+├─ SourceLanguageOption  OptionButton (Select), W 240, h 32  items "CODE — label", 4 below the label
+├─ SourceHint            Label 12, autowrap, 4 below          TEXT_MUTED (normal) / TEXT_WARN (warning, below)
+├─ ListHeader            Label caps Mono 11 "LANGUAGES" + count, 24 above, 8 below
+├─ LanguagesList         VBox inside PanelContainer: bg BG_BASE, border 1 BORDER_SUBTLE, radius 0
+│  └─ LanguageRow_<code> HBox, h 40, sep 8, 1 px BORDER_SUBTLE between rows (not above the first)
+│     ├─ DragHandle      InlineToolButton 28, icon grip-vertical 16 TEXT_MUTED, tooltip "Drag to reorder"
+│     ├─ CodeChip        PanelContainer 72 × 24, bg BG_BASE, border 1 BORDER_SUBTLE; Label Mono 12 TEXT_PRIMARY, upper-case code
+│     │                  tooltip "Language code (BCP 47). It cannot be changed after adding."
+│     ├─ LabelEdit       LineEdit, expand, h 32, max_length 40, placeholder = autonym
+│     ├─ SourceTagSlot   80 wide; the source row shows the tag "SOURCE" (§15.18.6 tag style, no icon)
+│     ├─ MoveUpButton    InlineToolButton 28, arrow-up 16, tooltip "Move up (Alt+Up)", disabled on the first row
+│     ├─ MoveDownButton  InlineToolButton 28, arrow-down 16, tooltip "Move down (Alt+Down)", disabled on the last row
+│     └─ DeleteButton    InlineToolButton 28, trash-2 16 TEXT_ERROR, tooltip "Delete language"
+│                        source row: disabled, icon ICON_DISABLED, tooltip
+│                        "The source language cannot be deleted.\nChoose another source language first."
+├─ AddLabel              Label "Add language" 12 TEXT_MUTED, 16 above
+├─ AddRow                HBox sep 8, 4 below the label
+│  ├─ AddLanguageCodeEdit   LineEdit W 120, Mono 12, placeholder "de, pt-BR"
+│  ├─ AddLanguageLabelEdit  LineEdit expand, placeholder "Label"; once the code is valid, the placeholder shows its autonym
+│  └─ AddLanguageButton     Secondary, icon plus 16, "Add"; disabled while the code field is empty
+└─ AddLanguageError      Label 12 TEXT_ERROR, 4 above; hidden when empty; the code field gets the error border
+DialogFooter: FooterMeta Mono 12 TEXT_MUTED "%d of 16 languages" · Ghost "Cancel" · Primary "Apply" (disabled until the copy differs)
+```
+
+**Adding a language**
+- Enter in either Add field, or the Add button, validates the code:
+  1. Empty → nothing.
+  2. Invalid → `Use a language code such as de, pt-BR or zh-Hans.`
+  3. Duplicate → `%s is already in the project.` (`%s` = CODE).
+  4. Already 16 → `A project can have up to 16 languages.`
+  5. Bare `id` → `Use id-ID for Indonesian: "id" is reserved in CSV files.`
+- On success:
+  - the row is appended at the end;
+  - both fields clear;
+  - focus returns to the code field;
+  - the new language starts with every text missing.
+
+**Delete**
+- `DeleteButton` opens a generic Confirmation (§15.1, W 480; mockup 13 C):
+  - title `Delete language`;
+  - heading (16 SemiBold) `Delete %s — %s?`;
+  - body `tr_n("%d text in %s will be removed from the project when you apply the changes.", "%d texts …", n)`, where n counts the non-empty values of that code over all four owners;
+  - hint 12 TEXT_MUTED `You can undo this with Ctrl+Z after applying.`;
+  - footer: Ghost `Cancel` (**initial focus**; Enter activates the focused button, as in the launcher rollback), then the `DestructiveButton` `Delete language` with the trash-2 icon in the Primary slot.
+- Confirming removes the row from the working copy. The data is removed on Apply: every map loses that key.
+- If the active language was deleted, the active language becomes the source.
+
+**Reorder**
+- The ↑ and ↓ buttons. Alt+Up / Alt+Down when any control in a row has focus (focus follows the row).
+- Drag by `DragHandle` (Control drag-and-drop): the dragged row gets a `SURFACE_SELECTED` preview with a 1 px `BORDER_STRONG` border, the original row drops to 35 % opacity, and a 2 px `ACCENT` insertion line shows the drop point (mockup 13 D).
+
+**Source**
+- `SourceLanguageOption` changes the source in the working copy, and the `SOURCE` tag moves to that row.
+- If the chosen source has empty texts that are non-empty in the current source, `SourceHint` turns `TEXT_WARN`: `%s has %d empty texts. They become validation errors while %s is the source.` Otherwise it shows the normal hint: `Other languages fall back to the source text. An empty source text is an error; a missing translation is a warning.`
+- Changing the source never moves or copies texts.
+
+**Labels.** Edited in place. An empty label becomes the autonym on Apply.
+
+**Keys and focus**
+- Initial focus: `SourceLanguageOption`.
+- Tab order: source → for each row (label, ↑, ↓, delete) → code → label → Add → Cancel → Apply → ×.
+- Esc = Cancel; Enter in the Add fields = Add; Enter elsewhere = Apply when it is enabled.
+
+**Opened from**
+- the language menu (`Manage languages…`);
+- the File menu item `Project languages…` (new, icon `languages`, after `Save as…` and before the Import submenu);
+- the Issues summary row (§15.18.8) does **not** open it; that row switches language.
+
+#### 15.18.6 Inspector and left-panel forms: one field and the translatable tag
+
+**One field.** Every translatable value has exactly one editor, bound to the **active** language. Writing to it sets `map[active]`; clearing it erases that key. The RU/EN pairs, `TEXT_LANGUAGES` and the `PREVIEW` pill are removed.
+
+| Where | Caption (12 TEXT_MUTED) | Editor | Node names |
+|---|---|---|---|
+| SPEECH | `Text` | TextEdit, min h 96 | `SpeechTextEdit`, `SpeechTextTag`, `SpeechTextCounter` |
+| CHOICE option *i* | `Text` | TextEdit, min h 34 | `Option%dTextEdit`, `Option%dTextTag`, `Option%dTextCounter` |
+| Actors form | `Display name` | LineEdit | `ActorNameEdit`, `ActorNameTag` |
+| Episodes form | `Title` | LineEdit | `EpisodeTitleEdit`, `EpisodeTitleTag` |
+
+**Caption row.** It is 16 high: caption, 8, tag, spacer, then the error icon + counter (counters unchanged, per language: 200 / 60). The editor follows 4 below. §15.9 ("every field has a visible label above it") still holds: the caption is the label and the tag sits next to it.
+
+**Translatable tag** (`EvaTranslatableTag`, `scripts/ui/translatable_tag.gd`, a PanelContainer):
+
+| Part | Normal | Missing |
+|---|---|---|
+| Box | h 16 (1 + 14 + 1), padding 0 / 4, radius 0, no fill (`draw_center = false`), border 1 `BORDER_SUBTLE` | border 1 `TEXT_WARN` |
+| Icon | Lucide `languages` 12 (`ICON_SIZE_NODE_MARKER`), modulate `TEXT_MUTED` | `TEXT_WARN` |
+| Gap | 4 | 4 |
+| Text | `caps_font()` Mono 11, +1 spacing, `TEXT_MUTED`, the code: `EN` | `TEXT_WARN`, `DE · MISSING` (`"%s · %s" % [CODE, tr("MISSING")]`, RU `НЕТ ПЕРЕВОДА`) |
+| `auto_translate_mode` | DISABLED (the code is data; `MISSING` goes through `tr` in code) | same |
+| Tooltip | `Translatable · %s (%s)\nCtrl+L: change language` | `Missing %s (%s) translation.\nThe %s (%s) source text is shown as a placeholder and is used in previews, the simulator and exports.` |
+| Contrast | `#99978E` on `SURFACE` 5.71:1, on `BG_BASE` 6.19:1 | `#E09B3E` on `SURFACE` 7.10:1, on `BG_BASE` 7.70:1 |
+
+The tag appears on translatable fields **only**, and in every project, including one-language projects: it marks what will need translation. With the active language equal to the source, it shows the source code without a suffix.
+
+**Missing state** (active ≠ source, `map[active]` empty, `map[source]` not empty):
+- the editor is empty, and `placeholder_text` = the source text (placeholder colour `TEXT_FAINT`, 4.78:1 on `BG_DEEP`);
+- the tag switches to Missing;
+- the field border stays normal: a missing translation is not an input error;
+- typing the first character switches the tag back to Normal in the same frame, and deleting every character brings Missing back.
+
+If the source is empty too, there is no Missing state: the field is empty with its normal placeholder, and the source-language error (§15.18.8) covers it.
+
+**Lists and selects.**
+- The Episodes and Actors list rows, the Actor select in the SPEECH inspector, and the simulator speaker header show names in the active language.
+- A missing name shows the source name. Lists use `set_item_custom_fg_color(TEXT_MUTED)`; selects and the simulator use the plain source value.
+- Episode rows keep `%s — %s` (id — title) in tooltips.
+
+**Technical fields** never get a tag (§15.18.9). The Option ID caption from §15.14 #11 stays.
+
+#### 15.18.7 Canvas
+
+**Previews** use the active language, falling back to the source with the existing fallback style (`_set_fallback_style`: italic, `TEXT_MUTED`). The fallback is now the source, not "the other language".
+
+**Missing marker.**
+- `MissingTranslationMarker` sits in the node title bar, right-aligned: a 16 × 16 box with the `languages` 12 icon in `TEXT_WARN`.
+- If the LIVE or MCP chip is visible, the marker sits 4 to its left.
+- It is visible when active ≠ source and the node has at least one missing translatable text: SPEECH text or any CHOICE option.
+- Tooltip `tr_n("Missing %s (%s) translation: %d text", "… %d texts", n)`.
+- It is a node-level summary, so per-port markers are not added.
+
+**Minimap.** No marker (§15.2 built-in minimap).
+
+#### 15.18.8 Validation and Issues
+
+| Code | Severity | When | Message |
+|---|---|---|---|
+| `EMPTY_SPEECH_TEXT` (changed) | error | The **source** SPEECH text is empty (was: `text_ru`) | `SPEECH node '%s' has no %s text (source language).` |
+| `EMPTY_CHOICE_TEXT` (changed) | error | A **source** option text is empty (was: `text_ru`) | `CHOICE node '%s', option #%d: no %s text (source language).` |
+| `SPEECH_TOO_LONG` / `CHOICE_TOO_LONG` | warning | For **every** language, as now for RU and EN | `Line '%s' (%s) exceeds %d characters (%d).` |
+| `MISSING_TRANSLATION` (new) | warning | Active ≠ source; per node, one issue counting its missing texts (SPEECH 0–1, CHOICE 0–n) | `Node '%s': %d text not translated to %s.` / `… %d of %d options not translated to %s.` (`tr_n`) |
+| `MISSING_TRANSLATION` (new) | warning | Active ≠ source; per actor and per episode with a missing name | `Actor '%s' has no %s display name.` / `Episode '%s' has no %s title.` |
+| `TRANSLATION_INCOMPLETE` (new) | warning | For each **non-active**, non-source language with at least 1 missing text; one summary issue | `%s: %d of %d texts not translated.` |
+
+"Missing" means `map[code]` is empty and `map[source]` is not. That count, per language and over all four owners, also feeds the menu suffix (§15.18.4).
+
+**Issues tab**
+- Translation issues use the `languages` 16 icon in `TEXT_WARN` instead of `triangle-alert`, so the category reads at a glance. The other warnings keep `triangle-alert`.
+- Clicking a node issue selects and frames the node (as now). Clicking an actor or episode issue opens its tab (Ctrl+2 / Ctrl+1) and selects the item. Clicking a `TRANSLATION_INCOMPLETE` row **switches the active language** to that code; its tooltip says `Switch to %s to see the missing texts`.
+- The issue count, tab dot (§15.10) and status bar include these warnings.
+- Export is never blocked by translation warnings.
+
+**Why only the active language gets per-node issues.** A 480-line project with three target languages would otherwise list up to 1,440 rows. Per-node rows follow what the canvas shows; the other languages get one summary row each.
+
+#### 15.18.9 Field registry: translatable or technical
+
+**T** = translatable (a map per language, tag, one field per active language). **Tech** = technical (one value, no tag). **Note** = an authoring note (one value, no tag, not translated: the team's language, exported as context).
+
+| Owner | Field (`*.story.json`) | Kind | Shown in | Why |
+|---|---|---|---|---|
+| Project | `project_name` | Tech | top bar, window title, Voice Job `project_id` | Editor metadata; never shown to players |
+| Project | `languages[].code`, `source_language` | Tech | menu, dialog | Identifiers |
+| Project | `languages[].label` | Tech (data) | menu, dialog | Already one name per language; not translated by the UI |
+| Actor | `id` | Tech | lists, CSV `speaker` | Key |
+| Actor | `display_names` (was `display_name`) | **T** | Actors form, SPEECH Actor select, canvas speaker, simulator, Voice Job description, `strings.csv` `actor.<id>` | Operator note 3; players see it in the dialogue box |
+| Actor | `emotions[]` | Tech | Emotion select | Keys for portraits and voice direction |
+| Actor | `color` | Tech | canvas | Visual |
+| Variable | `id`, `var_type`, `default_value` | Tech | Variables form | Logic. String variables are not shown to players in 0.4.0 (no interpolation) |
+| Command | `id`, `mock_outputs[].vars` | Tech | Commands form, simulator | Contract with game code |
+| Command | `description` | Note | Commands form | For developers |
+| Command | `mock_outputs[].label` | Note | simulator actions | Editor-only test data |
+| Episode | `id` | Tech | lists, END `next_episode_id` | Key |
+| Episode | `titles` (was `title`) | **T** | Episodes form and list, manifest, Voice Job description, `strings.csv` `episode.<id>` | Operator note 3; games show chapter titles |
+| Node (all) | `id`, `node_type`, `pos_x`, `pos_y` | Tech | inspector, canvas | Keys and layout |
+| START | (none) | — | — | — |
+| SPEECH | `actor_id`, `emotion` | Tech | Actor and Emotion selects | References |
+| SPEECH | `texts` (was `text_ru` / `text_en`) | **T** | inspector, canvas, simulator, exports | The line itself |
+| SPEECH | `notes` | Note | inspector, Voice Job `direction`, `strings.csv` `notes` | Context for translators and voice actors; one shared note |
+| SPEECH | `voice_clips{locale: path}` | Tech (localised asset) | inspector Voice rows | Already keyed by voice locale; no UI change |
+| CHOICE option | `id` | Tech | `Option ID` | Key (`strings.csv` key suffix) |
+| CHOICE option | `texts` (was `text_ru` / `text_en`) | **T** | inspector, canvas ports, simulator, exports | Players pick it |
+| CHOICE option | `condition` | Tech | `Show condition` | Expression |
+| BRANCH | `branches[].condition` | Tech | inspector | Expression |
+| BRANCH | `branches[].label` | Note | canvas port label, exported for debugging | Never shown to players by the runtime |
+| SET_VAR | `var_id`, `op`, `value` | Tech | inspector | Logic |
+| COMMAND | `command_id`, `payload_json`, `wait_for_result` | Tech | inspector | Contract with game code |
+| END | `next_episode_id` | Tech | inspector | Reference |
+| Editor | `editor.scenario_language` | Tech (view state) | language select | Active language |
+
+**Defaults the editor generates.** A new CHOICE option is pre-filled `Вариант %d` / `Option %d` for `ru` / `en` when those codes exist; other languages start missing. A new episode's title goes to the source only.
+
+#### 15.18.10 Shortcuts
+
+| Keys | Action | Notes |
+|---|---|---|
+| `Ctrl+L` | Open the language menu | `_lang_opt.show_popup()`, focus on the active item. Handled next to Ctrl+1…5 in `editor_main.gd`, so it also works with a text field focused. Free: `Ctrl+Shift+L` is Auto layout; Godot's TextEdit and LineEdit have no default Ctrl+L |
+| `Alt+L` | Switch between the source and the last non-source language used | In memory; defaults to the first non-source language in order. One-language project: status `The project has one language. Add languages in Project languages…` |
+| `Alt+Up` / `Alt+Down` | Move the focused row | Project languages dialog only |
+
+**After any language switch**
+- The inspector is rebuilt.
+- If a translatable field had focus, the field with the same node name gets focus again, with the caret at the end. A translator can type, press Alt+L to read the source, and press Alt+L again to go on.
+- The switch never marks the project unsaved (§15.18.1).
+
+**Shortcuts dialog (§15.8).** A new group `Languages` after `Panels` holds `Ctrl+L` `Scenario language menu` and `Alt+L` `Switch to the source language and back`. The Project languages dialog itself is not listed.
+
+#### 15.18.11 Strings (EN → RU, `locale/ru.po`)
+
+| msgid (EN) | RU |
+|---|---|
+| `Manage languages…` | `Управление языками…` |
+| `Project languages…` (File menu) | `Языки проекта…` |
+| `source` (menu suffix) | `исходный` |
+| `%d missing` | `без перевода: %d` (one form; it is a count after a colon) |
+| `Project languages` | `Языки проекта` |
+| `Source language` | `Исходный язык` |
+| `Other languages fall back to the source text. An empty source text is an error; a missing translation is a warning.` | `Если перевода нет, используется исходный текст. Пустой исходный текст — ошибка, отсутствующий перевод — предупреждение.` |
+| `%s has %d empty texts. They become validation errors while %s is the source.` | `В %s пустых текстов: %d. Пока %s — исходный язык, это ошибки проверки.` |
+| `LANGUAGES` (caps header) | `ЯЗЫКИ` |
+| `SOURCE` (tag) | `ИСХОДНЫЙ` |
+| `MISSING` (tag) | `НЕТ ПЕРЕВОДА` |
+| `Add language` | `Добавить язык` |
+| `Label` | `Название` |
+| `Add` | `Добавить` |
+| `Drag to reorder` | `Перетащите, чтобы изменить порядок` |
+| `Move up (Alt+Up)` / `Move down (Alt+Down)` | `Выше (Alt+Up)` / `Ниже (Alt+Down)` |
+| `Delete language` | `Удалить язык` |
+| `The source language cannot be deleted.\nChoose another source language first.` | `Исходный язык нельзя удалить.\nСначала выберите другой исходный язык.` |
+| `Language code (BCP 47). It cannot be changed after adding.` | `Код языка (BCP 47). После добавления его нельзя изменить.` |
+| `Use a language code such as de, pt-BR or zh-Hans.` | `Введите код языка, например de, pt-BR или zh-Hans.` |
+| `%s is already in the project.` | `%s уже есть в проекте.` |
+| `A project can have up to %d languages.` | `В проекте может быть не больше %d языков.` |
+| `Use id-ID for Indonesian: "id" is reserved in CSV files.` | `Для индонезийского используйте id-ID: «id» занят в CSV.` |
+| `%d of %d languages` | `Языков: %d из %d` |
+| `Delete %s — %s?` | `Удалить %s — %s?` |
+| `%d text in %s will be removed from the project when you apply the changes.` (`tr_n`) | `%d текст на языке %s будет удалён из проекта, когда вы примените изменения.` / `%d текста …` / `%d текстов …` |
+| `You can undo this with Ctrl+Z after applying.` | `После применения это можно отменить: Ctrl+Z.` |
+| `Change project languages` (Undo label) | `Изменение языков проекта` |
+| `Scenario language: %s (%s)\nCanvas previews, simulator and Voice Job export.\nCtrl+L opens this menu · Alt+L switches to the source and back.` | `Язык сценария: %s (%s)\nПревью на холсте, симулятор и экспорт Voice Job.\nCtrl+L — открыть меню · Alt+L — исходный язык и обратно.` |
+| `Translatable · %s (%s)\nCtrl+L: change language` | `Переводимое поле · %s (%s)\nCtrl+L — сменить язык` |
+| `Missing %s (%s) translation.\nThe %s (%s) source text is shown as a placeholder and is used in previews, the simulator and exports.` | `Нет перевода: %s (%s).\nИсходный текст (%s, %s) показан подсказкой и используется в превью, симуляторе и экспорте.` |
+| `Missing %s (%s) translation: %d text` (`tr_n`) | `Нет перевода (%s, %s): %d текст` / `%d текста` / `%d текстов` |
+| `Languages: %s. The file is saved in the new format on the next save.` | `Языки: %s. Файл будет сохранён в новом формате при следующем сохранении.` |
+| `Project upgraded to the multi-language format. The original file is kept as %s.` | `Проект переведён в многоязычный формат. Исходный файл сохранён как %s.` |
+| `The project has one language. Add languages in Project languages…` | `В проекте один язык. Добавьте языки в «Языки проекта…».` |
+| `Export Voice Job` | `Экспорт Voice Job` |
+| `%d of %d lines have no %s text. They will be exported with the %s source text.` | `В %d из %d реплик нет текста на %s. Они будут экспортированы с исходным текстом (%s).` |
+| `Export anyway` | `Всё равно экспортировать` |
+| `Switch to %s to see the missing texts` | `Переключитесь на %s, чтобы увидеть тексты без перевода` |
+| `Scenario language menu` / `Switch to the source language and back` (Shortcuts) | `Меню языка сценария` / `Исходный язык и обратно` |
+| Validation messages of §15.18.8 | Translate in the existing `graph_validator` msgid style; codes stay upper-case Latin |
+
+**Removed msgids:** `Text · RU`, `Text · EN`, `PREVIEW`, `RU — Russian`, `EN — English`, and `Scenario language — canvas preview, simulator and Voice Job export`.
+
+#### 15.18.12 Icons
+
+- New Lucide icons (ISC, lucide-static 1.89.0): `grip-vertical`, `arrow-down`. Source SVGs are in `mockups-040/src-l10n/lucide/` with a `NOTICE.md`. Copy them to `assets/icons/` and add them to `assets/icons/NOTICE.md`.
+- Reused: `languages` (now means "translatable"; §15.3 freed it from the select), `arrow-up`, `trash-2`, `plus`, `check`, `scroll-text`.
+
+#### 15.18.13 Phasing
+
+| Phase | Items |
+|---|---|
+| **0.4.0 (required)** | §15.18.1 model and API; §15.18.2 migration with backup; CSV import of N language columns; `strings.csv` / runtime / manifest compatibility; Voice Job language and confirmation; MCP `texts` with legacy aliases; §15.18.4 menu; §15.18.5 dialog with ↑/↓ reorder; §15.18.6 one field, tag and missing state; §15.18.7 marker; §15.18.8 validation; Ctrl+L, Alt+L |
+| 0.4.0 if time, otherwise 0.4.1 | Drag reorder by the grip (↑/↓ and Alt+Up/Down already cover the function) |
+| 0.5 | Renaming a language code; language management over MCP; CSV **export** in the import format; per-language Voice Pack status in the inspector; removal of the legacy mirror keys and the MCP aliases |
+
+**Estimate.** About 3–4 developer days on top of §15.1–§15.17. The model, migration and export work (§15.18.1–§15.18.3) is the critical path and should go first, with round-trip tests, before any UI.
+
+**Decisions taken without escalation** (data-driven, reversible): order = array position; `source_language` as a top-level key; plural keys + legacy mirror; migration source chosen from the data; legacy names assigned to the source; notes and branch labels not translated; per-node issues for the active language only; Voice Job export confirmation; Ctrl+L / Alt+L.
+
+#### 15.18.14 Tested by
+
+Add to `tests/test_v040_ui_suite.gd` (UI) and `tests/test_unit_suite.gd` (model):
+
+**Model, migration, compatibility**
+1. `samples/demo_story.story.json` (0.3 format) loads with `languages` codes == `["ru", "en"]`, `source_language == "ru"`, and every SPEECH `texts.ru == text_ru` and `texts.en == text_en` of the raw JSON; actor `guest.display_names == {"ru": "Гость"}`.
+2. A synthetic 0.3 project with all `text_ru` empty and some `text_en` → `source_language == "en"`, `languages[0].code == "en"`.
+3. Round trip: load 0.3 → `to_dict` → `from_dict` → `to_dict` is identical; every 0.3 string is present at the same code.
+4. Mirror: a project with `[ru, en, de]` writes `text_ru` / `text_en` for every SPEECH and `display_name` == the source value; a project with `[de, fr]` writes no `text_ru` / `text_en`.
+5. A schema-2 file without `languages` (re-saved by 0.3.x) migrates again and keeps RU/EN.
+6. The first save of a migrated file creates `<file>.v1.bak` byte-identical to the original; the second save does not overwrite it.
+7. `EvaLanguage.normalize_code`: `pt_br` → `pt-BR`, `ZH-hans` → `zh-Hans`, `es-419` stays; `is_valid_code("german") == false`, `is_valid_code("id") == true` (reserved only for CSV).
+8. CSV: the existing `samples/demo_story.csv` imports identically to 0.3.x (node count, texts, command description and payload); a CSV with `id,speaker,ru,en,de,notes` gives 3 languages, source `ru`.
+9. `strings.csv` for `[de, ru, en]`: header `key,ru,en,de,notes`; the generated runtime loads it by header and `set_language("de")` resolves DE, falling back to RU.
+10. Voice Job: active `de` with 2 of 10 lines missing → the confirmation appears; after confirming, `locale == "de-DE"`, the 2 missing lines carry the source text, and the JSON keys equal the 0.3 set.
+11. MCP: `update_node` with `text_en` sets `texts.en`; with `texts: {de: "x"}` sets `texts.de`; with `text_ru` on a project without `ru` returns the error.
+
+**UI**
+12. `ScenarioLanguageOption` has project-count + 2 items (separator + Manage); item 0 text `RU — Русский · source` in an EN UI; choosing `Manage languages…` keeps `get_scenario_language()` unchanged and makes `ProjectLanguagesDialog.visible == true`.
+13. A SPEECH node in the inspector has exactly one `TextEdit` named `SpeechTextEdit` and no nodes named `TextRUEdit`, `TextENEdit` or `PreviewPill`.
+14. `SpeechTextTag` label text == `EN` with EN active; switching to a language with no text gives `DE · MISSING`, a `TEXT_WARN` border, and `SpeechTextEdit.placeholder_text` == the source text; typing one character gives `DE`.
+15. `ActorNameTag` and `EpisodeTitleTag` exist; `ActorEmotionsEdit`, `EpisodeIdEdit`, `NotesEdit`, and every `Option ID` / condition field have no `EvaTranslatableTag` sibling.
+16. Dialog: the source row's `DeleteButton.disabled == true`; adding `german` shows the error text and adds no row; adding `pt_br` adds row `LanguageRow_pt-BR`; deleting `en` and confirming, then Apply, removes `en` from every map, and one Ctrl+Z restores it.
+17. `ProjectLanguagesDialog` passes the §15.1 checks (title bar 40, footer ≥ 56, close 28 × 28, W 640).
+18. With DE active, a node with a missing DE text has a visible `MissingTranslationMarker`; with the source active it is hidden.
+19. Issues with DE active contain `MISSING_TRANSLATION` rows for those nodes and one `TRANSLATION_INCOMPLETE` row for every other target language; clicking that row sets the active language.
+20. Ctrl+L with `SpeechTextEdit` focused opens the popup; Alt+L switches source ↔ DE, `SpeechTextEdit` has focus again afterwards, and `_dirty` does not change.
+21. Every existing test that references `TextRUEdit`, `TextENEdit`, `Text · RU` or `PREVIEW` is updated to the names above; none is deleted without a replacement.
+
+#### 15.18.15 Operator note → rule
+
+| Operator note (2026-12-11) | Rule |
+|---|---|
+| The project has a list of languages (code, description, order) | §15.18.1: `languages[]` with `code` (BCP 47) and `label`; order = array position; `source_language` |
+| It opens from the menu of the "EN" select next to Settings | §15.18.4: the §15.3 select lists the project languages plus `Manage languages…` → §15.18.5 |
+| One inspector field per translatable text, in the active language, instead of RU/EN pairs | §15.18.6 (one editor per value; pairs and `PREVIEW` removed); §15.18.10 (focus survives a switch) |
+| Actor and episode display names are translatable | §15.18.1 `display_names` / `titles`; §15.18.6 forms with tags; §15.18.3 `strings.csv` rows |
+| Translatable fields have a visual tag | §15.18.6 `EvaTranslatableTag` (normal and missing); §15.18.7 canvas marker |
+| Review every translatable field except technical ones | §15.18.9 registry (T / Tech / Note for every field) |
+| (implied) No data loss for existing projects | §15.18.2 migration, mirror, backup; §15.18.3 compatibility |
+
 ---
 
 ## 16. Contrast and CVD (Pass 3)
@@ -1700,3 +2209,4 @@ The four stages are system → mockups → implementation → acceptance. "Close
 | Pass 2 | 2026-12-10 | Composition and components. D01–D10, the Component Sheet, surface roles, ports, grid C, Settings, About, launcher. Mockups in `mockups/`. |
 | Pass 3 | 2026-12-10 | Local polish after the operator review. Contrast P0 fixes: <ul><li>Primary hover inset;</li><li>error text ivory;</li><li>grabber faint;</li><li>border on raised;</li><li>text2_sel on selected;</li><li>launcher footer base.</li></ul> Also: controlled port graph and hit area at zoom, node state combinations, REC contract, inspector A/B, left panel, MCP states, About link, launcher scenario matrix, grid dot size, dense graph, Bolt Notch dock. Mockups in `mockups-pass3/`. Pass 2 sections keep their text with *superseded* markers; §0 is authoritative. |
 | Addendum 0.4.0 | 2026-12-11 | §15 after the design-review audit (REJECT): dialog anatomy and size rule, compact minimap, scenario-language select, UI-scale cap with 1056 × 640 minimum logical window, empty states, Simulator, FileDialog, Shortcuts, left panel, tab strips and Issues dot, first view, navigation UX-1…4 (Wayland PanGesture ×32 root cause), port tooltip, 16 P2 rules, gaps 5–6. Old §15–§19 renumbered to §16–§20. Mockups in `mockups-040/`. |
+| Addendum 0.4.0, §15.18 | 2026-12-11 | Project localisation after the operator's visual test: per-project language list (`languages`, `source_language`, `schema_version` 2) with migration, legacy mirror and backup; CSV, `strings.csv`, Voice Job and MCP compatibility; language menu and Project languages dialog; one inspector field per translatable text with the translatable tag and missing state; canvas marker; translation validation; field registry; Ctrl+L / Alt+L. Mockups 11–15 in `mockups-040/`. |
