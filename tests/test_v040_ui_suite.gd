@@ -39,6 +39,7 @@ func _run() -> void:
 		await _test_addendum_first_view(packed)
 		await _test_addendum_canvas_camera(packed)
 		await _test_addendum_port_tooltip(packed)
+		await _test_addendum_p2_polish(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -2299,5 +2300,101 @@ func _test_addendum_port_tooltip(packed: PackedScene) -> void:
 		"§15.13: RU port tooltips and plural forms",
 	)
 	ed.set_ui_language("en")
+	ed.queue_free()
+	await process_frame
+
+
+func _test_addendum_p2_polish(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("p2.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	for _i: int in range(6):
+		await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var menu_panel: Control = ge.get_menu_hbox().get_parent_control()
+	_expect(
+		menu_panel.position == Vector2(8.0, 8.0),
+		"§15.14 #1: canvas toolbar at (8, 8) (%s)" % str(menu_panel.position),
+	)
+	ge.zoom = 1.0
+	await process_frame
+	var zl: Button = ge.get_zoom_label()
+	_expect(
+		zl != null and zl.text == "100%" and zl.custom_minimum_size.x >= 48.0
+		and zl.get_theme_font("font") == EvaEditorTheme.mono_font()
+		and zl.get_theme_font_size("font_size") == EvaEditorTheme.FONT_DATA
+		and zl.get_theme_color("font_color") == EvaEditorTheme.TEXT_PRIMARY,
+		"§15.14 #2: zoom label Mono 12 TEXT_PRIMARY, min width 48, '100%'",
+	)
+
+	# #3: status bar shows the file name; the tooltip has the full path.
+	var save_path: String = _tmp_root.path_join("p2_story.story.json")
+	var _err: Error = ed.save_project_to(save_path)
+	var sb: EvaStatusBar = ed.get_status_bar()
+	_expect(
+		ed.get_status_text() == "Saved: p2_story.story.json"
+		and sb.get_message_tooltip() == "Saved: %s" % EvaSettingsDialog.tidy_path(save_path),
+		"§15.14 #3: status shows the file name, tooltip the full path (%s)" % ed.get_status_text(),
+	)
+
+	# #13: the unsaved marker exists only while dirty.
+	var dot: Control = ed.find_child("DirtyDot", true, false) as Control
+	_expect(dot != null and not dot.visible, "§15.14 #13: no unsaved marker when saved")
+	ed.show_node_on_canvas("s1_reply")
+	await process_frame
+	ed.push_history_checkpoint("P2 test edit")
+	_expect(dot != null and dot.visible, "§15.14 #13: unsaved marker visible when dirty")
+
+	# #11 / #12: Option ID label; 12 px between the tag row and the ID label.
+	var insp: NodeInspectorPanel = ed.get_inspector_panel()
+	await process_frame
+	await process_frame
+	var oid_lbl: Label = insp.find_child("Option1IdLabel", true, false) as Label
+	_expect(
+		oid_lbl != null and oid_lbl.text == "Option ID"
+		and oid_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED,
+		"§15.14 #11: choice option ID field has an 'Option ID' caption",
+	)
+	var header: Control = insp.find_child("TypeHeader", true, false) as Control
+	var content: VBoxContainer = header.get_parent() as VBoxContainer
+	var id_caption: Control = content.get_child(header.get_index() + 2) as Control
+	var gap: float = id_caption.position.y - (header.position.y + header.size.y)
+	_expect(
+		absf(gap - 12.0) < 0.5,
+		"§15.14 #12: 12 px between the tag row and the ID label (%.1f)" % gap,
+	)
+
+	# #15: every main menu item has an icon.
+	var popup: PopupMenu = ed.get_main_menu().get_popup()
+	var no_icon: Array[String] = []
+	for i: int in range(popup.item_count):
+		if not popup.is_item_separator(i) and popup.get_item_icon(i) == null:
+			no_icon.append(popup.get_item_text(i))
+	_expect(
+		no_icon.is_empty(),
+		"§15.14 #15: main menu icons on all items (%s)" % ", ".join(no_icon),
+	)
+
+	# P1-03: SpinBox arrows inside the field box.
+	var dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	var spin: SpinBox = dlg.find_child("SnapStepSpin", true, false) as SpinBox
+	var le_box: StyleBoxFlat = spin.get_line_edit().get_theme_stylebox("normal") as StyleBoxFlat
+	var up_box: StyleBoxFlat = spin.get_theme_stylebox("up_background") as StyleBoxFlat
+	_expect(
+		spin.get_theme_constant("field_and_buttons_separation") == 0
+		and spin.get_theme_constant("buttons_width") == EvaEditorTheme.SPIN_BUTTONS_W
+		and le_box != null and le_box.border_width_right == 0 and up_box != null
+		and up_box.border_width_right == 1 and up_box.border_width_top == 1
+		and up_box.border_color == le_box.border_color,
+		"P1-03: SpinBox arrows sit inside one field border",
+	)
+
+	# Gap 6: floating canvas panels use a 1 px BORDER_SUBTLE border.
+	var menu_sb: StyleBoxFlat = ge.get_theme_stylebox("menu_panel") as StyleBoxFlat
+	_expect(
+		menu_sb != null and menu_sb.border_color == EvaEditorTheme.BORDER_SUBTLE
+		and menu_sb.border_width_top == 1,
+		"gap 6: canvas toolbar border is 1 px BORDER_SUBTLE",
+	)
 	ed.queue_free()
 	await process_frame

@@ -267,8 +267,6 @@ msgstr "Не сохранён"
 msgid "Unsaved changes"
 msgstr "Есть несохранённые изменения"
 
-msgid "All changes saved"
-msgstr "Все изменения сохранены"
 
 msgid "Eva Creator %s — Help → About"
 msgstr "Eva Creator %s — Справка → О программе"

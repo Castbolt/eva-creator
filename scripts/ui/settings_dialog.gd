@@ -714,6 +714,7 @@ func _make_spin(node_name: String, min_v: int, max_v: int) -> SpinBox:
 	spin.focus_mode = Control.FOCUS_NONE
 	var le: LineEdit = spin.get_line_edit()
 	le.focus_mode = Control.FOCUS_ALL
+	le.theme_type_variation = EvaEditorTheme.VAR_SPIN_FIELD
 	le.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	le.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	spin.custom_minimum_size = Vector2(120.0, float(EvaEditorTheme.CONTROL_H))

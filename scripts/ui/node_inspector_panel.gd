@@ -13,6 +13,8 @@ const SIDE_BY_SIDE_MIN_WIDTH: float = 340.0
 const SPEECH_TEXT_MIN_H: float = 96.0
 const NOTES_MIN_H: float = 56.0
 const OPTION_TEXT_MIN_H: float = 34.0
+const CONTENT_SEPARATION: int = 6
+const HEADER_GAP_PX: int = 12
 ## Order of the per-language text fields.
 const TEXT_LANGUAGES: Array[String] = ["ru", "en"]
 
@@ -49,7 +51,7 @@ func _ready() -> void:
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 6)
+	_content.add_theme_constant_override("separation", CONTENT_SEPARATION)
 	margin.add_child(_content)
 	var _cr: int = resized.connect(_update_actor_columns)
 	_show_empty()
@@ -170,6 +172,11 @@ func _rebuild_ui() -> void:
 	)
 	header.add_child(show_btn)
 	_content.add_child(header)
+	# §15.14 #12: 12 px between the tag row and the ID label (two content separations).
+	var header_gap: Control = Control.new()
+	header_gap.name = "HeaderGap"
+	header_gap.custom_minimum_size.y = maxf(0.0, float(HEADER_GAP_PX - 2 * CONTENT_SEPARATION))
+	_content.add_child(header_gap)
 
 	_add_label("ID")
 	var id_row: HBoxContainer = HBoxContainer.new()
@@ -429,8 +436,12 @@ func _build_choice_fields() -> void:
 				_rebuild_ui()
 				node_ports_changed.emit(_node.id),
 		)
+		# §15.14 #11: labelled like every other field (caption 12 muted, 4 above the field).
+		var oid_caption: Label = _make_caption("Option ID")
+		oid_caption.name = "Option%dIdLabel" % (i + 1)
+		v.add_child(oid_caption)
 		var oid_edit: LineEdit = LineEdit.new()
-		oid_edit.placeholder_text = "Option ID"
+		oid_edit.name = "Option%dIdEdit" % (i + 1)
 		oid_edit.text = EvaJsonUtil.get_str(ch, "id", "opt_%d" % (i + 1))
 		var _coid: int = oid_edit.text_changed.connect(
 			func(val: String) -> void:

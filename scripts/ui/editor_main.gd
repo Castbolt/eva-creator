@@ -577,7 +577,7 @@ func redo_last_action() -> bool:
 func load_sample_project() -> bool:
 	var proj: StoryProject = StoryProject.load_from_file(SAMPLE_PROJECT_PATH)
 	if proj == null:
-		_set_status(tr("Could not load the demo: %s") % SAMPLE_PROJECT_PATH)
+		_set_status_path(tr("Could not load the demo: %s"), SAMPLE_PROJECT_PATH)
 		return false
 	load_project(proj, SAMPLE_PROJECT_PATH)
 	_settings.set_last_project("")
@@ -589,12 +589,12 @@ func load_sample_project() -> bool:
 func open_project_file(path: String) -> bool:
 	var proj: StoryProject = StoryProject.load_from_file(path)
 	if proj == null:
-		_set_status(tr("Could not read file: %s") % path)
+		_set_status_path(tr("Could not read file: %s"), path)
 		return false
 	load_project(proj, path)
 	_settings.set_last_project(path)
 	_settings.push_recent(path)
-	_set_status(tr("Opened: %s") % path)
+	_set_status_path(tr("Opened: %s"), path)
 	return true
 
 
@@ -606,9 +606,9 @@ func save_project_to(path: String) -> Error:
 	var err: Error = _project.save_to_file(target)
 	if err == OK:
 		mark_saved(target)
-		_set_status(tr("Saved: %s") % target)
+		_set_status_path(tr("Saved: %s"), target)
 	else:
-		_set_status(tr("Save failed: %s") % target)
+		_set_status_path(tr("Save failed: %s"), target)
 	return err
 
 
@@ -673,12 +673,17 @@ func export_scenario_to(target_dir: String) -> Dictionary:
 		var files_arr: Array[String] = EvaJsonUtil.get_str_array(res, "files")
 		if errs > 0:
 			_left_panel.show_issues_tab()
+			var with_errs: String = tr("Exported with %d validation errors (%d files): %s")
 			_set_status(
-				tr("Exported with %d validation errors (%d files): %s")
-				% [errs, files_arr.size(), target_dir]
+				with_errs % [errs, files_arr.size(), _path_name(target_dir)],
+				with_errs % [errs, files_arr.size(), EvaSettingsDialog.tidy_path(target_dir)],
 			)
 		else:
-			_set_status(tr("Exported %d files: %s") % [files_arr.size(), target_dir])
+			var done: String = tr("Exported %d files: %s")
+			_set_status(
+				done % [files_arr.size(), _path_name(target_dir)],
+				done % [files_arr.size(), EvaSettingsDialog.tidy_path(target_dir)],
+			)
 	else:
 		_set_status(tr("Export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown")))
 	return res
@@ -687,12 +692,12 @@ func export_scenario_to(target_dir: String) -> Dictionary:
 func export_voice_job_to(output_path: String, options: Dictionary = { }) -> Dictionary:
 	var res: Dictionary = EvaVoiceJobExporter.export_to_file(_project, output_path, options)
 	if EvaJsonUtil.get_bool(res, "ok", false):
+		var job_tpl: String = tr("Voice Job exported (%d assets): %s")
+		var assets: int = EvaJsonUtil.get_int(res, "asset_count", 0)
+		var job_path: String = EvaJsonUtil.get_str(res, "path", output_path)
 		_set_status(
-			tr("Voice Job exported (%d assets): %s")
-			% [
-				EvaJsonUtil.get_int(res, "asset_count", 0),
-				EvaJsonUtil.get_str(res, "path", output_path),
-			]
+			job_tpl % [assets, _path_name(job_path)],
+			job_tpl % [assets, EvaSettingsDialog.tidy_path(job_path)],
 		)
 	else:
 		_set_status(
@@ -1296,9 +1301,20 @@ func _on_add_node_requested(node_type: String, at_mouse: bool) -> void:
 	_add_new_node(node_type, at_mouse)
 
 
-func _set_status(msg: String) -> void:
+func _set_status(msg: String, tip: String = "") -> void:
 	if _status_bar != null:
-		_status_bar.set_message(msg)
+		_status_bar.set_message(msg, tip)
+
+
+## §15.14 #3: `template` with the file or folder name only; the full path (`~` for the home
+## folder) goes in the tooltip.
+func _set_status_path(template: String, path: String) -> void:
+	_set_status(template % _path_name(path), template % EvaSettingsDialog.tidy_path(path))
+
+
+static func _path_name(path: String) -> String:
+	var name_only: String = path.trim_suffix("/").get_file()
+	return name_only if not name_only.is_empty() else path
 
 
 func _on_new_project() -> void:
@@ -1785,6 +1801,10 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_doc_dot.custom_minimum_size = Vector2(6.0, 6.0)
 	_doc_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_doc_dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	_doc_dot.add_theme_stylebox_override(
+		"panel",
+		EvaEditorTheme.make_flat_box(EvaEditorTheme.TEXT_WARN, Color.TRANSPARENT, 0, 0, 0, 0),
+	)
 	doc.add_child(_doc_dot)
 	_doc_file = Label.new()
 	_doc_file.name = "FileLabel"
@@ -1878,7 +1898,7 @@ func _build_main_menu() -> void:
 	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("history"))
 	popup.add_icon_item(EvaEditorTheme.icon("save"), "Save", MENU_SAVE)
 	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE), _key(KEY_S, true, false))
-	popup.add_item("Save as…", MENU_SAVE_AS)
+	popup.add_icon_item(EvaEditorTheme.icon("save"), "Save as…", MENU_SAVE_AS)
 	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE_AS), _key(KEY_S, true, true))
 	popup.add_separator()
 	_import_menu = PopupMenu.new()
@@ -1902,7 +1922,7 @@ func _build_main_menu() -> void:
 	popup.add_submenu_node_item("Export", _export_menu)
 	popup.set_item_icon(popup.item_count - 1, EvaEditorTheme.icon("file-output"))
 	popup.add_separator()
-	popup.add_item("Quit", MENU_QUIT)
+	popup.add_icon_item(EvaEditorTheme.icon("x"), "Quit", MENU_QUIT)
 	popup.set_item_shortcut(popup.get_item_index(MENU_QUIT), _key(KEY_Q, true, false))
 	var _cm: int = popup.id_pressed.connect(_on_main_menu_id)
 	var _cp: int = popup.about_to_popup.connect(_rebuild_recent_menu)
@@ -1913,7 +1933,7 @@ func _rebuild_recent_menu() -> void:
 	var paths: PackedStringArray = _settings.prune_recent()
 	for i: int in range(paths.size()):
 		_recent_menu.add_item(paths[i].get_file(), i)
-		_recent_menu.set_item_tooltip(i, paths[i])
+		_recent_menu.set_item_tooltip(i, EvaSettingsDialog.tidy_path(paths[i]))
 		_recent_menu.set_item_auto_translate_mode(i, Node.AUTO_TRANSLATE_MODE_DISABLED)
 	if paths.is_empty():
 		_recent_menu.add_item("No recent projects", MENU_RECENT_CLEAR + 1)
@@ -2194,13 +2214,10 @@ func _refresh_doc_title() -> void:
 	elif not _current_file_path.is_empty():
 		file_text = _current_file_path.get_file()
 	_doc_file.text = file_text
-	_doc_file.tooltip_text = _current_file_path
-	var dot_col: Color = EvaEditorTheme.TEXT_WARN if _dirty else EvaEditorTheme.TEXT_FAINT
-	_doc_dot.add_theme_stylebox_override(
-		"panel",
-		EvaEditorTheme.make_flat_box(dot_col, Color.TRANSPARENT, 0, 0, 0, 0),
-	)
-	_doc_dot.tooltip_text = tr("Unsaved changes") if _dirty else tr("All changes saved")
+	_doc_file.tooltip_text = EvaSettingsDialog.tidy_path(_current_file_path)
+	# §15.14 #13: the marker exists only while there are unsaved changes.
+	_doc_dot.visible = _dirty
+	_doc_dot.tooltip_text = tr("Unsaved changes")
 	if not _is_headless():
 		get_window().title = "%s%s — Eva Creator" % [_project.project_name, " *" if _dirty else ""]
 

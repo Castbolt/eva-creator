@@ -159,6 +159,11 @@ const VAR_STATUS_BAR: StringName = &"StatusBarPanel"
 const VAR_SIDE_PANEL: StringName = &"SidePanel"
 const VAR_INSET_PANEL: StringName = &"InsetPanel"
 const VAR_ICON_TABS: StringName = &"IconTabs"
+## LineEdit inside a SpinBox: open on the right so the arrow column closes the field box.
+const VAR_SPIN_FIELD: StringName = &"SpinField"
+## P1-03: arrow column inside the field (16 px icon slot + 4 px inset).
+const SPIN_BUTTONS_W: int = 20
+const SPIN_ARROW_PX: int = 12
 
 # Local SIL OFL 1.1 font bundle
 const FONT_REGULAR_PATH: String = "res://assets/fonts/IBMPlexSans-Regular.ttf"
@@ -347,6 +352,87 @@ static func make_flat_box(
 	sb.content_margin_top = float(pad_y)
 	sb.content_margin_bottom = float(pad_y)
 	return sb
+
+
+## P1-03: SpinBox arrows drawn inside the field. The SpinField LineEdit has no right border
+## or right radius; the up / down backgrounds carry the field's right edge, so one border wraps
+## the value and the arrows. The focus ring is widened over the arrow column.
+static func _add_spin_box_styles(
+	theme: Theme,
+	field: StyleBoxFlat,
+	field_read_only: StyleBoxFlat,
+	ring: StyleBoxFlat,
+) -> void:
+	theme.set_type_variation(VAR_SPIN_FIELD, &"LineEdit")
+	theme.set_stylebox("normal", VAR_SPIN_FIELD, _open_right(field))
+	theme.set_stylebox("read_only", VAR_SPIN_FIELD, _open_right(field_read_only))
+	var spin_ring: StyleBoxFlat = ring.duplicate() as StyleBoxFlat
+	spin_ring.expand_margin_right += float(SPIN_BUTTONS_W)
+	theme.set_stylebox("focus", VAR_SPIN_FIELD, spin_ring)
+	theme.set_constant("buttons_width", "SpinBox", SPIN_BUTTONS_W)
+	theme.set_constant("field_and_buttons_separation", "SpinBox", 0)
+	theme.set_constant("buttons_vertical_separation", "SpinBox", 0)
+	theme.set_constant("set_min_buttons_width_from_icons", "SpinBox", 0)
+	theme.set_stylebox("field_and_buttons_separator", "SpinBox", StyleBoxEmpty.new())
+	theme.set_stylebox("up_down_buttons_separator", "SpinBox", StyleBoxEmpty.new())
+	var up_icon: Texture2D = spin_arrow_icon(true)
+	var down_icon: Texture2D = spin_arrow_icon(false)
+	for dir: String in ["up", "down"]:
+		var is_up: bool = dir == "up"
+		var arrow: Texture2D = up_icon if is_up else down_icon
+		for state: String in ["", "_hover", "_pressed", "_disabled"]:
+			theme.set_icon(dir + state, "SpinBox", arrow)
+		theme.set_color(dir + "_icon_modulate", "SpinBox", ICON_NORMAL)
+		theme.set_color(dir + "_hover_icon_modulate", "SpinBox", ICON_HOVER)
+		theme.set_color(dir + "_pressed_icon_modulate", "SpinBox", ICON_HOVER)
+		theme.set_color(dir + "_disabled_icon_modulate", "SpinBox", ICON_DISABLED)
+		var bg: String = dir + "_background"
+		theme.set_stylebox(bg, "SpinBox", _spin_button_box(is_up, field.bg_color, field))
+		theme.set_stylebox(bg + "_hovered", "SpinBox", _spin_button_box(is_up, BG_HOVER, field))
+		theme.set_stylebox(bg + "_pressed", "SpinBox", _spin_button_box(is_up, BG_HOVER, field))
+		theme.set_stylebox(
+			bg + "_disabled",
+			"SpinBox",
+			_spin_button_box(is_up, field_read_only.bg_color, field_read_only),
+		)
+
+
+static func _open_right(box: StyleBoxFlat) -> StyleBoxFlat:
+	var open: StyleBoxFlat = box.duplicate() as StyleBoxFlat
+	open.border_width_right = 0
+	open.corner_radius_top_right = 0
+	open.corner_radius_bottom_right = 0
+	return open
+
+
+## Half of the field's right edge: top + right border for up, bottom + right border for down.
+static func _spin_button_box(is_up: bool, bg: Color, field: StyleBoxFlat) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = field.border_color
+	sb.border_width_right = field.border_width_right
+	sb.border_width_top = field.border_width_top if is_up else 0
+	sb.border_width_bottom = 0 if is_up else field.border_width_bottom
+	sb.corner_radius_top_right = field.corner_radius_top_right if is_up else 0
+	sb.corner_radius_bottom_right = 0 if is_up else field.corner_radius_bottom_right
+	sb.shadow_size = 0
+	return sb
+
+
+## 12 px chevron for the SpinBox arrow column (`up` is the flipped chevron-down).
+static func spin_arrow_icon(up: bool) -> Texture2D:
+	var cache_key: String = "spin-%s@%d" % ["up" if up else "down", SPIN_ARROW_PX]
+	if _sized_icon_cache.has(cache_key):
+		return _sized_icon_cache[cache_key]
+	var base: Texture2D = icon_sized("chevron-down", SPIN_ARROW_PX)
+	if base == null:
+		return null
+	var img: Image = base.get_image().duplicate() as Image
+	if up:
+		img.flip_y()
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_sized_icon_cache[cache_key] = tex
+	return tex
 
 
 static func make_empty_box(pad_x: int, pad_y: int) -> StyleBoxEmpty:
@@ -624,6 +710,7 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	theme.set_color("icon_disabled_color", "OptionButton", ICON_DISABLED)
 	theme.set_stylebox("normal", "LineEdit", input_sb)
 	theme.set_stylebox("read_only", "LineEdit", input_readonly)
+	_add_spin_box_styles(theme, input_sb, input_readonly, ring)
 	theme.set_stylebox("normal", "TextEdit", input_sb)
 	theme.set_stylebox("read_only", "TextEdit", input_readonly)
 	theme.set_stylebox("panel", "ItemList", make_empty_box(0, 2))

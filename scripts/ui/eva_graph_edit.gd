@@ -27,6 +27,10 @@ signal minimap_toggled(enabled: bool)
 const FIT_MARGIN_PX: float = 48.0
 const FIT_MAX_ZOOM: float = 1.0
 const CAMERA_TWEEN_SEC: float = 0.32
+## §15.14 #1: the floating toolbar sits 8 px from the canvas top-left (the engine uses 10).
+const TOOLBAR_INSET: Vector2 = Vector2(8.0, 8.0)
+## §15.14 #2: zoom readout width so the toolbar does not jump between 9 % and 100 %.
+const ZOOM_LABEL_MIN_W: float = 48.0
 ## Long dialogue chains are many thousands of pixels wide; the stock minimum (~0.23)
 ## cannot fit them, so allow zooming further out for an overview.
 const MIN_ZOOM: float = 0.05
@@ -159,7 +163,12 @@ func _ready() -> void:
 		_zoom_reset_button = _zoom_buttons[1]
 		_zoom_reset_button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		_zoom_reset_button.icon = null
-		_zoom_reset_button.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SIZE_SMALL)
+		_zoom_reset_button.add_theme_font_override("font", EvaEditorTheme.mono_font())
+		_zoom_reset_button.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
+		for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_zoom_reset_button.add_theme_color_override(state, EvaEditorTheme.TEXT_PRIMARY)
+		_zoom_reset_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_zoom_reset_button.custom_minimum_size.x = ZOOM_LABEL_MIN_W
 		_sync_zoom_reset_label()
 
 	_add_menu = MenuButton.new()
@@ -929,6 +938,20 @@ func _notification(what: int) -> void:
 			_clear_all_port_hover()
 	elif what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_DRAW:
 		_sync_zoom_reset_label()
+		_place_toolbar()
+	elif what == NOTIFICATION_RESIZED:
+		_place_toolbar()
+
+
+## §15.14 #1: keep the floating toolbar at (8, 8); the engine re-places it at (10, 10).
+func _place_toolbar() -> void:
+	var panel: Control = get_menu_hbox().get_parent_control()
+	if panel != null and panel.position != TOOLBAR_INSET:
+		panel.position = TOOLBAR_INSET
+
+
+func get_zoom_label() -> Button:
+	return _zoom_reset_button
 
 
 func get_hand_button() -> Button:

@@ -80,9 +80,14 @@ func get_message() -> String:
 	return _message.text if _message != null else ""
 
 
-func set_message(msg: String) -> void:
+func get_message_tooltip() -> String:
+	return _message.tooltip_text if _message != null else ""
+
+
+## `tip` replaces the tooltip (e.g. the full path behind a file name); default = `msg`.
+func set_message(msg: String, tip: String = "") -> void:
 	_message.text = msg
-	_message.tooltip_text = msg
+	_message.tooltip_text = tip if not tip.is_empty() else msg
 
 
 func get_version_label() -> Label:
