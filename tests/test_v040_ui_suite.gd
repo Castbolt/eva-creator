@@ -33,6 +33,7 @@ func _run() -> void:
 		await _test_addendum_empty_states(packed)
 		await _test_addendum_simulator(packed)
 		await _test_addendum_file_dialog(packed)
+		await _test_addendum_shortcuts(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1740,6 +1741,59 @@ func _test_addendum_file_dialog(packed: PackedScene) -> void:
 		"§15.7: file list rows are %d high (%.1f)" % [EvaEditorTheme.LIST_ROW_H, row_h],
 	)
 	open_fd.hide()
+	ed.set_ui_language("en")
+	ed.queue_free()
+	await process_frame
+
+
+## §15.8 (P1-11): Shortcuts at 640 with groups and key chips; tab tooltips with Ctrl+1…5.
+func _test_addendum_shortcuts(packed: PackedScene) -> void:
+	_expect(
+		EvaShortcutsDialog.split_keys("Ctrl+Shift+Z / Ctrl+Y")
+		== (["Ctrl", "+", "Shift", "+", "Z", "/", "Ctrl", "+", "Y"] as Array[String]),
+		"§15.8: key strings split into chips and joiners",
+	)
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("sc.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	ed.open_shortcuts_dialog()
+	await process_frame
+	await process_frame
+	var dlg: EvaShortcutsDialog = ed.get_shortcuts_dialog()
+	var accent_keys: Array[String] = []
+	_collect_colored_labels(dlg, EvaEditorTheme.ACCENT, accent_keys)
+	var close_btn: Button = dlg.get_ok_button()
+	var groups: Array[String] = []
+	for g: Array in EvaShortcutsDialog.GROUPS:
+		var title: String = g[0]
+		groups.append(title)
+	_expect(
+		dlg.size.x == 640 and accent_keys.is_empty() and close_btn.get_parent().name == "FooterRow"
+		and dlg.get_key_rows().has("Shift+2") and dlg.get_key_rows().has("M")
+		and groups
+		== (["File", "Edit", "Canvas", "Panels", "Simulator", "Touchpad"] as Array[String]),
+		"§15.8: width %d, no ACCENT keys (%d), Close in %s, Shift+2 row, six groups"
+		% [dlg.size.x, accent_keys.size(), close_btn.get_parent().name],
+	)
+	var chip: PanelContainer = dlg.find_child("KeyChip", true, false) as PanelContainer
+	var chip_sb: StyleBoxFlat = chip.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect(
+		chip.size.y == 20.0 and chip_sb.bg_color == EvaEditorTheme.BG_BASE
+		and chip_sb.border_color == EvaEditorTheme.BORDER_SUBTLE,
+		"§15.8: key chip 20 high, BG_BASE + BORDER_SUBTLE (h %.0f)" % chip.size.y,
+	)
+	dlg.hide()
+	var tb: TabBar = ed.get_left_panel().get_tab_bar()
+	_expect(
+		tb.get_tab_tooltip(0) == "Episodes (Ctrl+1)"
+		and tb.get_tab_tooltip(3) == "Commands (Ctrl+4)",
+		"§15.8: tab tooltips carry Ctrl+1…5 ('%s')" % tb.get_tab_tooltip(0),
+	)
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		tb.get_tab_tooltip(1) == "Актёры (Ctrl+2)",
+		"§15.8: RU tab tooltip ('%s')" % tb.get_tab_tooltip(1),
+	)
 	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame

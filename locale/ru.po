@@ -50,8 +50,6 @@ msgstr "Voice Pack (.zip)…"
 msgid "Export"
 msgstr "Экспорт"
 
-msgid "scenario/ folder…"
-msgstr "Папка scenario/…"
 
 msgid "Voice Job…"
 msgstr "Voice Job…"
@@ -286,11 +284,7 @@ msgstr "Добавить Реплику / Выбор / Ветку / Переме
 msgid "Pan anywhere, nodes included"
 msgstr "Панорамирование где угодно, включая узлы"
 
-msgid "Zoom in / Zoom out / Reset zoom"
-msgstr "Приблизить / Отдалить / Сбросить масштаб"
 
-msgid "Episodes · Actors · Variables · Commands · Issues"
-msgstr "Эпизоды · Акторы · Переменные · Команды · Ошибки"
 
 msgid "Simulator: step back / next line"
 msgstr "Симулятор: шаг назад / следующая реплика"
@@ -383,8 +377,6 @@ msgstr "Команды"
 msgid "Issues"
 msgstr "Ошибки"
 
-msgid "Issues (%d)"
-msgstr "Ошибки (%d)"
 
 msgid "Add episode"
 msgstr "Добавить эпизод"
@@ -1187,3 +1179,48 @@ msgstr "Задание озвучки (JSON)"
 
 msgid "Voice Pack ZIP"
 msgstr "Пакет озвучки (ZIP)"
+
+msgid "Export scenario folder…"
+msgstr "Экспорт папки scenario…"
+
+msgid "Zoom to selection"
+msgstr "Приблизить к выделенному"
+
+msgid "Toggle minimap"
+msgstr "Миникарта вкл./выкл."
+
+msgid "Zoom to node"
+msgstr "Приблизить к узлу"
+
+msgid "File"
+msgstr "Файл"
+
+msgid "Edit"
+msgstr "Правка"
+
+msgid "Panels"
+msgstr "Панели"
+
+msgid "Touchpad"
+msgstr "Тачпад"
+
+msgid "Episodes (Ctrl+1)"
+msgstr "Эпизоды (Ctrl+1)"
+
+msgid "Actors (Ctrl+2)"
+msgstr "Актёры (Ctrl+2)"
+
+msgid "Variables (Ctrl+3)"
+msgstr "Переменные (Ctrl+3)"
+
+msgid "Commands (Ctrl+4)"
+msgstr "Команды (Ctrl+4)"
+
+msgid "Issues (Ctrl+5)"
+msgstr "Проблемы (Ctrl+5)"
+
+msgid "Issues (Ctrl+5) · %d errors, %d warnings"
+msgstr "Проблемы (Ctrl+5) · ошибок: %d, предупреждений: %d"
+
+msgid "scenario/ folder…"
+msgstr "Папка scenario/…"

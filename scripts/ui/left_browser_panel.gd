@@ -21,6 +21,14 @@ const TAB_SPECS: Array[Array] = [
 	["square-terminal", "Commands"],
 	["triangle-alert", "Issues"],
 ]
+## §15.8: tab tooltips carry the Ctrl+1…5 shortcut.
+const TAB_TOOLTIPS: Array[String] = [
+	"Episodes (Ctrl+1)",
+	"Actors (Ctrl+2)",
+	"Variables (Ctrl+3)",
+	"Commands (Ctrl+4)",
+	"Issues (Ctrl+5)",
+]
 
 var _project: StoryProject = null
 var _active_episode_id: String = ""
@@ -225,7 +233,7 @@ func get_issues_badge_label() -> Label:
 func refresh_texts() -> void:
 	var tb: TabBar = get_tab_bar()
 	for i: int in range(TAB_SPECS.size()):
-		tb.set_tab_tooltip(i, tr(str(TAB_SPECS[i][1])))
+		tb.set_tab_tooltip(i, tr(TAB_TOOLTIPS[i]))
 	_refresh_issues()
 
 
@@ -662,9 +670,12 @@ func _refresh_issues() -> void:
 	var tb: TabBar = get_tab_bar()
 	if tb != null and TAB_ISSUES < tb.tab_count:
 		if err_count > 0 or warn_count > 0:
-			tb.set_tab_tooltip(TAB_ISSUES, tr("Issues (%d)") % _issues_badge_count)
+			tb.set_tab_tooltip(
+				TAB_ISSUES,
+				tr("Issues (Ctrl+5) · %d errors, %d warnings") % [err_count, warn_count],
+			)
 		else:
-			tb.set_tab_tooltip(TAB_ISSUES, tr("Issues"))
+			tb.set_tab_tooltip(TAB_ISSUES, tr(TAB_TOOLTIPS[TAB_ISSUES]))
 
 	if _issues_badge != null:
 		if _issues_badge_count > 0:
