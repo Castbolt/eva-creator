@@ -31,6 +31,7 @@ func _run() -> void:
 		await _test_addendum_scenario_language(packed)
 		await _test_addendum_ui_scale_cap(packed)
 		await _test_addendum_empty_states(packed)
+		await _test_addendum_simulator(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1598,3 +1599,73 @@ func _test_addendum_empty_states(packed: PackedScene) -> void:
 	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame
+
+
+## §15.6 (P1-09): neutral simulator cards, one current bar, auto-scroll, no green values.
+func _test_addendum_simulator(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("sim.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	ed.get_right_tabs().current_tab = 1
+	var sim: SimulatorPanel = ed.get_simulator_panel()
+	var _ok: bool = sim.start_simulation()
+	for i: int in range(4):
+		await process_frame
+		sim.advance_if_waiting()
+	await process_frame
+	await process_frame
+	await process_frame
+	var box: VBoxContainer = sim.find_child("TranscriptBox", true, false) as VBoxContainer
+	var bad_border: Array[String] = []
+	var bars: int = 0
+	for card: Node in box.get_children():
+		var panel: PanelContainer = card as PanelContainer
+		var sb: StyleBoxFlat = panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if (
+			sb == null or sb.border_color != EvaEditorTheme.BORDER_SUBTLE
+			or sb.bg_color != EvaEditorTheme.BG_BASE
+		):
+			bad_border.append(card.name)
+		if card.get_node_or_null("CurrentBar") != null:
+			bars += 1
+	_expect(
+		box.get_child_count() >= 3 and bad_border.is_empty(),
+		"§15.6: %d cards, all BG_BASE + BORDER_SUBTLE (bad: %s)"
+		% [box.get_child_count(), ", ".join(PackedStringArray(bad_border))],
+	)
+	_expect(bars == 1, "§15.6: exactly one card has CurrentBar (%d)" % bars)
+	var scroll: ScrollContainer = sim.find_child("TranscriptScroll", true, false) as ScrollContainer
+	var last: Control = box.get_child(-1) as Control
+	_expect(
+		float(scroll.get_v_scroll()) + scroll.size.y >= last.position.y + last.size.y + 8.0 - 0.5,
+		"§15.6: auto-scroll keeps the last card + 8 visible (scroll %d, page %.0f, bottom %.0f)"
+		% [scroll.get_v_scroll(), scroll.size.y, last.position.y + last.size.y],
+	)
+	var green: Array[String] = []
+	_collect_colored_labels(sim, EvaEditorTheme.TEXT_OK, green)
+	_expect(
+		green.is_empty(),
+		"§15.6: no simulator label uses TEXT_OK (%s)" % ", ".join(PackedStringArray(green)),
+	)
+	var line_row: Control = sim.find_child("LineRow", true, false) as Control
+	var ctrl: Control = sim.find_child("ControlBar", true, false) as Control
+	var line_id: Label = sim.find_child("LineId", true, false) as Label
+	_expect(
+		line_row.size.y == 24.0 and ctrl.size.y == 40.0 and not line_id.text.is_empty()
+		and sim.find_child("LanguageChip", true, false) == null,
+		"§15.6: toolbar 40, Line row 24 with id '%s', no [EN] chip" % line_id.text,
+	)
+	ed.queue_free()
+	await process_frame
+
+
+func _collect_colored_labels(node: Node, color: Color, out: Array[String]) -> void:
+	for child: Node in node.get_children():
+		if child is Label:
+			var lbl: Label = child as Label
+			if (
+				lbl.has_theme_color_override("font_color")
+				and lbl.get_theme_color("font_color") == color
+			):
+				out.append(lbl.text)
+		_collect_colored_labels(child, color, out)

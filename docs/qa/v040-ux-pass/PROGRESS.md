@@ -16,7 +16,8 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | P0-03, P1-12, P2-5: minimap 160–240 px by canvas width, disabled below 480 × 320 with the reason, flat `GraphEditMinimap` theme, opacity 1.0, M shortcut, Settings row removed | §15.2 | 7a327c7 | done |
 | P1-13 scenario language select: `scroll-text`, code in Mono caps 11, autonym items, new tooltip | §15.3 | eb60ce2 | done (simulator chip: see Simulator row) |
 | B-04 / gap 8: `MIN_LOGICAL_SIZE` 1056 × 640 window minimum, UI-scale cap in 5 % steps (resize debounced 1 frame), Settings hint in `TEXT_WARN` 12 | §15.4 | e602a00 | done |
-| P1-08, P2-7: `EvaEmptyState` for canvas (Add Start node at the centre / Open demo / Shift+A hint), Inspector and idle Simulator; canvas scrollbars hidden on an empty or fitting graph; New project = one empty episode | §15.5 | (next) | done |
+| P1-08, P2-7: `EvaEmptyState` for canvas (Add Start node at the centre / Open demo / Shift+A hint), Inspector and idle Simulator; canvas scrollbars hidden on an empty or fitting graph; New project = one empty episode | §15.5 | 981d25b | done |
+| P1-09: neutral simulator cards (BG_BASE, 1 px subtle border, 8/12, gap 8), one 2 px current bar, caps Mono system tags, SET cards, Line row 24 + toolbar 40, no `[EN]` chip, 2-column Mono variables with muted `(empty)`, section headers with a rule, auto-scroll last card + 8 | §15.6 | (next) | done |
 
 ## Deviations
 
@@ -32,3 +33,6 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | §15.5 empty-state buttons | Not stated | `FOCUS_NONE` like every editor panel button | Editor rule M-07 (keyboard stays on the canvas); dialogs keep full focus |
 | §15.5 idle Simulator | Only the section headers are hidden | Toolbar, Line row, transcript and Variables are hidden too, as in mockup 05 | The mockup shows only the empty state; `Run from start` replaces Restart while idle |
 | New project content | Mockup 04: Episode 1 with 0 nodes | `StoryProject.create_blank`: starter actors + one empty episode named in the UI language; `create_starter` (3 nodes) is kept for tests and fixtures | Needed for the §15.5 test "New project shows CanvasEmptyState" |
+| §15.6 section headers | `SectionHeader` variation | SemiBold 16 `TEXT_PRIMARY` + 1 px rule, 16 above / 8 below | The `SectionHeader` variation is caps Mono 11 (left panel); mockup 05 shows `Actions` / `Variables` as SemiBold 16 |
+| §15.6 status line | Not specified | The old status label is replaced by the Line row; start errors and empty choices become `WARNING` cards | No second status line in mockup 05 |
+| §15.6 toolbar | Mockup 05: play / back / forward / restart | Restart / back / next / auto-voice kept | No new run actions in §15.6; the auto-voice toggle is an existing feature |

@@ -80,8 +80,6 @@ msgstr "Запустить симулятор с начала"
 msgid "Scenario language"
 msgstr "Язык сценария"
 
-msgid "Scenario language (change it in the top bar)"
-msgstr "Язык сценария (меняется в верхней панели)"
 
 msgid "Settings"
 msgstr "Настройки"
@@ -637,38 +635,22 @@ msgstr "Следующая реплика"
 msgid "Auto-play voice clips"
 msgstr "Автоозвучка"
 
-msgid "Ready to simulate."
-msgstr "Готов к симуляции."
 
-msgid "Press Restart (F5) to start a run."
-msgstr "Нажмите «Начать» (F5), чтобы запустить прогон."
 
 msgid "Could not start the simulation (check the START node)."
 msgstr "Не удалось запустить симуляцию (проверьте узел START)."
 
-msgid "Line: %s [%s]"
-msgstr "Реплика: %s [%s]"
 
-msgid "Player choice (%d options)"
-msgstr "Выбор игрока (вариантов: %d)"
 
-msgid "Warning"
-msgstr "Предупреждение"
 
 msgid "No options available (all conditions are false)."
 msgstr "Нет доступных вариантов (все условия ложны)."
 
-msgid "Command: %s"
-msgstr "Команда: %s"
 
-msgid "Waiting for command: %s"
-msgstr "Ожидание команды: %s"
 
 msgid "Run"
 msgstr "Выполнить"
 
-msgid "Scenario finished."
-msgstr "Сценарий завершён."
 
 msgid "Scenario finished: %s"
 msgstr "Сценарий завершён: %s"
@@ -685,8 +667,6 @@ msgstr "Действия"
 msgid "Name"
 msgstr "Имя"
 
-msgid "Type"
-msgstr "Тип"
 
 msgid "(empty)"
 msgstr "(пусто)"
@@ -697,8 +677,6 @@ msgstr "Мок: %s"
 msgid "Mock: finish command (%s)"
 msgstr "Мок: завершить команду (%s)"
 
-msgid "Episode"
-msgstr "Эпизод"
 
 msgid "Loaded episode: %s"
 msgstr "Загружен эпизод: %s"
@@ -1092,3 +1070,6 @@ msgstr "Запустить с начала"
 
 msgid "Run from start (F5)"
 msgstr "Запустить с начала (F5)"
+
+msgid "Line"
+msgstr "Реплика"

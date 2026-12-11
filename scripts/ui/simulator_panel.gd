@@ -7,6 +7,21 @@ signal split_ratio_changed(ratio: float)
 
 const SPLIT_RATIO_DEFAULT: float = 0.62
 const VARS_MIN_H: float = 90.0
+const TOOLBAR_H: float = 40.0
+const LINE_ROW_H: float = 24.0
+const CARD_GAP: int = 8
+const CARD_PAD_X: int = 12
+const CARD_PAD_Y: int = 8
+const CURRENT_BAR_W: float = 2.0
+const SCROLL_TAIL: int = 8
+## System card tags (caps Mono, never translated, like the node tags).
+const TAG_CHOICE: String = "CHOICE"
+const TAG_SET: String = "SET"
+const TAG_COMMAND: String = "COMMAND"
+const TAG_END: String = "END"
+const TAG_EPISODE: String = "EPISODE"
+const TAG_BACK: String = "BACK"
+const TAG_WARNING: String = "WARNING"
 
 var _project: StoryProject = null
 var _runner: EvaLiveRunner = null
@@ -14,12 +29,13 @@ var _language: String = StoryProject.DEFAULT_SCENARIO_LANGUAGE
 var _active_episode_id: String = ""
 var _voice_player: AudioStreamPlayer = null
 var _auto_voice_btn: Button = null
-var _lang_chip_lbl: Label = null
 var _split: VSplitContainer = null
 var _split_ratio: float = SPLIT_RATIO_DEFAULT
 var _btn_restart: Button = null
 
-var _status_lbl: Label = null
+var _line_id_lbl: Label = null
+var _line_row: HBoxContainer = null
+var _current_card: PanelContainer = null
 var _transcript_scroll: ScrollContainer = null
 var _transcript_box: VBoxContainer = null
 var _actions_box: VBoxContainer = null
@@ -36,7 +52,7 @@ func _ready() -> void:
 	name = "SimulatorPanel"
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", EvaEditorTheme.SP_4)
 
 	_runner = EvaLiveRunner.new()
 	_runner.name = "LiveRunner"
@@ -117,7 +133,7 @@ func bind_project(project: StoryProject) -> void:
 	_clear_transcript()
 	_clear_actions()
 	_refresh_vars_table()
-	_status_lbl.text = tr("Ready to simulate.")
+	_set_line_id("")
 	_set_idle(true)
 
 
@@ -128,8 +144,6 @@ func set_active_episode(episode_id: String) -> void:
 func set_language(lang: String) -> void:
 	_language = StoryProject.normalize_scenario_language(lang)
 	_runner.set_language(_language)
-	if _lang_chip_lbl != null:
-		_lang_chip_lbl.text = _language.to_upper()
 
 
 func start_simulation(episode_id: String = "") -> bool:
@@ -145,7 +159,11 @@ func start_simulation(episode_id: String = "") -> bool:
 	var ok: bool = _runner.start(target_ep)
 	_refresh_vars_table()
 	if not ok:
-		_status_lbl.text = tr("Could not start the simulation (check the START node).")
+		_append_card(
+			TAG_WARNING,
+			tr("Could not start the simulation (check the START node)."),
+			true,
+		)
 	return ok
 
 
@@ -169,7 +187,7 @@ func _set_idle(idle: bool) -> void:
 		return
 	_empty_state.visible = idle
 	_ctrl_bar.visible = not idle
-	_status_lbl.visible = not idle
+	_line_row.visible = not idle
 	_split.visible = not idle
 
 
@@ -192,6 +210,8 @@ func _build_ui() -> void:
 	var ctrl_bar: HBoxContainer = HBoxContainer.new()
 	_ctrl_bar = ctrl_bar
 	ctrl_bar.name = "ControlBar"
+	ctrl_bar.custom_minimum_size = Vector2(0.0, TOOLBAR_H)
+	ctrl_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
 	ctrl_bar.add_theme_constant_override("separation", 2)
 
 	_btn_restart = _make_tool("RestartButton", "rotate-ccw", "Restart from START", null)
@@ -214,36 +234,30 @@ func _build_ui() -> void:
 	_auto_voice_btn.button_pressed = true
 	ctrl_bar.add_child(_auto_voice_btn)
 
-	var spacer: Control = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ctrl_bar.add_child(spacer)
-	var chip: PanelContainer = PanelContainer.new()
-	chip.name = "LanguageChip"
-	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chip.tooltip_text = "Scenario language (change it in the top bar)"
-	chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	chip.add_theme_stylebox_override(
-		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.BORDER_SUBTLE),
-	)
-	_lang_chip_lbl = Label.new()
-	_lang_chip_lbl.text = _language.to_upper()
-	_lang_chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_lang_chip_lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
-	_lang_chip_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
-	_lang_chip_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	chip.add_child(_lang_chip_lbl)
-	ctrl_bar.add_child(chip)
 	add_child(ctrl_bar)
 
-	_status_lbl = Label.new()
-	_status_lbl.name = "SimStatus"
-	_status_lbl.text = tr("Press Restart (F5) to start a run.")
-	_status_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
-	_status_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	add_child(_status_lbl)
+	_line_row = HBoxContainer.new()
+	_line_row.name = "LineRow"
+	_line_row.custom_minimum_size = Vector2(0.0, LINE_ROW_H)
+	_line_row.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
+	var line_cap: Label = Label.new()
+	line_cap.name = "LineCaption"
+	line_cap.text = "Line"
+	line_cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line_cap.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
+	line_cap.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	_line_row.add_child(line_cap)
+	_line_id_lbl = Label.new()
+	_line_id_lbl.name = "LineId"
+	_line_id_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_line_id_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_line_id_lbl.clip_text = true
+	_line_id_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_line_id_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	_line_id_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
+	_line_id_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	_line_row.add_child(_line_id_lbl)
+	add_child(_line_row)
 
 	_split = VSplitContainer.new()
 	_split.name = "TranscriptSplit"
@@ -264,16 +278,20 @@ func _build_ui() -> void:
 	_transcript_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_transcript_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_transcript_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_transcript_scroll.name = "TranscriptScroll"
+	var tail: MarginContainer = MarginContainer.new()
+	tail.name = "TranscriptTail"
+	tail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tail.add_theme_constant_override("margin_bottom", SCROLL_TAIL)
 	_transcript_box = VBoxContainer.new()
+	_transcript_box.name = "TranscriptBox"
 	_transcript_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_transcript_box.add_theme_constant_override("separation", 6)
-	_transcript_scroll.add_child(_transcript_box)
+	_transcript_box.add_theme_constant_override("separation", CARD_GAP)
+	tail.add_child(_transcript_box)
+	_transcript_scroll.add_child(tail)
 	top.add_child(_transcript_scroll)
 
-	var act_title: Label = Label.new()
-	act_title.text = "Actions"
-	act_title.theme_type_variation = EvaEditorTheme.VAR_SECTION_HEADER
-	top.add_child(act_title)
+	top.add_child(_make_section_header("ActionsHeader", "Actions"))
 	_actions_box = VBoxContainer.new()
 	_actions_box.name = "Actions"
 	_actions_box.add_theme_constant_override("separation", 6)
@@ -284,22 +302,51 @@ func _build_ui() -> void:
 	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bottom.custom_minimum_size = Vector2(0.0, VARS_MIN_H)
 	_split.add_child(bottom)
-	var var_title: Label = Label.new()
-	var_title.text = "Variables"
-	var_title.theme_type_variation = EvaEditorTheme.VAR_SECTION_HEADER
-	bottom.add_child(var_title)
+	bottom.add_child(_make_section_header("VariablesHeader", "Variables"))
 	var var_scroll: ScrollContainer = ScrollContainer.new()
 	var_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_vars_grid = GridContainer.new()
 	_vars_grid.name = "VariablesGrid"
-	_vars_grid.columns = 3
+	_vars_grid.columns = 2
 	_vars_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_vars_grid.add_theme_constant_override("h_separation", 10)
-	_vars_grid.add_theme_constant_override("v_separation", 4)
+	_vars_grid.add_theme_constant_override("h_separation", EvaEditorTheme.SP_16)
+	_vars_grid.add_theme_constant_override("v_separation", EvaEditorTheme.SP_8)
 	var_scroll.add_child(_vars_grid)
 	bottom.add_child(var_scroll)
 	_set_idle(true)
+
+
+## §15.6 section header: 16 above, SemiBold 16, a 1 px BORDER_SUBTLE rule, 8 below.
+func _make_section_header(node_name: String, text: String) -> VBoxContainer:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = node_name
+	box.add_theme_constant_override("separation", 0)
+	var above: Control = Control.new()
+	above.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.SP_16))
+	box.add_child(above)
+	var lbl: Label = Label.new()
+	lbl.name = "Title"
+	lbl.text = text
+	lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_SECTION)
+	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	box.add_child(lbl)
+	var rule: ColorRect = ColorRect.new()
+	rule.name = "Rule"
+	rule.color = EvaEditorTheme.BORDER_SUBTLE
+	rule.custom_minimum_size = Vector2(0.0, 1.0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(rule)
+	var below: Control = Control.new()
+	below.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.SP_8))
+	box.add_child(below)
+	return box
+
+
+func _set_line_id(node_id: String) -> void:
+	if _line_id_lbl != null:
+		_line_id_lbl.text = node_id
 
 
 func _make_tool(node_name: String, icon_name: String, tip: String, sc: Shortcut) -> Button:
@@ -349,18 +396,15 @@ func _on_split_drag_ended() -> void:
 func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: String) -> void:
 	stop_voice_playback()
 	var speaker_label: String = actor_id
-	var accent: Color = EvaEditorTheme.ACCENT_STRONG
 	if _project != null:
 		var actor: ActorDef = _project.get_actor(actor_id)
 		if actor != null:
 			speaker_label = actor.display_name
-			if Color.html_is_valid(actor.color):
-				accent = Color.html(actor.color)
 	if not emotion.is_empty():
 		speaker_label = "%s (%s)" % [speaker_label, emotion]
 
-	_append_card(speaker_label, text, accent)
-	_status_lbl.text = tr("Line: %s [%s]") % [line_id, _language.to_upper()]
+	_append_card(speaker_label, text, false)
+	_set_line_id(line_id)
 	_clear_actions()
 	_btn_next.disabled = false
 
@@ -418,16 +462,12 @@ func _resolve_current_speech_clip() -> String:
 
 func _on_choices_offered(options: Array[Dictionary]) -> void:
 	stop_voice_playback()
-	_status_lbl.text = tr("Player choice (%d options)") % options.size()
+	_set_line_id(_runner.state.current_node_id)
 	_clear_actions()
 	_btn_next.disabled = true
 
 	if options.is_empty():
-		_append_card(
-			tr("Warning"),
-			tr("No options available (all conditions are false)."),
-			EvaEditorTheme.TEXT_WARN,
-		)
+		_append_card(TAG_WARNING, tr("No options available (all conditions are false)."), true)
 		return
 
 	for i: int in range(options.size()):
@@ -442,7 +482,7 @@ func _on_choices_offered(options: Array[Dictionary]) -> void:
 		var txt_cap: String = EvaJsonUtil.get_str(opt, "text", "")
 		var _c: int = btn.pressed.connect(
 			func() -> void:
-				_append_card(tr("Choice"), txt_cap, EvaEditorTheme.PORT_COLOR_CHOICE)
+				_append_card(TAG_CHOICE, txt_cap, true)
 				var _ok: bool = _runner.select_choice(idx_cap),
 		)
 		_actions_box.add_child(btn)
@@ -454,15 +494,11 @@ func _on_choices_offered(options: Array[Dictionary]) -> void:
 func _on_command_requested(command_id: String, payload: Dictionary) -> void:
 	stop_voice_playback()
 	var payload_str: String = JSON.stringify(payload)
-	_append_card(
-		tr("Command: %s") % command_id,
-		"Payload: %s" % payload_str,
-		EvaEditorTheme.get_node_header_color(NodeDef.TYPE_COMMAND),
-	)
+	_append_card(TAG_COMMAND, "%s %s" % [command_id, payload_str], true, true)
 	if _runner.get_waiting_mode() != NodeDef.TYPE_COMMAND:
 		return
 
-	_status_lbl.text = tr("Waiting for command: %s") % command_id
+	_set_line_id(_runner.state.current_node_id)
 	_clear_actions()
 	_btn_next.disabled = true
 
@@ -497,27 +533,26 @@ func _on_command_requested(command_id: String, payload: Dictionary) -> void:
 	active_node_changed.emit(_runner.state.current_episode_id, _runner.state.current_node_id)
 
 
-func _on_variable_changed(_var_id: String, _new_value: String) -> void:
+func _on_variable_changed(var_id: String, new_value: String) -> void:
+	if not _idle:
+		_append_card(TAG_SET, "%s = %s" % [var_id, new_value], true, true)
 	_refresh_vars_table()
 
 
 func _on_episode_changed(episode_id: String) -> void:
-	_append_card(tr("Episode"), tr("Loaded episode: %s") % episode_id, EvaEditorTheme.TEXT_OK)
+	_append_card(TAG_EPISODE, tr("Loaded episode: %s") % episode_id, true)
 
 
 func _on_scenario_finished() -> void:
 	stop_voice_playback()
 	var err_msg: String = _runner.get_last_error()
-	if err_msg.is_empty():
-		_status_lbl.text = tr("Scenario finished.")
-	else:
-		_status_lbl.text = tr("Scenario finished: %s") % err_msg
+	_set_line_id(_runner.state.current_node_id)
 	_btn_next.disabled = true
 	_clear_actions()
 	_append_card(
-		tr("End"),
+		TAG_END,
 		tr("End of scenario.") if err_msg.is_empty() else tr("Scenario finished: %s") % err_msg,
-		EvaEditorTheme.get_node_header_color(NodeDef.TYPE_END),
+		true,
 	)
 
 	var restart_btn: Button = Button.new()
@@ -536,53 +571,118 @@ func _on_step_back_pressed() -> void:
 	stop_voice_playback()
 	if not _runner.can_step_back():
 		return
-	_append_card(tr("Step back"), tr("Returned to the previous step."), EvaEditorTheme.TEXT_MUTED)
+	_append_card(TAG_BACK, tr("Returned to the previous step."), true)
 	var _ok: bool = _runner.step_back()
 	_refresh_vars_table()
 
 
-func _append_card(header: String, body: String, accent: Color) -> void:
+## §15.6 card: BG_BASE, 1 px BORDER_SUBTLE, padding 8 / 12. Speech cards carry the speaker in
+## 12 SemiBold muted; system cards carry a caps Mono tag. The newest card is the current one.
+func _append_card(header: String, body: String, is_system: bool, mono_body: bool = false) -> void:
 	var card: PanelContainer = PanelContainer.new()
+	card.name = "Card%d" % _transcript_box.get_child_count()
 	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.BG_CARD,
-		accent,
+		EvaEditorTheme.BG_BASE,
+		EvaEditorTheme.BORDER_SUBTLE,
 		1,
-		EvaEditorTheme.RADIUS_CARD,
-		8,
-		6,
+		0,
+		CARD_PAD_X,
+		CARD_PAD_Y,
 	)
-	sb.border_width_left = 3
 	card.add_theme_stylebox_override("panel", sb)
 
 	var v: VBoxContainer = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", EvaEditorTheme.SP_4)
 	card.add_child(v)
 
-	var h_lbl: Label = Label.new()
-	h_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	h_lbl.text = header
-	h_lbl.add_theme_color_override("font_color", accent.lightened(0.25))
-	v.add_child(h_lbl)
+	if is_system:
+		var tag: PanelContainer = PanelContainer.new()
+		tag.name = "Tag"
+		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		tag.add_theme_stylebox_override(
+			"panel",
+			EvaEditorTheme.make_chip_box(Color.TRANSPARENT, EvaEditorTheme.BORDER_SUBTLE),
+		)
+		var tag_lbl: Label = Label.new()
+		tag_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		tag_lbl.text = header
+		tag_lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
+		tag_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
+		tag_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		tag.add_child(tag_lbl)
+		v.add_child(tag)
+	else:
+		var h_lbl: Label = Label.new()
+		h_lbl.name = "Speaker"
+		h_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		h_lbl.text = header
+		h_lbl.add_theme_font_override("font", EvaEditorTheme.bold_font())
+		h_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
+		h_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+		v.add_child(h_lbl)
 
 	var b_lbl: Label = Label.new()
+	b_lbl.name = "Body"
 	b_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	b_lbl.text = body
 	b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if mono_body:
+		b_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
+		b_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
+	else:
+		b_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_BODY)
+		var line_gap: int = 20 - roundi(
+			EvaEditorTheme.base_font().get_height(EvaEditorTheme.FONT_BODY)
+		)
+		b_lbl.add_theme_constant_override("line_spacing", maxi(0, line_gap))
+	b_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
 	v.add_child(b_lbl)
 
 	_transcript_box.add_child(card)
-	call_deferred("_scroll_transcript_to_bottom")
+	_mark_current(card)
+	_scroll_to_last_card.call_deferred()
 
 
-func _scroll_transcript_to_bottom() -> void:
-	if _transcript_scroll == null:
+## Moves the 2 px BORDER_SIM_ACTIVE bar (inside the 1 px border) to `card`.
+func _mark_current(card: PanelContainer) -> void:
+	if _current_card != null and is_instance_valid(_current_card):
+		var old_bar: Node = _current_card.get_node_or_null("CurrentBar")
+		if old_bar != null:
+			_current_card.remove_child(old_bar)
+			old_bar.queue_free()
+	_current_card = card
+	# The container fits the bar to the padded content rect, so it draws back out to the card
+	# edge: 2 px wide, just inside the 1 px border, full card height.
+	var bar: Control = Control.new()
+	bar.name = "CurrentBar"
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _cd: int = bar.draw.connect(
+		func() -> void:
+			var inset: Vector2 = Vector2(float(CARD_PAD_X - 1), float(CARD_PAD_Y - 1))
+			bar.draw_rect(
+				Rect2(-inset, Vector2(CURRENT_BAR_W, bar.size.y + inset.y * 2.0)),
+				EvaEditorTheme.BORDER_SIM_ACTIVE,
+			),
+	)
+	card.add_child(bar)
+
+
+## §15.6 auto-scroll: one frame after a card is added, its bottom edge + 8 px is visible.
+func _scroll_to_last_card() -> void:
+	if _transcript_scroll == null or _transcript_box.get_child_count() == 0:
 		return
-	var vbar: VScrollBar = _transcript_scroll.get_v_scroll_bar()
-	if vbar != null:
-		_transcript_scroll.scroll_vertical = ceili(vbar.max_value)
+	await get_tree().process_frame
+	if _transcript_box.get_child_count() == 0:
+		return
+	var last: Control = _transcript_box.get_child(-1) as Control
+	var bottom: float = last.position.y + last.size.y + float(SCROLL_TAIL)
+	var page: float = _transcript_scroll.size.y
+	if bottom > float(_transcript_scroll.scroll_vertical) + page:
+		_transcript_scroll.scroll_vertical = ceili(bottom - page)
 
 
 func _clear_transcript() -> void:
+	_current_card = null
 	for child: Node in _transcript_box.get_children():
 		_transcript_box.remove_child(child)
 		child.queue_free()
@@ -602,20 +702,30 @@ func _refresh_vars_table() -> void:
 	if _project == null:
 		return
 
-	_add_grid_cell(tr("Name"), EvaEditorTheme.TEXT_MUTED)
-	_add_grid_cell(tr("Type"), EvaEditorTheme.TEXT_MUTED)
-	_add_grid_cell(tr("Value"), EvaEditorTheme.TEXT_MUTED)
+	_add_grid_cell(tr("Name").to_upper(), EvaEditorTheme.TEXT_MUTED, true)
+	_add_grid_cell(tr("Value").to_upper(), EvaEditorTheme.TEXT_MUTED, true)
 
 	for vd: VarDef in _project.variables:
 		_add_grid_cell(vd.id, EvaEditorTheme.TEXT_PRIMARY)
-		_add_grid_cell(vd.var_type, EvaEditorTheme.TEXT_MUTED)
 		var val_str: String = _runner.state.get_str(vd.id, vd.default_value)
-		_add_grid_cell(val_str if not val_str.is_empty() else tr("(empty)"), EvaEditorTheme.TEXT_OK)
+		if val_str.is_empty():
+			_add_grid_cell(tr("(empty)"), EvaEditorTheme.TEXT_MUTED)
+		else:
+			_add_grid_cell(val_str, EvaEditorTheme.TEXT_PRIMARY)
 
 
-func _add_grid_cell(text: String, color: Color) -> void:
+func _add_grid_cell(text: String, color: Color, caps: bool = false) -> void:
 	var lbl: Label = Label.new()
 	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	lbl.text = text
+	lbl.add_theme_font_override(
+		"font",
+		EvaEditorTheme.caps_font() if caps else EvaEditorTheme.mono_font(),
+	)
+	lbl.add_theme_font_size_override(
+		"font_size",
+		EvaEditorTheme.FONT_CAPS if caps else EvaEditorTheme.FONT_DATA,
+	)
 	lbl.add_theme_color_override("font_color", color)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vars_grid.add_child(lbl)
