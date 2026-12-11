@@ -34,7 +34,7 @@ const GROUPS: Array[Array] = [
 			],
 			["Shift+1", "Fit all nodes"],
 			["Shift+2", "Zoom to selection"],
-			["Double-click", "Zoom to node"],
+			["Double-click node", "Zoom to node"],
 			["M", "Toggle minimap"],
 			["Ctrl+Shift+L", "Auto layout"],
 			["H", "Hand tool — drag empty canvas to pan"],

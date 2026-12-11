@@ -420,6 +420,7 @@ func _run_touchpad_navigation_checks() -> void:
 	_expect(graph.zoom < z_in, "Touchpad: Ctrl + wheel down zooms out")
 
 	# Wayland touchpad: smooth two-finger scroll arrives as InputEventPanGesture.
+	# §15.12 UX-4: 1 gesture px × touchpad speed (Auto = 1.0), not ViewPanner's × 32.
 	z0 = graph.zoom
 	s0 = graph.scroll_offset
 	var pan: InputEventPanGesture = InputEventPanGesture.new()
@@ -427,7 +428,8 @@ func _run_touchpad_navigation_checks() -> void:
 	pan.delta = Vector2(1.5, -0.5)
 	_editor.get_viewport().push_input(pan, true)
 	_expect(
-		graph.scroll_offset.distance_to(s0 + Vector2(48.0, -16.0)) < tol and graph.zoom == z0,
+		graph.scroll_offset.distance_to(s0 + pan.delta * graph.touchpad_speed) < tol
+		and graph.zoom == z0,
 		"Touchpad: pan gesture pans both axes (got %s)" % (graph.scroll_offset - s0),
 	)
 	var pan_zoom: InputEventPanGesture = InputEventPanGesture.new()

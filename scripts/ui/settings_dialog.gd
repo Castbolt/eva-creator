@@ -7,6 +7,7 @@ signal ui_language_changed(code: String)
 signal ui_scale_changed(value: float)
 signal startup_changed(mode: String)
 signal snap_step_changed(step: int)
+signal touchpad_speed_changed(value: float)
 signal mcp_server_toggled(enabled: bool)
 signal mcp_port_changed(port: int)
 signal mcp_autostart_changed(enabled: bool)
@@ -24,6 +25,8 @@ const SECTION_MCP: String = "mcp"
 const WIDTH: int = 640
 const CONTROL_COL_W: int = 240
 const ROW_MIN_H: int = 56
+## Spec §10: the window grows with its content up to 760 px, then the body scrolls.
+const MAX_H: int = 760
 const CONFIG_PATH: String = "user://settings.cfg"
 const SCALE_HINT: String = "Auto follows the display scale."
 
@@ -38,6 +41,7 @@ var _ui_language: OptionButton = null
 var _ui_scale: OptionButton = null
 var _startup: OptionButton = null
 var _snap_step: SpinBox = null
+var _touchpad_speed: OptionButton = null
 var _mcp_toggle: CheckButton = null
 var _mcp_state_icon: TextureRect = null
 var _mcp_state: Label = null
@@ -74,8 +78,8 @@ func _ready() -> void:
 	_build_footer()
 	_wire_focus_order()
 	_refresh_dynamic_texts()
-	# 640 fixed; the height is the laid-out content, capped to the window (the body scrolls).
-	_fit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, _body_scroll)
+	# 640 fixed; the height is the laid-out content, capped to 760 and the window (the body scrolls).
+	_fit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, _body_scroll, MAX_H)
 
 
 func _exit_tree() -> void:
@@ -164,6 +168,8 @@ func sync_from(settings: EvaEditorSettings, auto_scale_percent: int) -> void:
 	_ui_scale.select(maxi(0, scale_idx))
 	_startup.select(maxi(0, EvaEditorSettings.STARTUP_MODES.find(settings.get_startup())))
 	_snap_step.set_value_no_signal(float(settings.get_snap_step()))
+	var tp_idx: int = EvaEditorSettings.TOUCHPAD_SPEEDS.find(settings.get_touchpad_speed())
+	_touchpad_speed.select(maxi(0, tp_idx))
 	_mcp_port.set_value_no_signal(float(settings.get_mcp_port()))
 	_mcp_autostart.set_pressed_no_signal(settings.get_mcp_autostart())
 	_refresh_dynamic_texts()
@@ -293,6 +299,17 @@ func _build() -> void:
 		"Grid snapping is toggled on the canvas toolbar.",
 		_snap_step,
 	)
+	_touchpad_speed = _make_option("TouchpadSpeedOption", ["Auto", "50%", "75%", "100%", "150%"])
+	var _c5: int = _touchpad_speed.item_selected.connect(
+		func(idx: int) -> void:
+			touchpad_speed_changed.emit(EvaEditorSettings.TOUCHPAD_SPEEDS[idx]),
+	)
+	var _r5: Label = _add_row(
+		body,
+		"Touchpad speed",
+		"Two-finger scrolling on a touchpad. Mouse wheels are not affected.",
+		_touchpad_speed,
+	)
 
 	_add_section(body, SECTION_MCP, "MCP", false)
 	_mcp_toggle = _make_switch("McpServerToggle")
@@ -411,6 +428,7 @@ func get_focus_order() -> Array[Control]:
 		_ui_scale,
 		_startup,
 		_snap_step.get_line_edit() if _snap_step != null else null,
+		_touchpad_speed,
 		_mcp_toggle,
 		_mcp_port.get_line_edit() if _mcp_port != null else null,
 		_mcp_autostart,

@@ -37,6 +37,7 @@ func _run() -> void:
 		await _test_addendum_left_panel(packed)
 		await _test_addendum_tab_strips(packed)
 		await _test_addendum_first_view(packed)
+		await _test_addendum_canvas_camera(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -2095,5 +2096,124 @@ func _test_addendum_first_view(packed: PackedScene) -> void:
 		"§15.11: opened demo at zoom %.2f, no card cut or under the toolbar (%s)"
 		% [ge.zoom, ", ".join(cut)],
 	)
+	ed.queue_free()
+	await process_frame
+
+
+func _node_centre_in_view(ge: EvaGraphEdit, gn: EvaGraphNode) -> Vector2:
+	return (gn.position_offset + gn.size * 0.5) * ge.zoom - ge.scroll_offset
+
+
+func _test_addendum_canvas_camera(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("cam.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	for _i: int in range(6):
+		await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var safe: Rect2 = ed.get_canvas_safe_rect()
+	var ep: EpisodeDef = ed.get_project().episodes[0]
+	var far_id: String = ep.nodes[ep.nodes.size() - 1].id
+	var gn: EvaGraphNode = ed.get_graph_node(far_id)
+
+	# UX-1: double-click on a card zooms to >= 1.0 and centres it in S.
+	ge.zoom = 0.6
+	ge.scroll_offset = Vector2.ZERO
+	var dbl: InputEventMouseButton = InputEventMouseButton.new()
+	dbl.button_index = MOUSE_BUTTON_LEFT
+	dbl.pressed = true
+	dbl.double_click = true
+	dbl.position = Vector2(gn.size.x * 0.5, 14.0)
+	gn.gui_input.emit(dbl)
+	_expect(ge.is_camera_animating(), "§15.12 UX-1: double-click starts the camera glide")
+	await create_timer(0.45).timeout
+	var c1: Vector2 = _node_centre_in_view(ge, gn)
+	_expect(
+		ge.zoom >= 1.0 and c1.distance_to(safe.get_center()) <= 2.0
+		and ed.get_selected_node_id() == far_id,
+		"§15.12 UX-1: double-click → zoom %.2f, centre %s vs S %s"
+		% [ge.zoom, str(c1), str(safe.get_center())],
+	)
+
+	# UX-2: the inspector button emits the show request and carries its tooltip.
+	var insp: NodeInspectorPanel = ed.get_inspector_panel()
+	var show_btn: Button = insp.find_child("ShowOnCanvasButton", true, false) as Button
+	_expect(
+		show_btn != null and show_btn.tooltip_text == "Show on canvas (Shift+2)"
+		and show_btn.focus_mode == Control.FOCUS_NONE,
+		"§15.12 UX-2: inspector has ShowOnCanvasButton with the Shift+2 tooltip",
+	)
+	ge.zoom = 0.7
+	ge.scroll_offset = Vector2(-2000.0, -2000.0)
+	if show_btn != null:
+		show_btn.pressed.emit()
+	await create_timer(0.45).timeout
+	var c2: Vector2 = _node_centre_in_view(ge, gn)
+	_expect(
+		ge.zoom >= 1.0 and c2.distance_to(safe.get_center()) <= 2.0,
+		"§15.12 UX-2: Show on canvas → zoom %.2f, centre %s" % [ge.zoom, str(c2)],
+	)
+
+	# UX-3: a simulator step to an off-screen node pans it into S (inset 32), zoom kept.
+	ge.zoom = 0.8
+	ge.scroll_offset = Vector2(-3000.0, 0.0)
+	ed.get_simulator_panel().active_node_changed.emit(ep.id, far_id)
+	await create_timer(0.45).timeout
+	var r3: Rect2 = Rect2(gn.position_offset * ge.zoom - ge.scroll_offset, gn.size * ge.zoom)
+	_expect(
+		is_equal_approx(ge.zoom, 0.8) and safe.encloses(r3),
+		"§15.12 UX-3: LIVE node followed into S at kept zoom (%s in %s)" % [str(r3), str(safe)],
+	)
+	var before: Vector2 = ge.scroll_offset
+	ed.get_simulator_panel().active_node_changed.emit(ep.id, far_id)
+	await process_frame
+	_expect(
+		not ge.is_camera_animating() and ge.scroll_offset == before,
+		"§15.12 UX-3: a visible LIVE node does not move the camera",
+	)
+
+	# UX-4: two-finger pan honours the touchpad speed; any input cancels a glide.
+	ge.touchpad_speed = 1.0
+	var s0: Vector2 = ge.scroll_offset
+	var pan: InputEventPanGesture = InputEventPanGesture.new()
+	pan.delta = Vector2(0.0, 10.0)
+	pan.position = safe.get_center()
+	ge._gui_input(pan)
+	_expect(
+		absf(ge.scroll_offset.y - s0.y - 10.0) <= 0.5,
+		"§15.12 UX-4: pan delta 10 at k 1.0 → Δy %.2f" % (ge.scroll_offset.y - s0.y),
+	)
+	ge.touchpad_speed = 0.5
+	var s1: Vector2 = ge.scroll_offset
+	ge._gui_input(pan)
+	_expect(
+		absf(ge.scroll_offset.y - s1.y - 5.0) <= 0.5,
+		"§15.12 UX-4: pan delta 10 at k 0.5 → Δy %.2f" % (ge.scroll_offset.y - s1.y),
+	)
+	ed.show_node_on_canvas(far_id)
+	ge._gui_input(pan)
+	_expect(not ge.is_camera_animating(), "§15.12: a touchpad pan cancels the camera glide")
+
+	# Touchpad speed setting: persisted choice, Auto resolves to 1.0, dialog applies it.
+	var st: EvaEditorSettings = ed.get_settings()
+	_expect(
+		st.get_touchpad_speed() == 0.0 and is_equal_approx(st.get_effective_touchpad_speed(), 1.0),
+		"§15.12: touchpad speed defaults to Auto (= 1.0)",
+	)
+	var dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	var opt: OptionButton = dlg.find_child("TouchpadSpeedOption", true, false) as OptionButton
+	_expect(
+		opt != null and opt.item_count == 5 and dlg.get_focus_order().has(opt),
+		"§15.12: Settings → Canvas has the Touchpad speed option in the focus chain",
+	)
+	if opt != null:
+		opt.select(2)
+		opt.item_selected.emit(2)
+	_expect(
+		is_equal_approx(st.get_touchpad_speed(), 0.75) and is_equal_approx(ge.touchpad_speed, 0.75),
+		"§15.12: choosing 75%% stores 0.75 and applies it to the canvas (%.2f)" % ge.touchpad_speed,
+	)
+	st.set_touchpad_speed(0.3)
+	_expect(st.get_touchpad_speed() == 0.0, "§15.12: unknown touchpad speeds fall back to Auto")
 	ed.queue_free()
 	await process_frame

@@ -1233,3 +1233,12 @@ msgid_plural "%d issues"
 msgstr[0] "%d проблема"
 msgstr[1] "%d проблемы"
 msgstr[2] "%d проблем"
+
+msgid "Show on canvas (Shift+2)"
+msgstr "Показать на холсте (Shift+2)"
+
+msgid "Touchpad speed"
+msgstr "Скорость тачпада"
+
+msgid "Two-finger scrolling on a touchpad. Mouse wheels are not affected."
+msgstr "Прокрутка двумя пальцами на тачпаде. На колесо мыши не влияет."

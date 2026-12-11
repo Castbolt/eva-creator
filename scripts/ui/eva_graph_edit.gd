@@ -26,6 +26,7 @@ signal minimap_toggled(enabled: bool)
 
 const FIT_MARGIN_PX: float = 48.0
 const FIT_MAX_ZOOM: float = 1.0
+const CAMERA_TWEEN_SEC: float = 0.32
 ## Long dialogue chains are many thousands of pixels wide; the stock minimum (~0.23)
 ## cannot fit them, so allow zooming further out for an overview.
 const MIN_ZOOM: float = 0.05
@@ -95,6 +96,19 @@ var _hover_port: int = -1
 var _empty_state: EvaEmptyState = null
 var _scrollbars: Array[ScrollBar] = []
 var _scrollbars_hidden: bool = false
+## §15.12 UX-4: canvas px per touchpad gesture px (Settings → Touchpad speed; Auto = 1.0).
+var touchpad_speed: float = 1.0
+var _camera_tween: Tween = null
+var _minimap_ctrl: Control = null
+
+
+## Port under a point (§15.12 double-click guard, §15.13 tooltip).
+class PortHit:
+	extends RefCounted
+
+	var node: EvaGraphNode = null
+	var is_input: bool = false
+	var port: int = -1
 
 
 func _init() -> void:
@@ -123,6 +137,9 @@ func _ready() -> void:
 		var bar: ScrollBar = top_layer.get_node_or_null(bar_name) as ScrollBar
 		if bar != null:
 			_scrollbars.append(bar)
+	for internal: Node in get_children(true):
+		if internal.is_class("GraphEditMinimap"):
+			_minimap_ctrl = internal as Control
 	# Godot 4.7 places a hidden Label before the three built-in zoom Buttons (out, reset, in).
 	var builtin_tips: Array[String] = ["Zoom out", "Reset zoom", "Zoom in"]
 	_zoom_buttons.clear()
@@ -488,6 +505,31 @@ func _clear_all_port_hover() -> void:
 			(child as EvaGraphNode).clear_port_interaction_states()
 
 
+## Port whose hot zone contains `local_pos` (GraphEdit local px), topmost node first.
+func find_port_at(local_pos: Vector2) -> PortHit:
+	var mouse_graph: Vector2 = local_pos / maxf(zoom, 0.01)
+	var children: Array[Node] = get_children()
+	for i: int in range(children.size() - 1, -1, -1):
+		var gn: EvaGraphNode = children[i] as EvaGraphNode
+		if gn == null or not gn.visible:
+			continue
+		for p: int in range(gn.get_input_port_count()):
+			if _is_in_port_hotzone(gn, p, false, mouse_graph):
+				return _port_hit(gn, true, p)
+		for p: int in range(gn.get_output_port_count()):
+			if _is_in_port_hotzone(gn, p, true, mouse_graph):
+				return _port_hit(gn, false, p)
+	return null
+
+
+static func _port_hit(gn: EvaGraphNode, is_input: bool, port: int) -> PortHit:
+	var hit: PortHit = PortHit.new()
+	hit.node = gn
+	hit.is_input = is_input
+	hit.port = port
+	return hit
+
+
 func _update_port_hover(local_pos: Vector2) -> void:
 	var safe_z: float = maxf(zoom, 0.01)
 	var mouse_graph: Vector2 = local_pos / safe_z
@@ -499,30 +541,10 @@ func _update_port_hover(local_pos: Vector2) -> void:
 		_clear_all_port_hover()
 		return
 
-	var hit_node: EvaGraphNode = null
-	var hit_left: bool = false
-	var hit_port: int = -1
-	var children: Array[Node] = get_children()
-	for i: int in range(children.size() - 1, -1, -1):
-		var gn: EvaGraphNode = children[i] as EvaGraphNode
-		if gn == null or not gn.visible:
-			continue
-		for p: int in range(gn.get_input_port_count()):
-			if _is_in_port_hotzone(gn, p, false, mouse_graph):
-				hit_node = gn
-				hit_left = true
-				hit_port = p
-				break
-		if hit_node != null:
-			break
-		for p: int in range(gn.get_output_port_count()):
-			if _is_in_port_hotzone(gn, p, true, mouse_graph):
-				hit_node = gn
-				hit_left = false
-				hit_port = p
-				break
-		if hit_node != null:
-			break
+	var hit: PortHit = find_port_at(local_pos)
+	var hit_node: EvaGraphNode = hit.node if hit != null else null
+	var hit_left: bool = hit.is_input if hit != null else false
+	var hit_port: int = hit.port if hit != null else -1
 
 	if hit_node == _hover_node and hit_left == _hover_left and hit_port == _hover_port:
 		return
@@ -976,6 +998,7 @@ func _input(event: InputEvent) -> void:
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed and _space_held and _is_pointer_over_canvas(mb.position):
+			cancel_camera()
 			_space_dragging = true
 			get_viewport().set_input_as_handled()
 		elif not mb.pressed and _space_dragging:
@@ -1002,11 +1025,74 @@ func _input(event: InputEvent) -> void:
 				_clear_all_port_hover()
 
 
+## §15.12: tween the view so `graph_center` lands on `view_center` (local px) at
+## `target_zoom` (320 ms, QUAD / OUT). Any user pan or zoom input cancels it.
+func animate_camera(
+	graph_center: Vector2,
+	target_zoom: float,
+	view_center: Vector2,
+	duration: float = CAMERA_TWEEN_SEC,
+) -> void:
+	cancel_camera()
+	var z1: float = clampf(target_zoom, zoom_min, zoom_max)
+	if not is_inside_tree() or duration <= 0.0:
+		zoom = z1
+		scroll_offset = graph_center * zoom - view_center
+		return
+	var z0: float = maxf(zoom, 0.01)
+	var c0: Vector2 = (scroll_offset + view_center) / z0
+	_camera_tween = create_tween()
+	var _t: MethodTweener = (
+		_camera_tween
+		.tween_method(_camera_step.bind(c0, graph_center, z0, z1, view_center), 0.0, 1.0, duration)
+		.set_trans(Tween.TRANS_QUAD)
+		.set_ease(Tween.EASE_OUT)
+	)
+
+
+func _camera_step(t: float, c0: Vector2, c1: Vector2, z0: float, z1: float, vc: Vector2) -> void:
+	zoom = lerpf(z0, z1, t)
+	scroll_offset = c0.lerp(c1, t) * zoom - vc
+
+
+func cancel_camera() -> void:
+	if _camera_tween != null and _camera_tween.is_valid():
+		_camera_tween.kill()
+	_camera_tween = null
+
+
+func is_camera_animating() -> bool:
+	return _camera_tween != null and _camera_tween.is_valid() and _camera_tween.is_running()
+
+
+## Minimap rect in local px, or an empty rect when it is hidden.
+func get_minimap_rect() -> Rect2:
+	if _minimap_ctrl == null or not minimap_enabled or not _minimap_ctrl.visible:
+		return Rect2()
+	return Rect2(_minimap_ctrl.position, _minimap_ctrl.size)
+
+
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventPanGesture:
+		# §15.12 UX-4: Wayland sends two-finger scrolling as pan gestures in surface px;
+		# the built-in ViewPanner multiplies them by scroll_speed (32).
+		cancel_camera()
+		var pg: InputEventPanGesture = event as InputEventPanGesture
+		if not pg.is_command_or_control_pressed():
+			scroll_offset += pg.delta * touchpad_speed
+			accept_event()
+		return
+	if event is InputEventMagnifyGesture:
+		cancel_camera()
+		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index != MOUSE_BUTTON_LEFT:
+			cancel_camera()
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
+		if mb.pressed and _hand_mode:
+			cancel_camera()
 		if mb.pressed:
 			if _hand_mode and is_empty_canvas_point(mb.position):
 				_hand_dragging = true

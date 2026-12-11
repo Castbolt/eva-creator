@@ -35,6 +35,10 @@ const RIGHT_WIDTH_DEFAULT: int = 360
 const RIGHT_WIDTH_MIN: int = 300
 const SNAP_STEP_MIN: int = 5
 const SNAP_STEP_MAX: int = 100
+## Touchpad two-finger scroll multipliers; 0.0 means Auto.
+const TOUCHPAD_SPEEDS: Array[float] = [0.0, 0.5, 0.75, 1.0, 1.5]
+## Multiplier used for Auto until the platform default is measured on real hardware.
+const TOUCHPAD_AUTO_SPEED: float = 1.0
 const PORT_MIN: int = 1024
 const PORT_MAX: int = 65535
 
@@ -271,6 +275,29 @@ func get_snap_step() -> int:
 
 func set_snap_step(value: int) -> void:
 	_put("canvas", "snap_step", clampi(value, SNAP_STEP_MIN, SNAP_STEP_MAX))
+
+
+## Stored touchpad speed choice: 0.0 (Auto) or one of TOUCHPAD_SPEEDS.
+func get_touchpad_speed() -> float:
+	var raw: float = _get_float("canvas", "touchpad_speed", 0.0)
+	for v: float in TOUCHPAD_SPEEDS:
+		if is_equal_approx(v, raw):
+			return v
+	return 0.0
+
+
+func set_touchpad_speed(value: float) -> void:
+	var stored: float = 0.0
+	for v: float in TOUCHPAD_SPEEDS:
+		if is_equal_approx(v, value):
+			stored = v
+	_put("canvas", "touchpad_speed", stored)
+
+
+## Multiplier applied to InputEventPanGesture deltas on the canvas.
+func get_effective_touchpad_speed() -> float:
+	var v: float = get_touchpad_speed()
+	return TOUCHPAD_AUTO_SPEED if v <= 0.0 else v
 
 
 func get_minimap() -> bool:

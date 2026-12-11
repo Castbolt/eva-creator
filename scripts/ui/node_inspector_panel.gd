@@ -5,6 +5,8 @@ extends ScrollContainer
 signal node_modified(node_id: String)
 signal node_ports_changed(node_id: String)
 signal node_renamed(old_id: String, new_id: String)
+## §15.12 UX-2: the header crosshair asks the editor to zoom to the node.
+signal show_on_canvas_requested(node_id: String)
 
 ## Actor / Emotion sit side by side from this panel width on.
 const SIDE_BY_SIDE_MIN_WIDTH: float = 340.0
@@ -146,7 +148,27 @@ func _rebuild_ui() -> void:
 	id_hint.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	id_hint.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	id_hint.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	id_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	id_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	id_hint.clip_text = true
 	header.add_child(id_hint)
+	var show_btn: Button = Button.new()
+	show_btn.name = "ShowOnCanvasButton"
+	show_btn.icon = EvaEditorTheme.icon_sized("crosshair", EvaEditorTheme.ICON_SIZE_SMALL)
+	show_btn.tooltip_text = "Show on canvas (Shift+2)"
+	show_btn.theme_type_variation = EvaEditorTheme.VAR_INLINE_TOOL_BUTTON
+	show_btn.focus_mode = Control.FOCUS_NONE
+	show_btn.custom_minimum_size = Vector2(
+		float(EvaEditorTheme.INLINE_BTN),
+		float(EvaEditorTheme.INLINE_BTN),
+	)
+	show_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var shown_id: String = _node.id
+	var _cs: int = show_btn.pressed.connect(
+		func() -> void:
+			show_on_canvas_requested.emit(shown_id),
+	)
+	header.add_child(show_btn)
 	_content.add_child(header)
 
 	_add_label("ID")

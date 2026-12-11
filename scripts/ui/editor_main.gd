@@ -42,6 +42,10 @@ const HELP_ABOUT: int = 2
 const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["en", "English"], ["ru", "Русский"]]
 ## Voice Job locale per scenario language.
 const VOICE_LOCALES: Dictionary[String, String] = { "ru": "ru-RU", "en": "en-US" }
+## §15.12 focus_on_node zoom modes.
+const FOCUS_KEEP_ZOOM: int = 0
+const FOCUS_ZOOM_IN: int = 1
+const FOLLOW_INSET_PX: float = 32.0
 ## §15.11: frames to wait for the canvas and cards to get laid-out sizes.
 const FIRST_VIEW_MAX_FRAMES: int = 30
 
@@ -73,7 +77,6 @@ var _mcp_port: int = EvaMcpHttpServer.DEFAULT_PORT
 var _mcp_error: String = ""
 var _mcp_state: int = EvaSettingsDialog.McpState.OFF
 
-var _camera_tween: Tween = null
 var _first_view_frames_left: int = 0
 var _last_first_view: EvaFirstView = null
 var _layout_tween: Tween = null
@@ -152,8 +155,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _mcp_server != null:
 		_mcp_server.stop()
-	_kill_tween(_camera_tween)
-	_camera_tween = null
+	if _graph_edit != null:
+		_graph_edit.cancel_camera()
 	_kill_tween(_layout_tween)
 	_layout_tween = null
 
@@ -212,11 +215,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			or key_ev.keycode == KEY_KP_ADD
 		)
 	):
+		_graph_edit.cancel_camera()
 		_graph_edit.zoom = minf(_graph_edit.zoom * _graph_edit.zoom_step, _graph_edit.zoom_max)
 	elif ctrl and (key_ev.keycode == KEY_MINUS or key_ev.keycode == KEY_KP_SUBTRACT):
+		_graph_edit.cancel_camera()
 		_graph_edit.zoom = maxf(_graph_edit.zoom / _graph_edit.zoom_step, _graph_edit.zoom_min)
 	elif ctrl and (key_ev.keycode == KEY_0 or key_ev.keycode == KEY_KP_0):
+		_graph_edit.cancel_camera()
 		_graph_edit.zoom = 1.0
+	elif (
+		key_ev.shift_pressed and not ctrl and not key_ev.alt_pressed
+		and (key_ev.physical_keycode == KEY_2 or key_ev.keycode == KEY_2)
+		and not _text_input_focused() and not _selected_node_id.is_empty()
+	):
+		show_node_on_canvas(_selected_node_id)
 	elif (
 		key_ev.shift_pressed and not ctrl and not key_ev.alt_pressed
 		and key_ev.keycode == KEY_A and not _text_input_focused() and _pointer_over_canvas()
@@ -791,30 +803,53 @@ func apply_first_view() -> void:
 		EvaFirstView.target_ids(ep),
 		get_canvas_safe_rect(),
 	)
-	_kill_tween(_camera_tween)
+	_graph_edit.cancel_camera()
 	_graph_edit.zoom = view.zoom
 	_graph_edit.scroll_offset = view.scroll_offset
 	_last_first_view = view
 
 
 func smooth_focus_node(node_id: String) -> void:
-	if node_id.is_empty() or not _graph_nodes.has(node_id):
+	focus_on_node(node_id, FOCUS_KEEP_ZOOM)
+
+
+## §15.12 shared camera move: the node centre glides to the centre of `S` in 320 ms
+## (QUAD / OUT); `FOCUS_ZOOM_IN` also zooms to max(current, 1.0) in parallel.
+func focus_on_node(node_id: String, zoom_mode: int) -> void:
+	if node_id.is_empty() or not _graph_nodes.has(node_id) or _graph_edit == null:
 		return
 	var gnode: EvaGraphNode = _graph_nodes[node_id]
-	if gnode == null or _graph_edit == null:
+	if gnode == null:
 		return
-	var target_offset: Vector2 = _calc_focus_offset(gnode)
-	if not is_inside_tree():
-		_graph_edit.scroll_offset = target_offset
+	var target_zoom: float = _graph_edit.zoom
+	if zoom_mode == FOCUS_ZOOM_IN:
+		target_zoom = maxf(_graph_edit.zoom, 1.0)
+	var centre: Vector2 = gnode.position_offset + gnode.size * 0.5
+	_graph_edit.animate_camera(centre, target_zoom, get_canvas_safe_rect().get_center())
+
+
+## UX-2 / Shift+2: select the node (if needed) and zoom to it.
+func show_node_on_canvas(node_id: String) -> void:
+	if node_id.is_empty() or not _graph_nodes.has(node_id):
 		return
-	_kill_tween(_camera_tween)
-	_camera_tween = _graph_edit.create_tween()
-	var _t: PropertyTweener = (
-		_camera_tween
-		.tween_property(_graph_edit, "scroll_offset", target_offset, 0.32)
-		.set_trans(Tween.TRANS_QUAD)
-		.set_ease(Tween.EASE_OUT)
-	)
+	if _selected_node_id != node_id:
+		_select_graph_node(node_id)
+	focus_on_node(node_id, FOCUS_ZOOM_IN)
+
+
+## UX-3: keep the LIVE node inside S (inset 32) and clear of the minimap (+ 8), pan only.
+func follow_live_node(node_id: String) -> void:
+	if node_id.is_empty() or not _graph_nodes.has(node_id) or _graph_edit == null:
+		return
+	var gnode: EvaGraphNode = _graph_nodes[node_id]
+	var z: float = _graph_edit.zoom
+	var rect: Rect2 = Rect2(gnode.position_offset * z - _graph_edit.scroll_offset, gnode.size * z)
+	var inner: Rect2 = get_canvas_safe_rect().grow(-FOLLOW_INSET_PX)
+	var minimap: Rect2 = _graph_edit.get_minimap_rect()
+	var under_minimap: bool = minimap.has_area() and rect.intersects(minimap.grow(8.0))
+	if inner.encloses(rect) and not under_minimap:
+		return
+	focus_on_node(node_id, FOCUS_KEEP_ZOOM)
 
 
 func _cancel_layout_tween(snap_to_model: bool) -> void:
@@ -1045,11 +1080,32 @@ func _add_graph_node_visual(nd: NodeDef, ep: EpisodeDef) -> EvaGraphNode:
 			if not gnode_ref.is_animating_position():
 				nd_ref.position = gnode_ref.position_offset,
 	)
+	var _cg: int = gnode.gui_input.connect(_on_graph_node_gui_input.bind(gname))
 	_graph_edit.add_child(gnode)
 	_graph_nodes[nd.id] = gnode
 	_node_id_to_graph_name[nd.id] = gname
 	_graph_name_to_node_id[gname] = nd.id
 	return gnode
+
+
+## UX-1: double-click on a card header or body (not a port; text fields keep the event).
+func _on_graph_node_gui_input(event: InputEvent, graph_name: String) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if not mb.double_click or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not _graph_name_to_node_id.has(graph_name):
+		return
+	var gn: EvaGraphNode = _graph_edit.get_node_or_null(NodePath(graph_name)) as EvaGraphNode
+	if gn == null:
+		return
+	var local: Vector2 = _graph_edit.get_global_transform().affine_inverse() * (
+		gn.get_global_transform() * mb.position
+	)
+	if _graph_edit.find_port_at(local) != null:
+		return
+	show_node_on_canvas(_graph_name_to_node_id[graph_name])
 
 
 func _sync_port_connections_visual(ep: EpisodeDef, from_node: String, from_port: int) -> void:
@@ -1147,7 +1203,8 @@ func _select_graph_node(node_id: String) -> void:
 
 
 func _calc_focus_offset(gnode: EvaGraphNode) -> Vector2:
-	return gnode.position_offset * _graph_edit.zoom - (_graph_edit.size * 0.35)
+	var centre: Vector2 = gnode.position_offset + gnode.size * 0.5
+	return centre * _graph_edit.zoom - get_canvas_safe_rect().get_center()
 
 
 func _add_new_node(node_type: String, at_mouse: bool = false, at_center: bool = false) -> void:
@@ -1456,6 +1513,7 @@ func _open_startup_project() -> void:
 
 func _apply_canvas_settings() -> void:
 	_graph_edit.snapping_distance = _settings.get_snap_step()
+	_graph_edit.touchpad_speed = _settings.get_effective_touchpad_speed()
 	_graph_edit.set_snapping(_settings.get_snap())
 	_graph_edit.set_minimap_intent(_settings.get_minimap())
 
@@ -1597,6 +1655,7 @@ func _build_layout() -> void:
 	var _ci1: int = _inspector_panel.node_modified.connect(_on_node_modified)
 	var _ci2: int = _inspector_panel.node_ports_changed.connect(_on_node_ports_changed)
 	var _ci3: int = _inspector_panel.node_renamed.connect(_on_node_renamed)
+	var _ci4: int = _inspector_panel.show_on_canvas_requested.connect(show_node_on_canvas)
 	_right_tabs.add_child(_inspector_panel)
 	_right_tabs.set_tab_title(0, "Inspector")
 
@@ -1958,6 +2017,11 @@ func _build_dialogs() -> void:
 		func(step: int) -> void:
 			_settings.set_snap_step(step)
 			_graph_edit.snapping_distance = _settings.get_snap_step(),
+	)
+	var _s5: int = _settings_dialog.touchpad_speed_changed.connect(
+		func(value: float) -> void:
+			_settings.set_touchpad_speed(value)
+			_graph_edit.touchpad_speed = _settings.get_effective_touchpad_speed(),
 	)
 	var _s6: int = _settings_dialog.mcp_server_toggled.connect(_on_mcp_server_toggled)
 	var _s7: int = _settings_dialog.mcp_port_changed.connect(
@@ -2555,6 +2619,8 @@ func _on_sim_active_node_changed(episode_id: String, node_id: String) -> void:
 	for key_str: String in _graph_nodes.keys():
 		var gn: EvaGraphNode = _graph_nodes[key_str]
 		gn.set_sim_active(key_str == node_id and _active_episode_id == episode_id)
+	if _active_episode_id == episode_id:
+		follow_live_node(node_id)
 
 
 static func _kill_tween(tw: Tween) -> void:
