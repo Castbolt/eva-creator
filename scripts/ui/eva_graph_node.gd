@@ -316,8 +316,8 @@ func cancel_position_animations() -> void:
 	_kill_tween(_entrance_tween)
 	_entrance_tween = null
 	_animating_position = false
+	# Never touch `scale`: GraphEdit keeps it equal to its zoom (P0-02).
 	modulate.a = 1.0
-	scale = Vector2.ONE
 
 
 func play_entrance_animation() -> void:

@@ -26,6 +26,7 @@ func _run() -> void:
 		await _test_corrupted_settings(packed)
 		await _test_headless_default_settings_isolated(packed)
 		await _test_addendum_dialog_chrome(packed)
+		await _test_addendum_auto_layout_zoom(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1310,6 +1311,34 @@ func _test_addendum_dialog_chrome(packed: PackedScene) -> void:
 		body.get_theme_constant("margin_right") == EvaDialogChrome.SCROLL_INSET
 		and body.get_child(0) == settings.get_body_scroll(),
 		"P2-14: Settings scroll body is inset 4 px from the frame",
+	)
+	ed.queue_free()
+	await process_frame
+
+
+## P0-02: auto layout at zoom != 100 % keeps every node at the current scale, during and after.
+func _test_addendum_auto_layout_zoom(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("layout_zoom.cfg"))
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	var _loaded: bool = ed.load_sample_project()
+	await process_frame
+	await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	ge.zoom = 0.6
+	await process_frame
+	ed.animate_auto_layout()
+	var bad: Array[String] = []
+	for frame: int in range(30):
+		await process_frame
+		for child: Node in ge.get_children():
+			var gn: EvaGraphNode = child as EvaGraphNode
+			if gn != null and not gn.scale.is_equal_approx(Vector2(ge.zoom, ge.zoom)):
+				bad.append("frame %d %s scale %s" % [frame, gn.name, gn.scale])
+				break
+	_expect(
+		bad.is_empty(),
+		"P0-02: node scale equals zoom 0.6 during and after auto layout (%s)"
+		% ", ".join(PackedStringArray(bad.slice(0, 3))),
 	)
 	ed.queue_free()
 	await process_frame

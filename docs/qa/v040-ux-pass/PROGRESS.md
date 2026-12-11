@@ -9,9 +9,10 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | Item | Rule | Commit | Status |
 |---|---|---|---|
 | Lucide 0.4.0 icons → `assets/icons/` (NOTICE kept) | §15, §17 | 8a31223 | done |
-| P0-01, P2-14, P2-16: shared `EvaDialogChrome` (Settings, About, Shortcuts, 6 FileDialogs + their sub-dialogs, launcher rollback) | §15.1 | (next) | done |
-| P1-02 Settings height = laid-out content (FIT_CONTENT 640, no pre-layout sizing) | §15.1 size rule | (next) | done |
-| P2-4 Settings footer path Mono 12 muted, `~`, middle ellipsis | §15.14 #4 | (next) | done |
+| P0-01, P2-14, P2-16: shared `EvaDialogChrome` (Settings, About, Shortcuts, 6 FileDialogs + their sub-dialogs, launcher rollback) | §15.1 | 858459f | done |
+| P1-02 Settings height = laid-out content (FIT_CONTENT 640, no pre-layout sizing) | §15.1 size rule | 858459f | done |
+| P2-4 Settings footer path Mono 12 muted, `~`, middle ellipsis | §15.14 #4 | 858459f | done |
+| P0-02 auto layout keeps node scale = zoom (no `scale = ONE` in `cancel_position_animations`) | §15.11 note | (next) | done |
 
 ## Deviations
 
