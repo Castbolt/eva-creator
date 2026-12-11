@@ -2,16 +2,33 @@ class_name EpisodeDef
 extends RefCounted
 
 var id: String = ""
-var title: String = ""
+## Translatable title: `code → title`.
+var titles: Dictionary[String, String] = { }
+## The project source language; set by `StoryProject.bind_languages`, not serialised.
+var source_language: String = ""
+## Legacy adapter: reads the source title (or the first non-empty one), writes the source title.
+var title: String:
+	get:
+		return EvaLanguage.mirror_value(titles, source_language)
+	set(val):
+		set_title(source_language, val)
 var nodes: Array[NodeDef] = []
 var connections: Array[ConnectionDef] = []
 
 
-static func create(p_id: String, p_title: String = "") -> EpisodeDef:
+static func create(p_id: String, p_title: String = "", p_source: String = "") -> EpisodeDef:
 	var ep: EpisodeDef = EpisodeDef.new()
 	ep.id = p_id
+	ep.source_language = p_source
 	ep.title = p_title if not p_title.is_empty() else p_id
 	return ep
+
+
+func set_title(code: String, text: String) -> void:
+	if text.is_empty():
+		var _erased: bool = titles.erase(code)
+	else:
+		titles[code] = text
 
 
 func get_node_by_id(node_id: String) -> NodeDef:
@@ -157,10 +174,10 @@ func generate_node_id(prefix: String) -> String:
 	return "%s_%d" % [clean_prefix, nodes.size() + 1]
 
 
-func to_dict() -> Dictionary:
+func to_dict(codes: PackedStringArray = PackedStringArray(["ru", "en"])) -> Dictionary:
 	var nodes_out: Array[Dictionary] = []
 	for n: NodeDef in nodes:
-		nodes_out.append(n.to_dict())
+		nodes_out.append(n.to_dict(codes))
 
 	var sorted_conns: Array[ConnectionDef] = connections.duplicate()
 	sorted_conns.sort_custom(
@@ -171,13 +188,23 @@ func to_dict() -> Dictionary:
 	for c: ConnectionDef in sorted_conns:
 		conns_out.append(c.to_dict())
 
-	return { "id": id, "title": title, "nodes": nodes_out, "connections": conns_out }
+	return {
+		"id": id,
+		"titles": EvaLanguage.ordered_text_map(titles, codes),
+		"title": title,
+		"nodes": nodes_out,
+		"connections": conns_out,
+	}
 
 
 static func from_dict(data: Dictionary) -> EpisodeDef:
 	var ep: EpisodeDef = EpisodeDef.new()
 	ep.id = EvaJsonUtil.get_str(data, "id", "episode_01")
-	ep.title = EvaJsonUtil.get_str(data, "title", ep.id)
+	if data.has("titles") and typeof(data["titles"]) == TYPE_DICTIONARY:
+		var raw_titles: Dictionary = data["titles"]
+		ep.titles = EvaLanguage.to_text_map(raw_titles)
+	else:
+		ep.title = EvaJsonUtil.get_str(data, "title", ep.id)
 	var raw_nodes: Array[Dictionary] = EvaJsonUtil.get_dict_array(data, "nodes")
 	for nd: Dictionary in raw_nodes:
 		ep.nodes.append(NodeDef.from_dict(nd))

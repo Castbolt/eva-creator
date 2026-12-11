@@ -437,18 +437,18 @@ func get_scenario_language() -> String:
 	return _project.editor_scenario_language if _project != null else StoryProject.DEFAULT_SCENARIO_LANGUAGE
 
 
-## Switches the scenario language of the open project: canvas previews, simulator, Voice Job
-## locale. Marks the project unsaved; it is not an Undo step.
+## Switches the active language of the open project: canvas previews, simulator, Voice Job
+## locale. View state (§15.18.1): it does not mark the project unsaved and is not an Undo step;
+## it is written on the next save. A code outside the project languages selects the source.
 func set_scenario_language(code: String) -> void:
 	if _project == null:
 		return
-	var lang: String = StoryProject.normalize_scenario_language(code)
+	var lang: String = _project.resolve_active_language(code)
 	if lang == _project.editor_scenario_language:
 		_sync_language_picker()
 		return
 	_project.editor_scenario_language = lang
 	_apply_scenario_language()
-	_set_dirty(true)
 	_set_status(tr("Scenario language: %s") % lang.to_upper())
 
 
@@ -594,8 +594,25 @@ func open_project_file(path: String) -> bool:
 	load_project(proj, path)
 	_settings.set_last_project(path)
 	_settings.push_recent(path)
-	_set_status_path(tr("Opened: %s"), path)
+	if proj.migrated_from_v1:
+		_set_status(
+			tr("Languages: %s. The file is saved in the new format on the next save.")
+			% _migrated_languages_text(proj)
+		)
+	else:
+		_set_status_path(tr("Opened: %s"), path)
 	return true
+
+
+## `RU (source), EN` for the migration status (§15.18.2).
+func _migrated_languages_text(proj: StoryProject) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for code: String in proj.get_language_codes():
+		var item: String = code.to_upper()
+		if code == proj.source_language:
+			item = "%s (%s)" % [item, tr("source")]
+		var _a: bool = parts.append(item)
+	return ", ".join(parts)
 
 
 ## Saves to `path` (adds ".story.json" when missing). Returns OK or the write error.
@@ -606,7 +623,13 @@ func save_project_to(path: String) -> Error:
 	var err: Error = _project.save_to_file(target)
 	if err == OK:
 		mark_saved(target)
-		_set_status_path(tr("Saved: %s"), target)
+		if not _project.last_save_backup_path.is_empty():
+			_set_status(
+				tr("Project upgraded to the multi-language format. The original file is kept as %s.")
+				% _project.last_save_backup_path.get_file()
+			)
+		else:
+			_set_status_path(tr("Saved: %s"), target)
 	else:
 		_set_status_path(tr("Save failed: %s"), target)
 	return err

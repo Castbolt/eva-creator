@@ -1255,3 +1255,12 @@ msgid_plural "%d incoming links"
 msgstr[0] "%d входящая связь"
 msgstr[1] "%d входящие связи"
 msgstr[2] "%d входящих связей"
+
+msgid "source"
+msgstr "исходный"
+
+msgid "Languages: %s. The file is saved in the new format on the next save."
+msgstr "Языки: %s. Файл будет сохранён в новом формате при следующем сохранении."
+
+msgid "Project upgraded to the multi-language format. The original file is kept as %s."
+msgstr "Проект переведён в многоязычный формат. Исходный файл сохранён как %s."

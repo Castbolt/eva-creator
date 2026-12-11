@@ -1171,8 +1171,8 @@ static func _gen_episode_gd(ep: EpisodeDef) -> String:
 					if oid.is_empty():
 						oid = "opt_%d" % c_idx
 					var tkey: String = "%s.%s.%s" % [ep.id, nd.id, oid]
-					var tru: String = EvaJsonUtil.get_str(opt, "text_ru", "")
-					var ten: String = EvaJsonUtil.get_str(opt, "text_en", "")
+					var tru: String = nd.get_choice_own_text(c_idx, "ru")
+					var ten: String = nd.get_choice_own_text(c_idx, "en")
 					var cond: String = EvaJsonUtil.get_str(opt, "condition", "")
 					var target: String = ep.get_first_outgoing_target(nd.id, c_idx)
 					lines.append("\t%s.options.append({" % var_name)
@@ -1266,8 +1266,8 @@ static func _gen_strings_csv(project: StoryProject) -> String:
 					if oid.is_empty():
 						oid = "opt_%d" % c_idx
 					var key: String = "%s.%s.%s" % [ep.id, nd.id, oid]
-					var tru: String = EvaJsonUtil.get_str(opt, "text_ru", "")
-					var ten: String = EvaJsonUtil.get_str(opt, "text_en", "")
+					var tru: String = nd.get_choice_own_text(c_idx, "ru")
+					var ten: String = nd.get_choice_own_text(c_idx, "en")
 					var cond: String = EvaJsonUtil.get_str(opt, "condition", "")
 					lines.append(EvaCsvUtil.format_row(PackedStringArray([key, tru, ten, cond])))
 	return "\n".join(PackedStringArray(lines)) + "\n"

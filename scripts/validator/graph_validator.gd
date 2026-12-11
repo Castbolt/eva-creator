@@ -491,8 +491,8 @@ static func _validate_node(
 				else:
 					seen_choice_ids[eff_oid] = true
 
-				var txt_ru: String = EvaJsonUtil.get_str(ch, "text_ru", "")
-				var txt_en: String = EvaJsonUtil.get_str(ch, "text_en", "")
+				var txt_ru: String = n.get_choice_own_text(i, "ru")
+				var txt_en: String = n.get_choice_own_text(i, "en")
 				var cond: String = EvaJsonUtil.get_str(ch, "condition", "")
 				if cond.strip_edges().is_empty():
 					has_unconditional_option = true

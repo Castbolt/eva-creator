@@ -224,8 +224,8 @@ func _build_episode_node_tree(ep: EpisodeDef) -> Node:
 						{
 							"id": opt_id,
 							"text_key": "%s.%s.%s" % [ep.id, nd.id, opt_id],
-							"text_ru": EvaJsonUtil.get_str(opt, "text_ru", ""),
-							"text_en": EvaJsonUtil.get_str(opt, "text_en", ""),
+							"text_ru": nd.get_choice_own_text(i, "ru"),
+							"text_en": nd.get_choice_own_text(i, "en"),
 							"condition": EvaJsonUtil.get_str(opt, "condition", ""),
 							"next_node_id": ep.get_first_outgoing_target(nd.id, i),
 						}

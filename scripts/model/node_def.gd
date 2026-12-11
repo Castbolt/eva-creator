@@ -28,12 +28,24 @@ var position: Vector2 = Vector2.ZERO
 # SPEECH fields
 var actor_id: String = ""
 var emotion: String = ""
-var text_ru: String = ""
-var text_en: String = ""
+## Translatable line: `code → text`; an absent key and `""` both mean missing.
+var texts: Dictionary[String, String] = { }
+## Legacy adapters over `texts["ru"]` / `texts["en"]` (0.3.x UI and tests).
+var text_ru: String:
+	get:
+		return texts.get("ru", "")
+	set(val):
+		set_text("ru", val)
+var text_en: String:
+	get:
+		return texts.get("en", "")
+	set(val):
+		set_text("en", val)
 var notes: String = ""
 var voice_clips: Dictionary[String, String] = { }
 
-# CHOICE fields: [{id, text_ru, text_en, condition}]
+# CHOICE fields: [{id, texts: {code: text}, condition}]. A dict that still carries the legacy
+# `text_ru` / `text_en` keys and no `texts` is read through `choice_text_map` (same rule as files).
 var choices: Array[Dictionary] = []
 
 # BRANCH fields: [{condition, label}] + implicit final 'else' port
@@ -79,50 +91,129 @@ func get_output_port_count() -> int:
 			return 0
 
 
-## Text of choice `idx` in `lang` ("ru" / "en"); falls back to the other language, then "".
-func get_choice_text(idx: int, lang: String) -> String:
+## Sets the speech text in `code`; an empty value removes the key (missing).
+func set_text(code: String, text: String) -> void:
+	if text.is_empty():
+		var _erased: bool = texts.erase(code)
+	else:
+		texts[code] = text
+
+
+## Speech text in `lang` without fallback.
+func get_own_text(lang: String) -> String:
+	return texts.get(lang, "")
+
+
+## Speech text in `lang`, falling back to `source` (an empty `source` means the other of ru/en,
+## the 0.3.x rule kept for callers that do not know the project).
+func get_text(lang: String, source: String = "") -> String:
+	return _resolve(texts, lang, source)
+
+
+## True if the text in `lang` is missing and the fallback text is not.
+func is_text_fallback(lang: String, source: String = "") -> bool:
+	return _is_fallback(texts, lang, source)
+
+
+## Text map of a choice dict: `texts` wins if present (even `{}`), else the legacy keys.
+static func choice_text_map(ch: Dictionary) -> Dictionary[String, String]:
+	if ch.has("texts") and typeof(ch["texts"]) == TYPE_DICTIONARY:
+		var raw: Dictionary = ch["texts"]
+		return EvaLanguage.to_text_map(raw)
+	var out: Dictionary[String, String] = { }
+	var ru: String = EvaJsonUtil.get_str(ch, "text_ru", "")
+	var en: String = EvaJsonUtil.get_str(ch, "text_en", "")
+	if not ru.is_empty():
+		out["ru"] = ru
+	if not en.is_empty():
+		out["en"] = en
+	return out
+
+
+## A new choice dict in the current format.
+static func make_choice(
+	p_id: String,
+	p_texts: Dictionary[String, String],
+	p_condition: String = "",
+) -> Dictionary:
+	var clean: Dictionary[String, String] = { }
+	for k: String in p_texts.keys():
+		if not p_texts[k].is_empty():
+			clean[k] = p_texts[k]
+	return { "id": p_id, "texts": clean, "condition": p_condition }
+
+
+func get_choice_texts(idx: int) -> Dictionary[String, String]:
 	if idx < 0 or idx >= choices.size():
-		return ""
+		return { }
+	return choice_text_map(choices[idx])
+
+
+## Text of choice `idx` in `code` without fallback.
+func get_choice_own_text(idx: int, code: String) -> String:
+	return get_choice_texts(idx).get(code, "")
+
+
+## Sets the text of choice `idx` in `code` and converts the dict to the `texts` form.
+func set_choice_text(idx: int, code: String, text: String) -> void:
+	if idx < 0 or idx >= choices.size():
+		return
 	var ch: Dictionary = choices[idx]
-	var primary: String = EvaJsonUtil.get_str(ch, "text_%s" % lang, "")
-	if not primary.is_empty():
-		return primary
-	return EvaJsonUtil.get_str(ch, "text_%s" % _other_language(lang), "")
+	var map: Dictionary[String, String] = choice_text_map(ch)
+	if text.is_empty():
+		var _erased: bool = map.erase(code)
+	else:
+		map[code] = text
+	ch["texts"] = map
+	var _r: bool = ch.erase("text_ru")
+	var _e: bool = ch.erase("text_en")
 
 
-## True if choice `idx` has no text in `lang` but has one in the other language.
-func is_choice_text_fallback(idx: int, lang: String) -> bool:
+## Text of choice `idx` in `lang`, falling back to `source` (see `get_text`), then "".
+func get_choice_text(idx: int, lang: String, source: String = "") -> String:
+	return _resolve(get_choice_texts(idx), lang, source)
+
+
+## True if choice `idx` has no text in `lang` but has one in the fallback language.
+func is_choice_text_fallback(idx: int, lang: String, source: String = "") -> bool:
 	if idx < 0 or idx >= choices.size():
 		return false
-	var ch: Dictionary = choices[idx]
-	return (
-		EvaJsonUtil.get_str(ch, "text_%s" % lang, "").is_empty()
-		and not EvaJsonUtil.get_str(ch, "text_%s" % _other_language(lang), "").is_empty()
-	)
+	return _is_fallback(get_choice_texts(idx), lang, source)
 
 
-## Speech text in `lang`, falling back to the other language.
-func get_text(lang: String) -> String:
-	var primary: String = text_en if lang == "en" else text_ru
-	if not primary.is_empty():
-		return primary
-	return text_ru if lang == "en" else text_en
+static func _fallback_code(lang: String, source: String) -> String:
+	if not source.is_empty():
+		return source
+	return _other_language(lang)
 
 
-func is_text_fallback(lang: String) -> bool:
-	var primary: String = text_en if lang == "en" else text_ru
-	var other: String = text_ru if lang == "en" else text_en
-	return primary.is_empty() and not other.is_empty()
+static func _resolve(map: Dictionary[String, String], lang: String, source: String) -> String:
+	var own: String = map.get(lang, "")
+	if not own.is_empty():
+		return own
+	var fb: String = _fallback_code(lang, source)
+	if fb == lang:
+		return ""
+	return map.get(fb, "")
+
+
+static func _is_fallback(map: Dictionary[String, String], lang: String, source: String) -> bool:
+	var fb: String = _fallback_code(lang, source)
+	if fb == lang:
+		return false
+	var own: String = map.get(lang, "")
+	var fb_text: String = map.get(fb, "")
+	return own.is_empty() and not fb_text.is_empty()
 
 
 ## English label of an output port (UI code translates the generic parts itself).
-func get_output_port_label(port_idx: int, lang: String = "en") -> String:
+func get_output_port_label(port_idx: int, lang: String = "en", source: String = "") -> String:
 	match node_type:
 		TYPE_START, TYPE_SPEECH, TYPE_SET_VAR, TYPE_COMMAND:
 			return "Next"
 		TYPE_CHOICE:
 			if port_idx >= 0 and port_idx < choices.size():
-				var txt: String = get_choice_text(port_idx, lang)
+				var txt: String = get_choice_text(port_idx, lang, source)
 				if txt.is_empty():
 					txt = EvaJsonUtil.get_str(choices[port_idx], "id", "Option %d" % (port_idx + 1))
 				return "%d. %s" % [port_idx + 1, txt]
@@ -178,7 +269,9 @@ func get_voice_clip_for_language(lang: String) -> String:
 	return voice_clips[fallback_keys[0]]
 
 
-func to_dict() -> Dictionary:
+## `codes` are the project language codes in order; they order the maps and decide the legacy
+## mirror (`text_ru` / `text_en` only when the project has that exact code).
+func to_dict(codes: PackedStringArray = PackedStringArray(["ru", "en"])) -> Dictionary:
 	var d: Dictionary = {
 		"id": id,
 		"node_type": node_type,
@@ -189,8 +282,11 @@ func to_dict() -> Dictionary:
 		TYPE_SPEECH:
 			d["actor_id"] = actor_id
 			d["emotion"] = emotion
-			d["text_ru"] = text_ru
-			d["text_en"] = text_en
+			d["texts"] = EvaLanguage.ordered_text_map(texts, codes)
+			if codes.has("ru"):
+				d["text_ru"] = text_ru
+			if codes.has("en"):
+				d["text_en"] = text_en
 			d["notes"] = notes
 			if not voice_clips.is_empty():
 				var vc_out: Dictionary = { }
@@ -204,14 +300,17 @@ func to_dict() -> Dictionary:
 		TYPE_CHOICE:
 			var ch_out: Array[Dictionary] = []
 			for ch: Dictionary in choices:
-				ch_out.append(
-					{
-						"id": EvaJsonUtil.get_str(ch, "id", ""),
-						"text_ru": EvaJsonUtil.get_str(ch, "text_ru", ""),
-						"text_en": EvaJsonUtil.get_str(ch, "text_en", ""),
-						"condition": EvaJsonUtil.get_str(ch, "condition", ""),
-					}
-				)
+				var ch_map: Dictionary[String, String] = choice_text_map(ch)
+				var ch_d: Dictionary = {
+					"id": EvaJsonUtil.get_str(ch, "id", ""),
+					"texts": EvaLanguage.ordered_text_map(ch_map, codes),
+					"condition": EvaJsonUtil.get_str(ch, "condition", ""),
+				}
+				if codes.has("ru"):
+					ch_d["text_ru"] = ch_map.get("ru", "")
+				if codes.has("en"):
+					ch_d["text_en"] = ch_map.get("en", "")
+				ch_out.append(ch_d)
 			d["choices"] = ch_out
 		TYPE_BRANCH:
 			var br_out: Array[Dictionary] = []
@@ -249,8 +348,12 @@ static func from_dict(data: Dictionary) -> NodeDef:
 	)
 	n.actor_id = EvaJsonUtil.get_str(data, "actor_id", "")
 	n.emotion = EvaJsonUtil.get_str(data, "emotion", "")
-	n.text_ru = EvaJsonUtil.get_str(data, "text_ru", "")
-	n.text_en = EvaJsonUtil.get_str(data, "text_en", "")
+	if data.has("texts") and typeof(data["texts"]) == TYPE_DICTIONARY:
+		var raw_texts: Dictionary = data["texts"]
+		n.texts = EvaLanguage.to_text_map(raw_texts)
+	else:
+		n.text_ru = EvaJsonUtil.get_str(data, "text_ru", "")
+		n.text_en = EvaJsonUtil.get_str(data, "text_en", "")
 	n.notes = EvaJsonUtil.get_str(data, "notes", "")
 	var raw_vc: Dictionary = EvaJsonUtil.get_dict(data, "voice_clips")
 	for k: String in raw_vc.keys():
@@ -262,12 +365,11 @@ static func from_dict(data: Dictionary) -> NodeDef:
 	var raw_choices: Array[Dictionary] = EvaJsonUtil.get_dict_array(data, "choices")
 	for ch: Dictionary in raw_choices:
 		n.choices.append(
-			{
-				"id": EvaJsonUtil.get_str(ch, "id", ""),
-				"text_ru": EvaJsonUtil.get_str(ch, "text_ru", ""),
-				"text_en": EvaJsonUtil.get_str(ch, "text_en", ""),
-				"condition": EvaJsonUtil.get_str(ch, "condition", ""),
-			}
+			make_choice(
+				EvaJsonUtil.get_str(ch, "id", ""),
+				choice_text_map(ch),
+				EvaJsonUtil.get_str(ch, "condition", ""),
+			)
 		)
 
 	var raw_branches: Array[Dictionary] = EvaJsonUtil.get_dict_array(data, "branches")

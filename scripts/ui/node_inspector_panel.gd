@@ -450,7 +450,7 @@ func _build_choice_fields() -> void:
 		)
 		v.add_child(oid_edit)
 		for lang: String in TEXT_LANGUAGES:
-			_add_option_text(v, idx_capture, lang, EvaJsonUtil.get_str(ch, "text_%s" % lang, ""))
+			_add_option_text(v, idx_capture, lang, _node.get_choice_own_text(i, lang))
 		var cond_edit: LineEdit = LineEdit.new()
 		cond_edit.placeholder_text = "Show condition (optional)"
 		cond_edit.text = EvaJsonUtil.get_str(ch, "condition", "")
@@ -509,7 +509,7 @@ func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: Stri
 	)
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
-			_node.choices[idx]["text_%s" % lang] = edit.text
+			_node.set_choice_text(idx, lang, edit.text)
 			_update_counter_state(
 				err_icon,
 				counter,
