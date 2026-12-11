@@ -759,6 +759,38 @@ func _test_dialog_rule(main: LauncherMain) -> void:
 		await process_frame
 	root.content_scale_size = orig
 	await process_frame
+	await _test_rollback_chrome(main)
+
+
+## Spec §15.1: the rollback dialog uses the shared chrome; Cancel has the initial focus and
+## Enter activates the focused button, not Primary.
+func _test_rollback_chrome(main: LauncherMain) -> void:
+	var dlg: ConfirmationDialog = main.rollback_dialog
+	main.request_rollback()
+	await process_frame
+	await process_frame
+	await process_frame
+	var chrome: LauncherDialogChrome = LauncherDialogChrome.of(dlg)
+	var ok_parent_ok: bool = (
+		chrome != null and dlg.get_ok_button().get_parent() == chrome.get_footer_row()
+	)
+	_expect(
+		chrome != null and dlg.borderless and ok_parent_ok
+		and roundi(chrome.get_title_bar().size.y) == LauncherTheme.DIALOG_TITLE_H
+		and chrome.get_footer().size.y >= float(LauncherTheme.DIALOG_FOOTER_H) - 0.5
+		and chrome.get_close_button().size == Vector2(28.0, 28.0)
+		and chrome.get_close_button().focus_mode == Control.FOCUS_ALL
+		and chrome.get_title_label().text == dlg.title,
+		"§15.1: rollback dialog has the shared chrome (title 40, footer 56, close 28 x 28)",
+	)
+	_expect(
+		dlg.get_cancel_button().has_focus() and chrome != null
+		and not chrome.enter_activates_primary,
+		"§15.1: rollback opens with Cancel focused, Enter does not force Primary",
+	)
+	_expect(dlg.size.x == 480, "§15.1: rollback width 480 (got %d)" % dlg.size.x)
+	dlg.hide()
+	await process_frame
 
 
 func _collect_dialogs(node: Node, out: Array[AcceptDialog]) -> void:

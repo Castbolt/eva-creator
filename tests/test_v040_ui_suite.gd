@@ -25,6 +25,7 @@ func _run() -> void:
 		await _test_settings_persistence(packed)
 		await _test_corrupted_settings(packed)
 		await _test_headless_default_settings_isolated(packed)
+		await _test_addendum_dialog_chrome(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1087,6 +1088,228 @@ func _test_castbolt_ui_system(packed: PackedScene) -> void:
 	_expect(
 		about.get_text_content().contains("SIL OFL 1.1"),
 		"Castbolt: AboutDialog license lists SIL OFL 1.1 fonts",
+	)
+	ed.queue_free()
+	await process_frame
+
+# --- Addendum 0.4.0 (spec §15.1): shared dialog chrome ---------------------------------------
+
+
+func _collect_accept_dialogs(node: Node, out: Array[AcceptDialog]) -> void:
+	for child: Node in node.get_children(true):
+		if child is AcceptDialog:
+			out.append(child as AcceptDialog)
+		_collect_accept_dialogs(child, out)
+
+
+## Opens `dlg` the way the app does and waits for its layout.
+func _open_like_app(ed: EditorMain, dlg: AcceptDialog) -> void:
+	if dlg == ed.get_settings_dialog():
+		ed.open_settings_dialog()
+	elif dlg == ed.get_about_dialog():
+		ed.open_about_dialog()
+	elif dlg == ed.get_shortcuts_dialog():
+		ed.open_shortcuts_dialog()
+	elif dlg is FileDialog:
+		dlg.popup_centered(EditorMain.FILE_DIALOG_SIZE)
+	else:
+		dlg.popup_centered()
+	await process_frame
+	await process_frame
+	await process_frame
+
+
+func _chrome_error(dlg: AcceptDialog) -> String:
+	var chrome: EvaDialogChrome = EvaDialogChrome.of(dlg)
+	if chrome == null:
+		return "no chrome"
+	if not dlg.borderless:
+		return "not borderless"
+	var bar: PanelContainer = chrome.get_title_bar()
+	var footer: PanelContainer = chrome.get_footer()
+	var close: Button = chrome.get_close_button()
+	if roundi(bar.size.y) != EvaEditorTheme.DIALOG_TITLE_H:
+		return "title bar %.0f px" % bar.size.y
+	if footer.size.y < float(EvaEditorTheme.DIALOG_FOOTER_H) - 0.5:
+		return "footer %.0f px" % footer.size.y
+	if close.size != Vector2(28.0, 28.0):
+		return "close %s" % close.size
+	var right_gap: float = bar.size.x - (close.position.x + close.size.x)
+	if absf(right_gap - float(EvaDialogChrome.CLOSE_RIGHT)) > 0.5:
+		return "close right margin %.1f" % right_gap
+	if close.focus_mode != Control.FOCUS_ALL:
+		return "close not FOCUS_ALL"
+	if close.tooltip_text != "Close (Esc)":
+		return "close tooltip '%s'" % close.tooltip_text
+	if chrome.get_title_label().text != dlg.title:
+		return "title '%s' != '%s'" % [chrome.get_title_label().text, dlg.title]
+	var ok: Button = dlg.get_ok_button()
+	var ok_right: float = ok.get_global_position().x + ok.size.x
+	var want_right: float = float(dlg.size.x - 1 - EvaEditorTheme.SP_24)
+	if absf(ok_right - want_right) > 0.5:
+		return "Primary right edge %.1f, want %.1f" % [ok_right, want_right]
+	if ok.custom_minimum_size.x < 88.0 or ok.size.y < 32.0:
+		return "Primary %s under 88 x 32" % ok.size
+	if ok.get_parent() != chrome.get_footer_row():
+		return "Primary not in FooterRow"
+	return ""
+
+
+func _test_addendum_dialog_chrome(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("chrome.cfg"))
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	await process_frame
+	var dialogs: Array[AcceptDialog] = []
+	_collect_accept_dialogs(ed, dialogs)
+	_expect(dialogs.size() >= 9, "§15.1: found %d dialogs (>= 9)" % dialogs.size())
+	var bad: Array[String] = []
+	for dlg: AcceptDialog in dialogs:
+		if dlg.get_parent() is FileDialog:
+			continue
+		await _open_like_app(ed, dlg)
+		var err: String = _chrome_error(dlg)
+		if not err.is_empty():
+			bad.append("%s: %s" % [dlg.name, err])
+		dlg.hide()
+		await process_frame
+	_expect(
+		bad.is_empty(),
+		"§15.1: title bar 40, footer >= 56, close 28 x 28 at right 12, FOCUS_ALL, Primary "
+		+ "right edge W - 25 on every dialog (%s)" % "; ".join(PackedStringArray(bad)),
+	)
+
+	# FileDialog sub-dialogs (overwrite, new folder, errors) carry the chrome and a fitter.
+	var subs_bad: Array[String] = []
+	for dlg: AcceptDialog in dialogs:
+		if dlg.get_parent() is FileDialog:
+			if EvaDialogChrome.of(dlg) == null or EvaDialogFit.of(dlg) == null:
+				subs_bad.append(dlg.name)
+	_expect(
+		subs_bad.is_empty(),
+		"§15.1: FileDialog sub-dialogs have chrome and fitter (missing: %s)"
+		% ", ".join(PackedStringArray(subs_bad)),
+	)
+
+	# Close button and Esc path: hide and emit canceled.
+	var about: EvaAboutDialog = ed.get_about_dialog()
+	await _open_like_app(ed, about)
+	var canceled: Array[int] = [0]
+	var _cc: int = about.canceled.connect(
+		func() -> void:
+			canceled[0] += 1,
+	)
+	EvaDialogChrome.of(about).get_close_button().pressed.emit()
+	await process_frame
+	_expect(
+		not about.visible and canceled[0] == 1,
+		"§15.1: the title-bar close button closes like Esc (visible=%s, canceled=%d)"
+		% [about.visible, canceled[0]],
+	)
+
+	# About is 480 wide in EN and RU.
+	for lang: String in ["en", "ru"]:
+		ed.set_ui_language(lang)
+		await process_frame
+		await _open_like_app(ed, about)
+		_expect(
+			about.size.x == 480,
+			"§15.1: About width is 480 in %s (got %d)" % [lang, about.size.x],
+		)
+		about.hide()
+		await process_frame
+	ed.set_ui_language("en")
+	await process_frame
+
+	# Settings: H = 40 + body + 56 (+ 2 px frame), the same on two window sizes when not capped.
+	var settings: EvaSettingsDialog = ed.get_settings_dialog()
+	var heights: Array[int] = []
+	var orig_scale: float = root.content_scale_factor
+	for factor: float in [1.0, 900.0 / 1080.0]:
+		root.content_scale_factor = factor
+		await process_frame
+		await _open_like_app(ed, settings)
+		var body_h: int = ceili(
+			EvaDialogChrome.of(settings).get_body().get_combined_minimum_size().y
+		)
+		var inner: Control = settings.get_body_scroll().get_child(0) as Control
+		var inner_h: int = ceili(inner.get_combined_minimum_size().y)
+		var capped: bool = settings.get_body_scroll().size.y + 0.5 < float(inner_h)
+		_expect(
+			capped
+			or settings.size.y
+			== 2 + EvaEditorTheme.DIALOG_TITLE_H + body_h + EvaEditorTheme.DIALOG_FOOTER_H,
+			"§15.1: Settings H %d = 40 + body %d + 56 + frame, no empty band (scale %.2f)"
+			% [settings.size.y, body_h, factor],
+		)
+		_expect(settings.size.x == 640, "§15.1: Settings width 640 (got %d)" % settings.size.x)
+		heights.append(settings.size.y)
+		settings.hide()
+		await process_frame
+	root.content_scale_factor = orig_scale
+	await process_frame
+	_expect(
+		heights.size() == 2 and heights[0] == heights[1],
+		"§15.1: Settings height identical at 1600x900 and 1920x1080 (%s)" % str(heights),
+	)
+
+	# Enter activates Primary when focus is not on a button or text field.
+	await _open_like_app(ed, about)
+	var confirmed: Array[int] = [0]
+	var _cf: int = about.confirmed.connect(
+		func() -> void:
+			confirmed[0] += 1,
+	)
+	about.get_metadata_table().focus_mode = Control.FOCUS_ALL
+	about.get_metadata_table().grab_focus()
+	var enter: InputEventKey = InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	about.window_input.emit(enter)
+	await process_frame
+	_expect(
+		confirmed[0] == 1 and not about.visible,
+		"§15.1: Enter activates Primary (confirmed=%d, visible=%s)" % [confirmed[0], about.visible],
+	)
+	about.get_metadata_table().focus_mode = Control.FOCUS_NONE
+
+	# Initial focus: Settings -> first body input (interface language).
+	await _open_like_app(ed, settings)
+	_expect(
+		settings.get_ui_language_option().has_focus(),
+		"§15.1: Settings opens with focus on its first input",
+	)
+	settings.hide()
+	await process_frame
+
+	# P2-4: the Settings config path is Mono 12 muted with ~ for $HOME.
+	var path_lbl: Label = settings.get_path_label()
+	_expect(
+		path_lbl != null and path_lbl.get_theme_font("font") == EvaEditorTheme.mono_font()
+		and path_lbl.get_theme_font_size("font_size") == 12
+		and path_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
+		and path_lbl.get_parent() == EvaDialogChrome.of(settings).get_footer_meta(),
+		"P2-4: Settings footer path is Mono 12 TEXT_MUTED in FooterMeta",
+	)
+	var home: String = OS.get_environment("HOME")
+	_expect(
+		home.is_empty() or EvaSettingsDialog.tidy_path(home + "/.local/x.cfg") == "~/.local/x.cfg",
+		"P2-4: home directory shown as ~",
+	)
+	var mono: Font = EvaEditorTheme.mono_font()
+	var long_path: String = "~/.local/share/godot/app_userdata/Eva Creator/settings.cfg"
+	var short: String = EvaSettingsDialog.middle_ellipsis(long_path, mono, 12, 160.0)
+	_expect(
+		short.contains("…") and short.begins_with("~/") and short.ends_with(".cfg")
+		and mono.get_string_size(short, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 160.0,
+		"P2-4: long path is cut in the middle ('%s')" % short,
+	)
+
+	# P2-14: a capped body's scrollbar sits 4 px inside the frame.
+	var body: MarginContainer = EvaDialogChrome.of(settings).get_body()
+	_expect(
+		body.get_theme_constant("margin_right") == EvaDialogChrome.SCROLL_INSET
+		and body.get_child(0) == settings.get_body_scroll(),
+		"P2-14: Settings scroll body is inset 4 px from the frame",
 	)
 	ed.queue_free()
 	await process_frame

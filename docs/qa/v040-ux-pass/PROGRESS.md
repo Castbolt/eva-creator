@@ -8,4 +8,17 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 
 | Item | Rule | Commit | Status |
 |---|---|---|---|
-| Lucide 0.4.0 icons → `assets/icons/` (NOTICE kept) | §15, §17 | (this commit) | done |
+| Lucide 0.4.0 icons → `assets/icons/` (NOTICE kept) | §15, §17 | 8a31223 | done |
+| P0-01, P2-14, P2-16: shared `EvaDialogChrome` (Settings, About, Shortcuts, 6 FileDialogs + their sub-dialogs, launcher rollback) | §15.1 | (next) | done |
+| P1-02 Settings height = laid-out content (FIT_CONTENT 640, no pre-layout sizing) | §15.1 size rule | (next) | done |
+| P2-4 Settings footer path Mono 12 muted, `~`, middle ellipsis | §15.14 #4 | (next) | done |
+
+## Deviations
+
+| Item | Spec | Implemented | Why |
+|---|---|---|---|
+| §15.1 footer buttons | Hide the built-in OK / Cancel and add our own footer buttons that emit `confirmed` / `canceled` (re-parent only for FileDialog) | The built-in OK / Cancel / custom buttons are re-parented into `FooterRow` for every dialog | One code path; signals, `get_ok_button()` callers, FileDialog enable logic and the existing tests keep working. The result is the same tree, styles and order. |
+| §15.1 Settings footer | Mockup 01-D shows only the path and Close | `Open folder` link kept next to the path | The string and the action exist (spec §15.18 table lists `Open folder` as reused); removing a working action is out of scope |
+| About RU footer | Mockup 01-B: brand line `by Castbolt` | `BrandAnchor` (mark + wordmark + tagline) kept in `FooterMeta`; RU `Copy version info` shortened to `Копировать версию` (as in mockup 01-B) so the wordmark is never clipped | Brand identity tests and spec §12 keep the anchor; the mockup text is used for the RU label |
+| Launcher rollback body | Content height | Body is a `ScrollContainer` (padding 24 inside) | At the launcher minimum window (520 × 240) the 40 + 56 chrome leaves too little room; a capped body scrolls (§15.1) |
+| Headless FileDialog size | 800 × 560 | Headless DisplayServer reports a tiny usable screen, so `Window.popup()` shrinks the FileDialog to content in tests | On X11 (Xvfb capture) it opens at 800 × 560; tests check the rule on the laid-out frame |

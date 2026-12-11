@@ -11,7 +11,6 @@ const ACTION_COPY: StringName = &"copy_version"
 const CONTENT_WIDTH: int = 480
 const KEY_COL_W: int = 96
 const ROW_H: int = 32
-const FOOTER_H: int = 56
 const COPIED_FEEDBACK_SEC: float = 1.5
 
 var _app_icon: TextureRect = null
@@ -27,6 +26,7 @@ var _footer_stylebox: StyleBoxFlat = null
 var _copied_timer: Timer = null
 var _copied_active: bool = false
 var _fit: EvaDialogFit = null
+var _chrome: EvaDialogChrome = null
 
 
 func _init() -> void:
@@ -38,23 +38,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	add_theme_stylebox_override(
-		"panel",
-		EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, Color.TRANSPARENT, 0, 0, 0, 0),
-	)
-	add_theme_constant_override("buttons_separation", 0)
 	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_ALL
-	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
-	ok_btn.custom_minimum_size = Vector2(88.0, float(EvaEditorTheme.CONTROL_H))
 	_copy_btn = add_button("Copy version info", false, String(ACTION_COPY))
 	_copy_btn.name = "CopyVersionButton"
-	_copy_btn.icon = EvaEditorTheme.icon("copy")
-	_copy_btn.focus_mode = Control.FOCUS_ALL
-	_copy_btn.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.CONTROL_H))
 	var _cc: int = custom_action.connect(_on_custom_action)
-	var _cp: int = about_to_popup.connect(_on_about_to_popup)
-	var _cv: int = visibility_changed.connect(_on_visibility_changed)
 
 	_copied_timer = Timer.new()
 	_copied_timer.name = "CopiedFeedbackTimer"
@@ -64,7 +51,11 @@ func _ready() -> void:
 	add_child(_copied_timer)
 
 	_build()
-	# Wrapped labels make the pre-layout minimum height huge; keep the dialog at its content.
+	_chrome = EvaDialogChrome.attach(self)
+	_chrome.initial_focus = ok_btn
+	_build_footer()
+	_wire_focus_order()
+	# Fixed 480 in EN and RU (spec §15.1); wrapped labels follow the width, the height the content.
 	_fit = EvaDialogFit.attach(self, CONTENT_WIDTH)
 
 
@@ -120,7 +111,8 @@ func is_copied_feedback_active() -> bool:
 
 func get_focus_order() -> Array[Control]:
 	var order: Array[Control] = []
-	for ctrl: Control in [_repo_link, _copy_btn, get_ok_button()]:
+	var close_btn: Button = _chrome.get_close_button() if _chrome != null else null
+	for ctrl: Control in [_repo_link, _copy_btn, get_ok_button(), close_btn]:
 		if ctrl != null and ctrl.visible:
 			order.append(ctrl)
 	return order
@@ -142,19 +134,12 @@ func _collect_text(node: Node, parts: Array[String]) -> void:
 
 
 func _build() -> void:
-	var body_margin: MarginContainer = MarginContainer.new()
-	body_margin.name = "BodyMargin"
-	body_margin.add_theme_constant_override("margin_left", EvaEditorTheme.SP_24)
-	body_margin.add_theme_constant_override("margin_right", EvaEditorTheme.SP_24)
-	body_margin.add_theme_constant_override("margin_top", EvaEditorTheme.SP_24)
-	body_margin.add_theme_constant_override("margin_bottom", EvaEditorTheme.SP_24)
-	add_child(body_margin)
-
+	# The chrome's DialogBody gives the 24 px padding (spec §15.1); 1 px frame on each side.
 	var body: VBoxContainer = VBoxContainer.new()
 	body.name = "BodyVBox"
 	body.add_theme_constant_override("separation", EvaEditorTheme.SP_16)
-	body.custom_minimum_size = Vector2(float(CONTENT_WIDTH - EvaEditorTheme.SP_24 * 2), 0.0)
-	body_margin.add_child(body)
+	body.custom_minimum_size = Vector2(float(CONTENT_WIDTH - 2 - EvaDialogChrome.BODY_PAD * 2), 0.0)
+	add_child(body)
 
 	var header: HBoxContainer = HBoxContainer.new()
 	header.name = "HeaderRow"
@@ -193,8 +178,6 @@ func _build() -> void:
 	title_col.add_child(desc)
 
 	_build_metadata_table(body)
-	_build_footer()
-	_wire_focus_order()
 
 
 func _build_metadata_table(parent: VBoxContainer) -> void:
@@ -348,49 +331,14 @@ func _make_value_label(node_name: String, val_text: String, monospace: bool) -> 
 
 
 func _build_footer() -> void:
-	var ok_btn: Button = get_ok_button()
-	var btn_box: HBoxContainer = ok_btn.get_parent() as HBoxContainer
-	if btn_box == null:
-		return
-	for sib: Node in btn_box.get_children():
-		if sib != ok_btn and sib != _copy_btn and sib is Control:
-			var ctrl: Control = sib as Control
-			ctrl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			ctrl.custom_minimum_size = Vector2.ZERO
-
-	_footer_bar = btn_box
-	_footer_bar.custom_minimum_size = Vector2(0.0, float(FOOTER_H))
-	_footer_bar.add_theme_constant_override("separation", 0)
-	_footer_stylebox = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.BG_BASE,
-		Color.TRANSPARENT,
-		0,
-		EvaEditorTheme.RADIUS_PANEL,
-		0,
-		0,
-	)
-	_footer_stylebox.border_color = EvaEditorTheme.BG_DEEP
-	_footer_stylebox.border_width_top = 1
-	var _cdraw: int = _footer_bar.draw.connect(
-		func() -> void:
-			if _footer_bar != null and _footer_stylebox != null:
-				_footer_bar.draw_style_box(_footer_stylebox, Rect2(Vector2.ZERO, _footer_bar.size)),
-	)
-
-	var left_pad: Control = Control.new()
-	left_pad.name = "FooterLeftPad"
-	left_pad.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_24), 0.0)
-	_footer_bar.add_child(left_pad)
-	_footer_bar.move_child(left_pad, 0)
-
+	_footer_bar = _chrome.get_footer_row()
+	_footer_stylebox = _chrome.get_footer_stylebox()
 	var brand_row: HBoxContainer = HBoxContainer.new()
 	brand_row.name = "BrandAnchor"
 	brand_row.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
-	brand_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	brand_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	brand_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_footer_bar.add_child(brand_row)
-	_footer_bar.move_child(brand_row, 1)
+	_chrome.get_footer_meta().add_child(brand_row)
 
 	var brand_mark: TextureRect = TextureRect.new()
 	brand_mark.name = "CastboltMark"
@@ -403,6 +351,7 @@ func _build_footer() -> void:
 
 	var brand_text: VBoxContainer = VBoxContainer.new()
 	brand_text.add_theme_constant_override("separation", 0)
+	brand_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	brand_row.add_child(brand_text)
 
@@ -419,34 +368,16 @@ func _build_footer() -> void:
 	tagline.name = "CastboltTagline"
 	tagline.text = "GAMES & DEV TOOLS"
 	tagline.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	tagline.clip_text = true
+	tagline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tagline.add_theme_font_override("font", EvaEditorTheme.caps_font())
 	tagline.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 	tagline.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 	brand_text.add_child(tagline)
 
-	var spacer: Control = Control.new()
-	spacer.name = "FooterSpacer"
-	spacer.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_16), 0.0)
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_footer_bar.add_child(spacer)
-	_footer_bar.move_child(spacer, 2)
 
-	if _copy_btn != null:
-		_copy_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-		_copy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	ok_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-	var btn_gap: Control = Control.new()
-	btn_gap.name = "FooterBtnGap"
-	btn_gap.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_8), 0.0)
-	_footer_bar.add_child(btn_gap)
-	_footer_bar.move_child(btn_gap, ok_btn.get_index())
-
-	var right_pad: Control = Control.new()
-	right_pad.name = "FooterRightPad"
-	right_pad.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_24), 0.0)
-	_footer_bar.add_child(right_pad)
+func get_chrome() -> EvaDialogChrome:
+	return _chrome
 
 
 func _wire_focus_order() -> void:
@@ -464,15 +395,6 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		if _copied_active and _copy_btn != null:
 			_copy_btn.tooltip_text = tr("Copied")
-
-
-func _on_about_to_popup() -> void:
-	get_ok_button().grab_focus()
-
-
-func _on_visibility_changed() -> void:
-	if visible:
-		get_ok_button().grab_focus()
 
 
 func _on_custom_action(action: StringName) -> void:

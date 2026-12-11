@@ -126,7 +126,7 @@ msgid "MIT License · Lucide (ISC) · IBM Plex / Archivo (OFL)"
 msgstr "Лицензия MIT · Lucide (ISC) · IBM Plex / Archivo (OFL)"
 
 msgid "Copy version info"
-msgstr "Скопировать сведения о версии"
+msgstr "Копировать версию"
 
 msgid "Version info copied."
 msgstr "Сведения о версии скопированы."

@@ -44,22 +44,24 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_ALL
-	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
-	ok_btn.custom_minimum_size = Vector2(64.0, 30.0)
 	# The list is taller than a 1280x800 window at 150 %; it scrolls so Close stays visible.
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "ShortcutScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
+	var pad: MarginContainer = MarginContainer.new()
+	pad.name = "BodyMargin"
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		pad.add_theme_constant_override(side, EvaEditorTheme.SP_24)
+	scroll.add_child(pad)
 	var grid: GridContainer = GridContainer.new()
 	grid.name = "ShortcutGrid"
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 24)
 	grid.add_theme_constant_override("v_separation", 6)
-	scroll.add_child(grid)
+	pad.add_child(grid)
 	for row: Array in ROWS:
 		var keys: String = row[0]
 		var action: String = row[1]
@@ -75,6 +77,7 @@ func _ready() -> void:
 		act_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		act_lbl.custom_minimum_size = Vector2(ACTION_MIN_W, 0.0)
 		grid.add_child(act_lbl)
+	var _chrome: EvaDialogChrome = EvaDialogChrome.attach(self, EvaDialogChrome.BODY_PAD, scroll)
 	var _fit: EvaDialogFit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, scroll)
 
 

@@ -78,6 +78,7 @@ var close_check: CheckBox = null
 var shortcut_check: CheckBox = null
 var rollback_dialog: ConfirmationDialog = null
 var _rollback_fit: LauncherDialogFit = null
+var _rollback_chrome: LauncherDialogChrome = null
 var rollback_dialog_summary: Label = null
 var rollback_dialog_note: Label = null
 var footer: PanelContainer = null
@@ -1314,18 +1315,24 @@ func _build_rollback_dialog() -> void:
 	rollback_dialog.cancel_button_text = "Cancel"
 	add_child(rollback_dialog)
 
+	# The body scrolls when the window is too short for it (spec §15.1: capped body scrolls).
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.name = "RollbackScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rollback_dialog.add_child(scroll)
+	var pad: MarginContainer = MarginContainer.new()
+	pad.name = "RollbackPad"
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		pad.add_theme_constant_override(side, LauncherDialogChrome.BODY_PAD)
+	scroll.add_child(pad)
 	var body: VBoxContainer = VBoxContainer.new()
 	body.name = "RollbackBody"
 	body.add_theme_constant_override("separation", LauncherTheme.SP_8)
-	rollback_dialog.add_child(body)
+	pad.add_child(body)
 	rollback_dialog_summary = _add_label(body, "RollbackSummary")
 	rollback_dialog_note = _add_label(body, "RollbackNote")
 	rollback_dialog_note.add_theme_color_override("font_color", LauncherTheme.TEXT_MUTED)
-	rollback_dialog_summary.custom_minimum_size = Vector2(432.0, 0.0)
-	rollback_dialog_note.custom_minimum_size = Vector2(432.0, 0.0)
-	var gap: Control = Control.new()
-	gap.custom_minimum_size = Vector2(0.0, float(LauncherTheme.SP_8))
-	body.add_child(gap)
 
 	var ok: Button = rollback_dialog.get_ok_button()
 	ok.theme_type_variation = LauncherTheme.VAR_PRIMARY_BUTTON
@@ -1338,13 +1345,21 @@ func _build_rollback_dialog() -> void:
 	cancel.custom_minimum_size = Vector2(0.0, float(LauncherTheme.CONTROL_H))
 	var _cc: int = rollback_dialog.confirmed.connect(rollback)
 	var _cv: int = rollback_dialog.visibility_changed.connect(_on_rollback_dialog_visibility)
+	# Spec §15.1: shared chrome; Cancel has the initial focus and Enter activates the focused button.
+	_rollback_chrome = LauncherDialogChrome.attach(
+		rollback_dialog,
+		LauncherDialogChrome.BODY_PAD,
+		scroll,
+	)
+	_rollback_chrome.initial_focus = cancel
+	_rollback_chrome.enter_activates_primary = false
 	# Wrapped labels shaped before their first layout report hundreds of px of height; the rule
 	# caps the dialog from the first frame and refits it to the content (QA Pass 4 14h, B-01).
 	_rollback_fit = LauncherDialogFit.attach(
 		rollback_dialog,
 		ROLLBACK_DIALOG_SIZE.x,
 		LauncherDialogFit.Mode.FIT_CONTENT,
-		null,
+		scroll,
 		ROLLBACK_DIALOG_MAX_H,
 	)
 	_rollback_fit.margin = ROLLBACK_DIALOG_MARGIN

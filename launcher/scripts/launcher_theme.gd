@@ -90,6 +90,9 @@ const FONT_SIZE_SMALL: int = FONT_LABEL
 const FONT_SIZE_CAPS: int = FONT_CAPS
 const HEADER_H: int = 64
 const BUTTON_H: int = 40
+## Dialog chrome (spec §15.1), same values as the editor.
+const DIALOG_TITLE_H: int = 40
+const DIALOG_FOOTER_H: int = SP_12 + CONTROL_H + SP_12
 const ICON_BTN: int = 32
 const ICON_SIZE: int = 16
 const RADIUS_PANEL: int = 0

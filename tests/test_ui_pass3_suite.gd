@@ -878,8 +878,9 @@ func _test_step4_components_and_keyboard(packed: PackedScene) -> void:
 	var settings_dlg: EvaSettingsDialog = ed.get_settings_dialog()
 	var order: Array[Control] = settings_dlg.get_focus_order()
 	_expect(
-		order.size() == 10,
-		"step4: SettingsDialog has 10 controls in Tab order (got %d)" % order.size(),
+		order.size() == 11 and order[10] == settings_dlg.get_chrome().get_close_button(),
+		"step4: SettingsDialog has 11 controls in Tab order, title-bar close last (got %d)"
+		% order.size(),
 	)
 	var tab_chain_ok: bool = true
 	for i: int in range(order.size()):
@@ -1564,7 +1565,8 @@ func _test_step7_settings_dialog(packed: PackedScene) -> void:
 	var ok_rect: Rect2 = dlg.get_ok_button().get_global_rect()
 	var body_margin: MarginContainer = dlg.find_child("BodyMargin", true, false) as MarginContainer
 	_expect(
-		dlg.size.y <= 534 and vbar != null and vbar.visible and grab_sb != null
+		dlg.size.y <= roundi(EvaDialogFit.host_rect(dlg).size.y) - 32
+		and vbar != null and vbar.visible and grab_sb != null
 		and grab_sb.bg_color == EvaEditorTheme.SCROLL_GRABBER and dlg_local_rect.encloses(ok_rect)
 		and body_margin != null and body_margin.get_theme_constant("margin_left") >= 4
 		and body_margin.get_theme_constant("margin_top") >= 4,
@@ -1666,13 +1668,16 @@ func _test_step8_about_dialog(packed: PackedScene) -> void:
 		"step8: AboutDialog footer is BG_BASE with 1 px BG_DEEP seam and contains BrandAnchor",
 	)
 
-	# 4. Every interactive button uses FOCUS_ALL, exact Tab order Source -> Copy -> Close, Close focused on open
+	# 4. Every interactive button uses FOCUS_ALL, exact Tab order Source -> Copy -> Close -> x
+	# (spec §15.1: the title-bar close button is last in the Tab cycle), Close focused on open
 	var order: Array[Control] = about.get_focus_order()
+	var x_btn: Button = about.get_chrome().get_close_button()
 	_expect(
-		order.size() == 3 and order[0] == repo_link and order[1] == copy_btn
-		and order[2] == close_btn and repo_link.focus_mode == Control.FOCUS_ALL
-		and copy_btn.focus_mode == Control.FOCUS_ALL and close_btn.focus_mode == Control.FOCUS_ALL,
-		"step8: AboutDialog buttons all FOCUS_ALL in exact Tab order Source -> Copy -> Close",
+		order.size() == 4 and order[0] == repo_link and order[1] == copy_btn
+		and order[2] == close_btn and order[3] == x_btn
+		and repo_link.focus_mode == Control.FOCUS_ALL and copy_btn.focus_mode == Control.FOCUS_ALL
+		and close_btn.focus_mode == Control.FOCUS_ALL and x_btn.focus_mode == Control.FOCUS_ALL,
+		"step8: AboutDialog buttons all FOCUS_ALL in exact Tab order Source -> Copy -> Close -> x",
 	)
 	var chain_ok: bool = true
 	for i: int in range(order.size()):
@@ -1680,7 +1685,7 @@ func _test_step8_about_dialog(packed: PackedScene) -> void:
 		var nxt: Control = order[(i + 1) % order.size()]
 		if cur.get_node_or_null(cur.focus_next) != nxt:
 			chain_ok = false
-	_expect(chain_ok, "step8: AboutDialog Tab chain wraps Source -> Copy -> Close -> Source")
+	_expect(chain_ok, "step8: AboutDialog Tab chain wraps Source -> Copy -> Close -> x -> Source")
 
 	ed.open_about_dialog()
 	await process_frame
@@ -1836,11 +1841,15 @@ func _dialog_fit_error(dlg: AcceptDialog, check_labels: bool) -> String:
 	var outer: Rect2i = EvaDialogFit.outer_rect(dlg)
 	if not host.encloses(outer):
 		return "%s with title outside %s" % [outer, host]
+	if not check_labels:
+		# Frame 0: the footer row is a Container, sorted at the end of the frame (before the
+		# first draw), so only the dialog rect is meaningful here.
+		return ""
 	var ok: Button = dlg.get_ok_button()
 	var ok_rect: Rect2 = Rect2(ok.get_global_position(), ok.size)
 	if not Rect2(Vector2.ZERO, Vector2(dlg.size)).grow(0.5).encloses(ok_rect):
 		return "OK button %s outside dialog %s" % [ok_rect, dlg.size]
-	var cut: String = _label_cut_at_dialog_edge(dlg, dlg.size.x) if check_labels else ""
+	var cut: String = _label_cut_at_dialog_edge(dlg, dlg.size.x)
 	if not cut.is_empty():
 		return cut
 	return ""
@@ -1871,11 +1880,7 @@ func _expect_about_inside_window(ed: EditorMain, about: EvaAboutDialog, ctx: Str
 		Vector2i.ZERO,
 		Vector2i(ed.get_viewport().get_visible_rect().size),
 	)
-	var title_h: int = about.get_theme_constant("title_height")
-	var dlg_rect: Rect2i = Rect2i(
-		about.position - Vector2i(0, title_h),
-		about.size + Vector2i(0, title_h),
-	)
+	var dlg_rect: Rect2i = EvaDialogFit.outer_rect(about)
 	_expect(
 		about.visible and win_rect.encloses(dlg_rect),
 		"B-01 About (%s): dialog with title bar %s inside window %s" % [ctx, dlg_rect, win_rect],

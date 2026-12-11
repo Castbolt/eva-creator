@@ -110,6 +110,11 @@ const SP_32: int = 32
 const CONTROL_H: int = 32
 const CONTROL_H_SMALL: int = 28
 const TABSTRIP_H: int = 40
+## Spec §15 layout constants, each composed from existing tokens.
+const DIALOG_TITLE_H: int = TABSTRIP_H
+const DIALOG_FOOTER_H: int = SP_12 + CONTROL_H + SP_12
+const LIST_ROW_H: int = CONTROL_H_SMALL
+const MIN_LOGICAL_SIZE: Vector2i = Vector2i(1056, 640)
 const FOCUS_W: int = 2
 const FOCUS_OFFSET: int = 2
 const FONT_TITLE: int = 20

@@ -23,10 +23,9 @@ const SECTION_GENERAL: String = "general"
 const SECTION_CANVAS: String = "canvas"
 const SECTION_MCP: String = "mcp"
 const WIDTH: int = 640
-const MAX_HEIGHT: int = 760
 const CONTROL_COL_W: int = 240
 const ROW_MIN_H: int = 56
-const FOOTER_H: int = 56
+const CONFIG_PATH: String = "user://settings.cfg"
 
 var _sections: Dictionary[String, Control] = { }
 var _body_scroll: ScrollContainer = null
@@ -54,6 +53,10 @@ var _mcp_running_port: int = 0
 var _mcp_error: String = ""
 var _mcp_runtime_state: int = McpState.OFF
 var _flash_tween: Tween = null
+var _chrome: EvaDialogChrome = null
+var _fit: EvaDialogFit = null
+var _path_label: Label = null
+var _path_full: String = ""
 
 
 func _init() -> void:
@@ -62,28 +65,16 @@ func _init() -> void:
 	ok_button_text = "Close"
 	exclusive = true
 	transient = true
-	min_size = Vector2i(WIDTH, 0)
 
 
 func _ready() -> void:
-	add_theme_stylebox_override(
-		"panel",
-		EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, Color.TRANSPARENT, 0, 0, 0, 0),
-	)
-	add_theme_constant_override("buttons_separation", 0)
-	var ok_btn: Button = get_ok_button()
-	ok_btn.focus_mode = Control.FOCUS_ALL
-	ok_btn.theme_type_variation = EvaEditorTheme.VAR_PRIMARY_BUTTON
-	ok_btn.custom_minimum_size = Vector2(88.0, float(EvaEditorTheme.CONTROL_H))
 	_build()
-	# open_at() picks the height (the body scrolls); the rule keeps it inside the window.
-	var _fit: EvaDialogFit = EvaDialogFit.attach(
-		self,
-		WIDTH,
-		EvaDialogFit.Mode.CLAMP_ONLY,
-		null,
-		MAX_HEIGHT,
-	)
+	_chrome = EvaDialogChrome.attach(self, EvaDialogChrome.BODY_PAD, _body_scroll)
+	_build_footer()
+	_wire_focus_order()
+	_refresh_dynamic_texts()
+	# 640 fixed; the height is the laid-out content, capped to the window (the body scrolls).
+	_fit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, _body_scroll)
 
 
 func _exit_tree() -> void:
@@ -134,6 +125,18 @@ func get_mcp_runtime_state() -> int:
 
 func get_body_scroll() -> ScrollContainer:
 	return _body_scroll
+
+
+func get_chrome() -> EvaDialogChrome:
+	return _chrome
+
+
+func get_fit() -> EvaDialogFit:
+	return _fit
+
+
+func get_path_label() -> Label:
+	return _path_label
 
 
 func get_footer_bar() -> HBoxContainer:
@@ -202,25 +205,8 @@ func set_mcp_state(
 
 ## Opens the dialog; `section` ("mcp", "canvas", "general") highlights that group.
 func open_at(section: String = "") -> void:
-	reset_size()
-	var max_w: int = WIDTH
-	var max_h: int = MAX_HEIGHT
-	var parent_vp: Viewport = get_parent().get_viewport() if get_parent() != null else null
-	if parent_vp != null:
-		var vp_sz: Vector2 = parent_vp.get_visible_rect().size
-		var vp_w: int = roundi(vp_sz.x)
-		var vp_h: int = roundi(vp_sz.y)
-		if vp_w > 320:
-			max_w = mini(WIDTH, vp_w - 16)
-		if vp_h > 200:
-			max_h = mini(MAX_HEIGHT, maxi(320, vp_h - 48))
-	min_size = Vector2i(max_w, 0)
-	var body_h: int = (
-		roundi(_body_margin.get_combined_minimum_size().y) if _body_margin != null else 560
-	)
-	var desired_h: int = body_h + FOOTER_H + 4
-	var target_h: int = mini(maxi(desired_h, 320), max_h)
-	popup_centered(Vector2i(max_w, target_h))
+	# The fitter sizes the dialog from its laid-out content (spec §15.1 size rule, P1-02).
+	popup_centered()
 	if _ui_language != null:
 		_ui_language.grab_focus()
 	if section.is_empty() or not _sections.has(section):
@@ -249,8 +235,8 @@ func _build() -> void:
 	_body_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_margin.add_theme_constant_override("margin_left", EvaEditorTheme.SP_24)
 	_body_margin.add_theme_constant_override("margin_right", EvaEditorTheme.SP_24)
-	_body_margin.add_theme_constant_override("margin_top", 20)
-	_body_margin.add_theme_constant_override("margin_bottom", 20)
+	_body_margin.add_theme_constant_override("margin_top", EvaEditorTheme.SP_24)
+	_body_margin.add_theme_constant_override("margin_bottom", EvaEditorTheme.SP_24)
 	_body_scroll.add_child(_body_margin)
 
 	var body: VBoxContainer = VBoxContainer.new()
@@ -350,66 +336,29 @@ func _build() -> void:
 		_mcp_autostart_state_lbl,
 	)
 
-	_build_footer()
-	_wire_focus_order()
-	_refresh_dynamic_texts()
-
 
 func _build_footer() -> void:
-	var ok_btn: Button = get_ok_button()
-	var btn_box: HBoxContainer = ok_btn.get_parent() as HBoxContainer
-	if btn_box == null:
-		return
-	# Keep AcceptDialog internal spacers alive (freeing them invalidates engine pointers);
-	# collapse their expansion so our footer row controls alignment cleanly.
-	for sib: Node in btn_box.get_children():
-		if sib != ok_btn and sib is Control:
-			var ctrl: Control = sib as Control
-			ctrl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			ctrl.custom_minimum_size = Vector2.ZERO
+	_footer_bar = _chrome.get_footer_row()
+	_footer_stylebox = _chrome.get_footer_stylebox()
+	var meta: HBoxContainer = _chrome.get_footer_meta()
 
-	_footer_bar = btn_box
-	_footer_bar.custom_minimum_size = Vector2(0.0, float(FOOTER_H))
-	_footer_bar.add_theme_constant_override("separation", 0)
-	_footer_stylebox = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.BG_BASE,
-		Color.TRANSPARENT,
-		0,
-		EvaEditorTheme.RADIUS_PANEL,
-		0,
-		0,
-	)
-	_footer_stylebox.border_color = EvaEditorTheme.BG_DEEP
-	_footer_stylebox.border_width_top = 1
-	var _cdraw: int = _footer_bar.draw.connect(
-		func() -> void:
-			if _footer_bar != null and _footer_stylebox != null:
-				_footer_bar.draw_style_box(_footer_stylebox, Rect2(Vector2.ZERO, _footer_bar.size)),
-	)
-
-	var left_pad: Control = Control.new()
-	left_pad.name = "FooterLeftPad"
-	left_pad.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_24), 0.0)
-	_footer_bar.add_child(left_pad)
-	_footer_bar.move_child(left_pad, 0)
-
-	var left_row: HBoxContainer = HBoxContainer.new()
-	left_row.name = "FooterLeftRow"
-	left_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	left_row.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
-	_footer_bar.add_child(left_row)
-	_footer_bar.move_child(left_row, 1)
-
-	var saved_lbl: Label = Label.new()
-	saved_lbl.name = "SavedLabel"
-	saved_lbl.text = "Saved automatically to user://settings.cfg"
-	saved_lbl.theme_type_variation = EvaEditorTheme.VAR_HINT_LABEL
-	saved_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	saved_lbl.clip_text = true
-	saved_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	saved_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_row.add_child(saved_lbl)
+	# P2-4: the config path in Mono 12 muted, `~` for $HOME, ellipsis in the middle.
+	_path_full = tidy_path(ProjectSettings.globalize_path(CONFIG_PATH))
+	_path_label = Label.new()
+	_path_label.name = "SavedLabel"
+	_path_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_path_label.text = _path_full
+	_path_label.tooltip_text = _path_full
+	_path_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_path_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_path_label.clip_text = true
+	_path_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_path_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_path_label.add_theme_font_override("font", EvaEditorTheme.mono_font())
+	_path_label.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
+	_path_label.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
+	var _cr: int = _path_label.resized.connect(_fit_path_label)
+	meta.add_child(_path_label)
 
 	var open_btn: Button = Button.new()
 	open_btn.name = "OpenFolderButton"
@@ -427,21 +376,44 @@ func _build_footer() -> void:
 			if err != OK:
 				push_warning("Could not open the settings folder (%d)" % err),
 	)
-	left_row.add_child(open_btn)
+	meta.add_child(open_btn)
 
-	var mid_gap: Control = Control.new()
-	mid_gap.name = "FooterMidGap"
-	mid_gap.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_12), 0.0)
-	_footer_bar.add_child(mid_gap)
-	_footer_bar.move_child(mid_gap, 2)
 
-	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	ok_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+## `path` with the home directory shown as `~`.
+static func tidy_path(path: String) -> String:
+	var home: String = OS.get_environment("HOME")
+	if home.is_empty():
+		home = OS.get_environment("USERPROFILE")
+	home = home.replace("\\", "/").trim_suffix("/")
+	var norm: String = path.replace("\\", "/")
+	if not home.is_empty() and (norm == home or norm.begins_with(home + "/")):
+		return "~" + norm.substr(home.length())
+	return norm
 
-	var right_pad: Control = Control.new()
-	right_pad.name = "FooterRightPad"
-	right_pad.custom_minimum_size = Vector2(float(EvaEditorTheme.SP_24), 0.0)
-	_footer_bar.add_child(right_pad)
+
+## Shortens `text` with an ellipsis in the middle so that it fits `max_w` px of `font`.
+static func middle_ellipsis(text: String, font: Font, font_size: int, max_w: float) -> String:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_w:
+		return text
+	var keep: int = text.length() - 1
+	while keep > 1:
+		var head: int = (keep + 1) / 2
+		var tail: int = keep - head
+		var cand: String = text.left(head) + "…" + text.right(tail)
+		if font.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_w:
+			return cand
+		keep -= 1
+	return "…"
+
+
+func _fit_path_label() -> void:
+	if _path_label == null:
+		return
+	var font: Font = _path_label.get_theme_font("font")
+	var fsize: int = _path_label.get_theme_font_size("font_size")
+	var shown: String = middle_ellipsis(_path_full, font, fsize, _path_label.size.x)
+	if _path_label.text != shown:
+		_path_label.text = shown
 
 
 ## Returns the ordered list of focusable dialog controls in visual top-to-bottom order.
@@ -458,6 +430,7 @@ func get_focus_order() -> Array[Control]:
 		_mcp_autostart,
 		_open_folder_btn,
 		get_ok_button(),
+		_chrome.get_close_button() if _chrome != null else null,
 	]
 	for ctrl: Control in candidates:
 		if ctrl != null:

@@ -27,6 +27,9 @@ const MIN_SCROLL_BODY_H: int = 48
 var min_width: int = 0
 ## Extra cap for the dialog height (0 = only the window limits it).
 var max_height: int = 0
+## Extra cap for the dialog width (0 = only the window limits it); equal to min_width for a
+## fixed-width dialog (spec §15.1 size table).
+var max_width: int = 0
 ## Gap between the dialog and the window edge, in logical px.
 var margin: int = DEFAULT_MARGIN
 var mode: Mode = Mode.FIT_CONTENT
@@ -49,6 +52,7 @@ static func attach(
 	var fitter: EvaDialogFit = EvaDialogFit.new()
 	fitter.name = "DialogFit"
 	fitter.min_width = width
+	fitter.max_width = width if fit_mode == Mode.FIT_CONTENT and width > 0 else 0
 	fitter.mode = fit_mode
 	fitter.scroll_body = scroll
 	fitter.max_height = height_cap
@@ -152,6 +156,8 @@ func _apply_limits() -> Vector2i:
 	var avail: Vector2i = available_size(_dialog, margin)
 	if max_height > 0:
 		avail.y = mini(avail.y, max_height)
+	if max_width > 0:
+		avail.x = mini(avail.x, max_width)
 	# min_size must never exceed max_size, or the window keeps the larger one.
 	_dialog.min_size = Vector2i(mini(min_width, avail.x), 0)
 	_dialog.max_size = avail
@@ -186,9 +192,18 @@ func _watch(node: Node) -> void:
 		_watch(child)
 
 
+## Viewport that embeds `dialog` (a dialog owned by another dialog lives in the main window).
 static func _host_viewport_of(dialog: Window) -> Viewport:
 	var parent: Node = dialog.get_parent()
-	return parent.get_viewport() if parent != null else null
+	var vp: Viewport = parent.get_viewport() if parent != null else null
+	var guard: int = 0
+	while vp != null and not vp.gui_embed_subwindows and vp is Window and guard < 16:
+		guard += 1
+		var up: Node = vp.get_parent()
+		if up == null:
+			break
+		vp = up.get_viewport()
+	return vp
 
 
 static func _host_size(dialog: Window) -> Vector2i:

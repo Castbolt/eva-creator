@@ -14,6 +14,8 @@ const RIGHT_WIDTH_COMPACT: int = 320
 const CANVAS_MIN_WIDTH: int = 360
 const LEFT_MAX_SHARE: float = 0.4
 const RIGHT_MAX_SHARE: float = 0.45
+## FileDialog size before the window cap (spec §15.1 size table).
+const FILE_DIALOG_SIZE: Vector2i = Vector2i(800, 560)
 
 const MENU_NEW: int = 0
 const MENU_OPEN: int = 1
@@ -1847,8 +1849,14 @@ func _make_file_dialog(
 	dlg.filters = PackedStringArray(filters)
 	dlg.title = title_text
 	add_child(dlg)
-	# popup_centered_ratio() picks the size; the rule keeps it inside the window.
+	# 800 x 560 from _popup_file_dialog(); the rule keeps it inside the window (spec §15.1).
+	var _chrome: EvaDialogChrome = EvaDialogChrome.attach(dlg, EvaDialogChrome.FILE_BODY_PAD)
 	var _fit: EvaDialogFit = EvaDialogFit.attach(dlg, 0, EvaDialogFit.Mode.CLAMP_ONLY)
+	# The engine's own sub-dialogs (overwrite, new folder, errors) follow the same chrome.
+	for child: Node in dlg.get_children(true):
+		var sub: AcceptDialog = child as AcceptDialog
+		if sub != null:
+			var _sub_chrome: EvaDialogChrome = EvaDialogChrome.attach_generic(sub)
 	return dlg
 
 
@@ -1857,7 +1865,7 @@ func _popup_file_dialog(dlg: FileDialog, dir_key: String) -> void:
 	var last_dir: String = _settings.get_dir(dir_key)
 	if not last_dir.is_empty() and DirAccess.dir_exists_absolute(last_dir):
 		dlg.current_dir = last_dir
-	dlg.popup_centered_ratio(0.6)
+	dlg.popup_centered(FILE_DIALOG_SIZE)
 
 
 func _remember_dir(dir_key: String, path: String, is_dir: bool) -> void:
