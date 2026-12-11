@@ -1517,6 +1517,7 @@ func _build_layout() -> void:
 	_right_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_tabs.focus_mode = Control.FOCUS_NONE
 	_right_tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
+	_right_tabs.get_tab_bar().custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.TABSTRIP_H))
 	_inner_split.add_child(_right_tabs)
 	var _crt: int = _right_tabs.tab_changed.connect(
 		func(tab: int) -> void:

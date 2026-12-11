@@ -1000,16 +1000,15 @@ func _test_step5_typography_contrast_counters(packed: PackedScene) -> void:
 		"step5: C5 ItemList hover is SURFACE_SELECTED and PopupMenu shortcuts use TEXT_MUTED_SELECTED",
 	)
 
-	# Trigger warnings so IssuesBadge is visible and verified >= 11 px
+	# Trigger warnings so the Issues dot is visible
 	if sp_nd != null:
 		sp_nd.text_en = "E".repeat(EvaGraphValidator.SPEECH_CHAR_LIMIT + 5)
 	var _issues: Array[Dictionary] = ed.run_validation(false)
 	await process_frame
-	var badge_lbl: Label = left.get_issues_badge_label()
+	var issues_dot: Control = left.get_issues_dot()
 	_expect(
-		badge_lbl != null and badge_lbl.get_theme_font_size("font_size") >= 11,
-		"step5: IssuesBadgeLabel font_size >= 11 (got %d)"
-		% (badge_lbl.get_theme_font_size("font_size") if badge_lbl != null else 0),
+		issues_dot != null and issues_dot.visible and issues_dot.size == Vector2(6.0, 6.0),
+		"step5: Issues dot (6 × 6, §15.10 replaces the numeric badge) is visible with warnings",
 	)
 
 	# 4. Zero 10 px (or smaller) labels across entire live editor tree

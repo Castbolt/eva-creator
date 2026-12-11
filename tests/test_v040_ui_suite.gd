@@ -35,6 +35,7 @@ func _run() -> void:
 		await _test_addendum_file_dialog(packed)
 		await _test_addendum_shortcuts(packed)
 		await _test_addendum_left_panel(packed)
+		await _test_addendum_tab_strips(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -609,11 +610,16 @@ func _test_main_editor(packed: PackedScene) -> void:
 	)
 	_expect(
 		w_cnt == 2 and left.get_issues_badge_count() == 2
-		and left.get_issues_badge_label().text == "2" and left_tb.get_tab_tooltip(4).contains("2")
-		and ed.get_status_bar().get_warnings_item().text == "2",
-		"AC 25: 2 warnings reflected in Issues badge (%s), tooltip (%s) and status bar (%s)"
+		and left.get_issues_dot().visible
+		and left.get_issues_dot_color() == EvaEditorTheme.TEXT_WARN
+		and left_tb.get_tab_tooltip(4).contains("2") and ed
+		.get_status_bar()
+		.get_warnings_item()
+		.text
+		== "2",
+		"AC 25: 2 warnings reflected in Issues dot (%s), tooltip (%s) and status bar (%s)"
 		% [
-			left.get_issues_badge_label().text,
+			str(left.get_issues_dot().visible),
 			left_tb.get_tab_tooltip(4),
 			ed.get_status_bar().get_warnings_item().text,
 		],
@@ -1964,3 +1970,48 @@ func tr_n_ru_ok() -> bool:
 		tr_obj != null and tr_obj.get_plural_message("%d issue", "%d issues", 5) == "%d проблем"
 		and tr_obj.get_plural_message("%d issue", "%d issues", 21) == "%d проблема"
 	)
+
+
+## §15.10 (P1-01, P1-06): both tab strips 40 high on the same line; Issues dot replaces the badge.
+func _test_addendum_tab_strips(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("tabs.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	await process_frame
+	await process_frame
+	var left: LeftBrowserPanel = ed.get_left_panel()
+	var ltb: TabBar = left.get_tab_bar()
+	var rtb: TabBar = ed.get_right_tabs().get_tab_bar()
+	_expect(
+		ltb.size.y == 40.0 and rtb.size.y == 40.0 and ltb.global_position.y == rtb.global_position.y
+		and ltb.get_tab_rect(0).size.y == 40.0 and rtb.get_tab_rect(0).size.y == 40.0,
+		"§15.10: tab strips 40 / 40 (%.0f / %.0f) at the same y, tabs fill the strip"
+		% [ltb.size.y, rtb.size.y],
+	)
+	left.set_issues([] as Array[Dictionary])
+	var dot: Control = left.get_issues_dot()
+	var hidden_clean: bool = not dot.visible
+	var issues: Array[Dictionary] = [
+		{
+			"severity": EvaGraphValidator.SEVERITY_ERROR,
+			"episode_id": "",
+			"node_id": "",
+			"code": "X",
+			"message": "x",
+		},
+	]
+	left.set_issues(issues)
+	await process_frame
+	var tab_rect: Rect2 = ltb.get_tab_rect(LeftBrowserPanel.TAB_ISSUES)
+	var icon_rect: Rect2 = Rect2(tab_rect.position + Vector2(11.0, 11.0), Vector2(18.0, 18.0))
+	var dot_rect: Rect2 = Rect2(dot.position, dot.size)
+	_expect(
+		hidden_clean and dot.visible and dot.size == Vector2(6.0, 6.0)
+		and not dot_rect.intersects(icon_rect)
+		and dot_rect.position == tab_rect.position + Vector2(30.0, 8.0)
+		and left.get_issues_dot_color() == EvaEditorTheme.TEXT_ERROR,
+		"§15.10: Issues dot 6 × 6 at tab x 30 / y 8 (%s), clear of the icon, red on errors, hidden at 0"
+		% str(dot_rect),
+	)
+	ed.queue_free()
+	await process_frame

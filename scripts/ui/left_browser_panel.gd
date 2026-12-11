@@ -68,6 +68,8 @@ const ISSUE_MAX_LINES: int = 2
 const ISSUE_ROW_H: int = 28
 const ISSUE_LINE_PITCH: int = 20
 const ISSUE_ICON_GAP: int = 8
+const ISSUES_DOT_PX: int = 6
+const ISSUES_DOT_OFFSET: Vector2 = Vector2(30.0, 8.0)
 
 var _project: StoryProject = null
 var _active_episode_id: String = ""
@@ -75,8 +77,7 @@ var _issues: Array[Dictionary] = []
 var _has_validated: bool = false
 var _issues_badge_count: int = 0
 
-var _issues_badge: PanelContainer = null
-var _issues_badge_lbl: Label = null
+var _issues_dot: _IssuesDot = null
 
 # Per form tab (0…3): list, header count, form band and its controls.
 var _lists: Array[_BrowserItemList] = []
@@ -122,6 +123,22 @@ var _cmd_error_lbl: Label = null
 var _issues_count_lbl: Label = null
 var _issues_summary: Label = null
 var _issues_rows: VBoxContainer = null
+
+
+## Issues status dot (§15.10): 6 × 6 square in TEXT_ERROR / TEXT_WARN on an 8 × 8
+## SURFACE_RAISED outline box, so it stays separate from the tab glyph.
+class _IssuesDot:
+	extends Control
+
+	var dot_color: Color = EvaEditorTheme.TEXT_ERROR
+
+
+	func _draw() -> void:
+		draw_rect(
+			Rect2(Vector2(-1.0, -1.0), size + Vector2(2.0, 2.0)),
+			EvaEditorTheme.SURFACE_RAISED,
+		)
+		draw_rect(Rect2(Vector2.ZERO, size), dot_color)
 
 
 ## ItemList with an optional Mono 12 index slot on the left and right-aligned Mono 12 counters,
@@ -288,9 +305,10 @@ func _ready() -> void:
 		set_tab_title(i, "")
 		set_tab_icon(i, EvaEditorTheme.icon(str(TAB_SPECS[i][0])))
 
-	_build_issues_badge(tb)
-	var _cr: int = resized.connect(_position_issues_badge)
-	var _ctb: int = tb.resized.connect(_position_issues_badge)
+	tb.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.TABSTRIP_H))
+	_build_issues_dot(tb)
+	var _cr: int = resized.connect(_position_issues_dot)
+	var _ctb: int = tb.resized.connect(_position_issues_dot)
 	refresh_texts()
 
 
@@ -343,8 +361,12 @@ func get_issues_badge_count() -> int:
 	return _issues_badge_count
 
 
-func get_issues_badge_label() -> Label:
-	return _issues_badge_lbl
+func get_issues_dot() -> Control:
+	return _issues_dot
+
+
+func get_issues_dot_color() -> Color:
+	return _issues_dot.dot_color if _issues_dot != null else Color.TRANSPARENT
 
 
 func get_list(tab: int) -> ItemList:
@@ -469,25 +491,18 @@ func cancel_create(tab: int) -> void:
 			_refresh_commands()
 
 
-func _build_issues_badge(tb: TabBar) -> void:
-	_issues_badge = PanelContainer.new()
-	_issues_badge.name = "IssuesBadge"
-	_issues_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_issues_badge.visible = false
-	_issues_badge_lbl = Label.new()
-	_issues_badge_lbl.name = "IssuesBadgeLabel"
-	_issues_badge_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_issues_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_issues_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_issues_badge_lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
-	_issues_badge_lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
-	_issues_badge_lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
-	_issues_badge.add_child(_issues_badge_lbl)
-	tb.add_child(_issues_badge)
+func _build_issues_dot(tb: TabBar) -> void:
+	_issues_dot = _IssuesDot.new()
+	_issues_dot.name = "IssuesDot"
+	_issues_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_issues_dot.size = Vector2(float(ISSUES_DOT_PX), float(ISSUES_DOT_PX))
+	_issues_dot.visible = false
+	tb.add_child(_issues_dot)
 
 
-func _position_issues_badge() -> void:
-	if _issues_badge == null or not _issues_badge.visible:
+## In a 40 × 40 tab the 18 px icon box is x 11–29, y 11–29; the dot sits at x 30–36, y 8–14.
+func _position_issues_dot() -> void:
+	if _issues_dot == null:
 		return
 	var tb: TabBar = get_tab_bar()
 	if tb == null or TAB_ISSUES >= tb.tab_count:
@@ -495,12 +510,8 @@ func _position_issues_badge() -> void:
 	var rect: Rect2 = tb.get_tab_rect(TAB_ISSUES)
 	if rect.size.x <= 0.0:
 		return
-	var bsize: Vector2 = _issues_badge.get_combined_minimum_size()
-	_issues_badge.size = bsize
-	_issues_badge.position = Vector2(
-		rect.position.x + rect.size.x - bsize.x - 2.0,
-		rect.position.y + 2.0,
-	)
+	_issues_dot.size = Vector2(float(ISSUES_DOT_PX), float(ISSUES_DOT_PX))
+	_issues_dot.position = rect.position + ISSUES_DOT_OFFSET
 
 
 func _make_page(tab: int) -> VBoxContainer:
@@ -1115,24 +1126,11 @@ func _refresh_issues() -> void:
 		else:
 			tb.set_tab_tooltip(TAB_ISSUES, tr(TAB_TOOLTIPS[TAB_ISSUES]))
 
-	if _issues_badge != null:
-		if _issues_badge_count > 0:
-			var badge_col: Color = EvaEditorTheme.TEXT_ERROR if err_count > 0 else EvaEditorTheme.TEXT_WARN
-			_issues_badge.add_theme_stylebox_override(
-				"panel",
-				EvaEditorTheme.make_flat_box(EvaEditorTheme.SURFACE, badge_col, 1, 0, 4, 0),
-			)
-			_issues_badge_lbl.add_theme_color_override(
-				"font_color",
-				EvaEditorTheme.TEXT_PRIMARY if err_count > 0 else EvaEditorTheme.TEXT_WARN,
-			)
-			_issues_badge_lbl.text = str(_issues_badge_count)
-			_issues_badge.visible = true
-			_position_issues_badge()
-			call_deferred("_position_issues_badge")
-		else:
-			_issues_badge_lbl.text = ""
-			_issues_badge.visible = false
+	if _issues_dot != null:
+		_issues_dot.dot_color = EvaEditorTheme.TEXT_ERROR if err_count > 0 else EvaEditorTheme.TEXT_WARN
+		_issues_dot.visible = _issues_badge_count > 0
+		_issues_dot.queue_redraw()
+		_position_issues_dot()
 
 	var total: int = _issues.size()
 	_issues_count_lbl.text = tr_n("%d issue", "%d issues", total) % total if _has_validated else ""

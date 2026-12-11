@@ -1051,6 +1051,13 @@ static func _add_tabs(theme: Theme) -> void:
 	sel.border_width_bottom = 2
 	var unsel: StyleBoxEmpty = make_empty_box(12, 7)
 	var hov: StyleBoxFlat = make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 12, 7)
+	# §15.10: text tabs fill TABSTRIP_H (40) like the 18 px icon tabs (11 + 18 + 11).
+	var text_h: int = ceili(base_font().get_height(FONT_BODY))
+	var pad_top: int = ceili(float(TABSTRIP_H - text_h) * 0.5)
+	var pad_bottom: int = TABSTRIP_H - text_h - pad_top
+	for sb: StyleBox in [sel, unsel, hov]:
+		sb.content_margin_top = float(pad_top)
+		sb.content_margin_bottom = float(pad_bottom)
 	var tab_ring: StyleBoxFlat = focus_ring(true)
 	for type_name: StringName in [&"TabContainer", &"TabBar"]:
 		theme.set_stylebox("tab_selected", type_name, sel)
@@ -1086,19 +1093,19 @@ static func _add_tabs(theme: Theme) -> void:
 		0,
 		RADIUS_PANEL,
 		11,
-		10,
+		11,
 	)
 	icon_sel.border_color = ACCENT
 	icon_sel.border_width_bottom = 2
 	theme.set_stylebox("tab_selected", VAR_ICON_TABS, icon_sel)
-	theme.set_stylebox("tab_unselected", VAR_ICON_TABS, make_empty_box(11, 10))
+	theme.set_stylebox("tab_unselected", VAR_ICON_TABS, make_empty_box(11, 11))
 	theme.set_stylebox(
 		"tab_hovered",
 		VAR_ICON_TABS,
-		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 11, 10),
+		make_flat_box(BG_HOVER, Color.TRANSPARENT, 0, RADIUS_PANEL, 11, 11),
 	)
 	theme.set_stylebox("tab_focus", VAR_ICON_TABS, tab_ring)
-	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 10))
+	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 11))
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
 	theme.set_stylebox(
 		"panel",
