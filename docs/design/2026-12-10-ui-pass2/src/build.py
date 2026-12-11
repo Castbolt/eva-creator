@@ -7,9 +7,10 @@ Lucide icons from assets/icons (ISC), the app icon from ./assets (approved Bolt 
 No network access is needed.
 
 Usage (from the repository root):
-    python3 docs/design/2026-12-10-ui-pass2/src/build.py [--chromium PATH] [--only NAME] [--set pass2|pass3]
+    python3 docs/design/2026-12-10-ui-pass2/src/build.py [--chromium PATH] [--only NAME] [--set pass2|pass3|040]
 
 --set pass3 renders pass3.pages() into ../mockups-pass3/ (pass 2 output stays for comparison).
+--set 040 renders pass040.pages() (spec §15, addendum 0.4.0) into ../mockups-040/.
 """
 from __future__ import annotations
 
@@ -45,9 +46,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chromium", default=shutil.which("chromium") or "chromium")
     ap.add_argument("--only", default="")
-    ap.add_argument("--set", default="pass2", choices=["pass2", "pass3"])
+    ap.add_argument("--set", default="pass2", choices=["pass2", "pass3", "040"])
     args = ap.parse_args()
-    if args.set == "pass3":
+    if args.set == "040":
+        import pass040
+        mod, out = pass040, HERE.parent / "mockups-040"
+    elif args.set == "pass3":
         import pass3
         mod, out = pass3, OUT3
     else:

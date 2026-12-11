@@ -1,16 +1,19 @@
 # Eva Creator 0.4.x: UI pass 3 (local polish on top of pass 2)
 
+**Release 0.4.0:** §15 *Addendum 0.4.0* is authoritative over §0 and Pass 2. It closes the 2026-12-11 design-review audit; mockups are in [`mockups-040/`](mockups-040/).
+
 **Status:** Pass 3 design ready. This is local polish, not a redesign. Items marked **[approval]** wait for the operator (§13.2). · **Date:** 2026-12-10 · **Target:** editor 0.4.x, launcher 1.2.x
 
 **Input:**
-- Pass 2 of this spec (§1–§17 below; the history is in §19);
+- Pass 2 of this spec (§1–§14 and §16–§18 below; the history is in §20);
 - the operator review of Pass 2, with its checklist and the decisions on A1–A9.
 
 **Pass 3 is authoritative.** Where a Pass 2 paragraph is marked *Superseded by §0.x*, §0 wins.
 
-**Process.** The work moves through four stages: system → mockups → implementation → acceptance. Pass 3 closes the first two. §18 lists what still needs implementation screenshots.
+**Process.** The work moves through four stages: system → mockups → implementation → acceptance. Pass 3 closes the first two. §19 lists what still needs implementation screenshots.
 
 **Mockups:**
+- Addendum 0.4.0: [`mockups-040/`](mockups-040/), PNG at 1:1 logical pixels (`build.py --set 040`);
 - Pass 3: [`mockups-pass3/`](mockups-pass3/), PNG at 1:1 logical pixels;
 - Pass 2: [`mockups/`](mockups/), kept for history.
 
@@ -300,7 +303,7 @@ Mockups 15–18.
 ### 0.10 Bolt Notch in a dock
 Mockup 19. The approved drawings are unchanged: 16 = micro16, 24–32 = small, 48+ = master. On 2×, the drawing is chosen by **device** size.
 
-Real dock and taskbar screenshots are an implementation acceptance item (§18).
+Real dock and taskbar screenshots are an implementation acceptance item (§19).
 
 ---
 
@@ -433,7 +436,7 @@ See mockup 01. Every value below is a `StyleBoxFlat` (`make_flat_box(bg, border,
 | **Toolbar** (`ToolButton` 32, `CanvasToolButton` 28, `InlineToolButton` 28) | transparent, icon #C7C4B9 | fill selected, icon primary | fill pressed | icon #56554E | Toggle on: fill selected + border 1 accent + icon accent_h #83AEA4. Icon 18 (top bar) / 16 (canvas, inline). Square: min size = height. |
 | **Input** (`LineEdit`, `TextEdit`, `SpinBox`) | fill deep, border 1 strong, pad 8 | border text2 | focus: border accent + ring | fill raised, border #2C2C27, text faint | Read-only: fill base, border subtle, text primary. Error: border error, plus a 12 px `circle-x` icon + 12 px error-coloured message below (4 px gap). Mono 12 for IDs. Placeholder text2. |
 | **Select** (`OptionButton`) | field look (fill deep, border strong), chevron 16 `chevron-down` at the right, 8 px from the edge | border text2 | open: border accent, popup on raised with border subtle, rows 28 h, check 16 on the current item | as Input disabled | `fit_to_longest_item = false`, `text_overrun_behavior = ELLIPSIS`, `clip_text = true` |
-| **ToolbarSelect** (`ToolbarSelect`, new) | transparent, icon + caps label + chevron 12 | fill selected | fill pressed | icon disabled | Top-bar interface language (`languages` icon + "EN") |
+| **ToolbarSelect** (`ToolbarSelect`, new) | transparent, icon + caps label + chevron 12 | fill selected | fill pressed | icon disabled | Top-bar interface language (`languages` icon + "EN"). *Superseded by §15.3: scenario language, `scroll-text` icon.* |
 | **Toggle** (`CheckButton`) | track 36×20 radius 2, fill deep, border 1 strong; knob 12×12 square #C7C4B9 on the left (4 px inset) | border text2, knob primary | on: fill #3F635B, border accent, knob primary on the right; on-hover: fill #497269, border accent_h | fill base, border #2C2C27, knob #56554E | State label to the left: Mono 12 "On" / "Off" in text2, 8 px gap. Knob position is the non-colour channel. |
 | **Checkbox** (`CheckBox`) | 16×16 radius 2, fill deep, border 1 strong | border text2 | checked: fill #3F635B, border accent, 12 px `check` glyph primary (stroke 2.5) | border #2C2C27, glyph faint | Label 14 primary, 8 px gap. The label is part of the hit area (default CheckBox). Row min height 28. |
 | **Tab** (`TabBar`/`TabContainer` on a raised 40 px strip) | text2, no fill, pad 0 / 12 | fill selected | selected: text primary + 2 px accent bar at the bottom | text faint | Icon tabs (`IconTabs`) are 40 wide, icon 18. The focus ring goes inside the tab (`expand_margin = 0`, inset 2). |
@@ -552,7 +555,7 @@ See mockups 03–05.
 | Area | Size | Surface | Content |
 |---|---|---|---|
 | Top bar | 44 h, pad 0/8 | raised | menu, file group, undo group, validate/run · centred project title (14 SemiBold) + file name (Mono 12 muted) + unsaved dot · ToolbarSelect language, `Settings` / `Help` as Ghost text buttons |
-| Left panel | min 260 at 1440, min 232 at 1280 | surface; tabs strip raised 40 | icon tabs (episodes, characters, variables, commands, issues) · `EPISODES` caps header 32 h with ghost `+` (28) · list rows 32 h, counter Mono 12 muted at the right · edit form on **base**, 12 pad, labels 12 muted, Apply (Primary) + Destructive icon button |
+| Left panel | min 260 at 1440, min 232 at 1280 | surface; tabs strip raised 40 | icon tabs (episodes, characters, variables, commands, issues) · `EPISODES` caps header 32 h with ghost `+` (28) · list rows 32 h, counter Mono 12 muted at the right · edit form on **base**, 12 pad, labels 12 muted, Apply (Primary) + Destructive icon button *Superseded by §15.9: rows 28, header 36.* |
 | Canvas | fill | deep | floating toolbar on raised (28 buttons, 1 px border subtle, 8 from the top-left), dot grid, minimap bottom-right when on |
 | Right panel | 360 at 1440, 320 at 1280 | surface; tab strip raised 40 | Inspector / Simulator text tabs · type tag + ID (Mono 12) · labels 12 muted with 4 px gap to the field, 12 px between groups · counter Mono 12 (*Pass 3: §0.1 C8*; groups: §0.6) |
 | Status bar | 28 h, pad 0/12 | raised | message 12 muted · right: error and warning counters (icon 14 + Mono 12), MCP state, version Mono 12 |
@@ -843,12 +846,675 @@ Every step is one commit with green tests (`godot --headless --path . --script r
 - RU/EN long labels; UI scale 1.0 / 1.25 / 1.5 / 2.0 (toggle textures stay sharp); keyboard focus visible on every dialog control; disabled states readable; error states have icon + text.
 - Icons at 16/24/32/48 on light and dark backgrounds (mockup 14 is the reference). **P3** Real dock / taskbar / title bar at 1× and 2× (`mockups-pass3/19` is the reference).
 - **P3** Dense graph fixture (30–50 nodes) at 80 % and 40 %, with selected + LIVE + MCP, compared to mockups 16–18.
-- **P3** Run the §18 checklist: every "needs implementation" row gets a screenshot.
+- **P3** Run the §19 checklist: every "needs implementation" row gets a screenshot.
 - Results go to the owner before any rule enters the global brand book.
 
 ---
 
-## 15. Contrast and CVD (Pass 3)
+## 15. Addendum 0.4.0 (authoritative for release 0.4.0)
+
+**Input:** the design-review audit `docs/design-review/2026-12-11-v040-audit/REPORT.md` (verdict REJECT: 3 × P0, 14 × P1, 16 × P2, UX-1…4, B-04, design-system gaps 1–8) and the operator notes from 2026-12-11.
+
+**Mockups:** [`mockups-040/`](mockups-040/) at 1:1 logical pixels. Source: `src/pass040.py`; build with `python3 docs/design/2026-12-10-ui-pass2/src/build.py --set 040`.
+
+| File | Shows | Sections |
+|---|---|---|
+| `01-dialog-anatomy.png` | About EN / RU at 480, × hover + tooltip, × focus, launcher rollback with Cancel focused, Settings capped with the scrollbar inset | §15.1, §15.4 hint, §15.12 setting |
+| `02-minimap-1440.png` | Demo at 1440 × 960: compact minimap 192 × 120, Issues dot, scenario-language select | §15.2, §15.3, §15.10, §15.11 |
+| `03-minimap-sizes-disabled.png` | Minimap at canvas 502 / 726 / 818 / 1298; disabled button + tooltip on a 470 px canvas | §15.2 |
+| `04-empty-new-project-1440.png` | New project: canvas and Inspector empty states | §15.5 |
+| `05-simulator.png` | Simulator idle empty state; running cards, Line row, Actions, Variables | §15.5, §15.6 |
+| `06-file-dialog-1440.png` | Open dialog, EN, over the editor | §15.7 |
+| `07-file-dialog-ru.png` | Save dialog, RU strings, folder creation with tooltip | §15.7 |
+| `08-shortcuts-1440.png` | Shortcuts at 640: groups, key chips, footer Close, capped body | §15.8 |
+| `09-left-panel-tabs-language.png` | Left panel: no selection / edit / create; Issues dot at 4×; Issues rows; scenario language in an RU UI | §15.9, §15.10, §15.3 |
+| `10-first-view-show-on-canvas-1440.png` | First view of the demo at 0.83 with the safe rect; Inspector `Show on canvas` + tooltip | §15.11, §15.12 |
+
+**Precedence.** §15 wins over §0 and Pass 2 wherever they differ, which happens in four places:
+- list row height is 28, not 32 (§7);
+- the ToolbarSelect is the **scenario** language selector, not the interface language (§4);
+- the minimap threshold of 900 px is removed (§7);
+- the Shortcuts dialog is 640 px wide.
+
+**No new colours.** Every value in this section is an existing `EvaEditorTheme` token or a sum of existing spacing tokens. Four layout constants are new, and each is composed from existing values:
+
+| Constant (new, `EvaEditorTheme`) | Value | Composition |
+|---|---|---|
+| `DIALOG_TITLE_H` | 40 | `TABSTRIP_H`: 39 fill + 1 seam |
+| `DIALOG_FOOTER_H` | 56 | `SP_12 + CONTROL_H + SP_12` |
+| `LIST_ROW_H` | 28 | `CONTROL_H_SMALL` |
+| `MIN_LOGICAL_SIZE` | 1056 × 640 | §15.4 |
+
+**How to read the rules.** Every rule is measurable on a screenshot taken at UI scale 1.0, in logical pixels. "Tested by" names the headless check that godot-developer adds to `tests/test_v040_ui_suite.gd`; a check that needs real pixels uses the audit capture script (`docs/design-review/2026-12-11-v040-audit/scripts/audit_capture.gd`).
+
+### 15.1 Dialog anatomy (P0-01, P1-02, P1-14, P2-14, P2-16; gaps 1 and 7)
+
+**Applies to:**
+- Settings, About and Shortcuts;
+- the six FileDialogs: OpenDialog, SaveDialog, ImportCsvDialog, ExportDirDialog, ExportVoiceJobDialog, ImportVoicePackDialog;
+- the generic Accept and Confirmation dialogs of the editor;
+- the launcher rollback dialog (14h), which uses a copy of the helper in `launcher/`.
+
+**Why custom chrome.** The Godot 4.7 embedded window title cannot meet the rule:
+- `Window` has no title-bar stylebox;
+- the close button has only `close` / `close_pressed` icons, with no hover or focus state;
+- the title fill always equals the `embedded_border` fill.
+
+So every dialog above sets `borderless = true` and gets its chrome from one shared helper, `EvaDialogChrome` (`scripts/ui/dialog_chrome.gd`; the launcher copy is `launcher/scripts/launcher_dialog_chrome.gd`). The helper builds this tree:
+
+```
+<Dialog> (Window / AcceptDialog / ConfirmationDialog / FileDialog, borderless = true)
+└─ DialogFrame          PanelContainer   flat: bg SURFACE, border 1 BORDER_STRONG, radius 0, padding 0
+   └─ DialogColumn      VBoxContainer    separation 0
+      ├─ DialogTitleBar PanelContainer   min h DIALOG_TITLE_H (40)
+      │  ├─ DialogTitle        Label      centred
+      │  └─ DialogCloseButton  Button     variation InlineToolButton
+      ├─ DialogBody     MarginContainer  margins 24 / 24 / 24 / 24 (FileDialog: 16, see §15.7)
+      │  └─ (dialog content; ScrollContainer when the height is capped)
+      └─ DialogFooter   PanelContainer   min h DIALOG_FOOTER_H (56)
+         └─ FooterRow   HBoxContainer    separation 8
+            ├─ FooterMeta    (optional; left: path, brand, version)
+            ├─ spacer        SIZE_EXPAND_FILL
+            ├─ Ghost / Cancel button(s)
+            └─ Primary button (rightmost)
+```
+
+The built-in `AcceptDialog` buttons are hidden: `get_ok_button().visible = false`, and for confirmations also `get_cancel_button().visible = false`. Our footer buttons emit the same `confirmed` / `canceled` signals. As a result, Cancel and OK no longer swap per OS. For FileDialog the built-in OK/Cancel are re-parented into `FooterRow` instead, because their enable/disable logic is internal (§15.7).
+
+**Title bar**
+
+| Part | Rule |
+|---|---|
+| Fill | `SURFACE_RAISED`, full width inside the 1 px frame |
+| Seam | 1 px `BG_DEEP` at the bottom of the 40 px; `make_flat_box(SURFACE_RAISED, BG_DEEP, 0)` plus `border_width_bottom = 1` |
+| Title | `bold_font()` (IBM Plex Sans SemiBold) 14, `TEXT_PRIMARY`, horizontally centred in the full title-bar width, vertically centred in the 39 px fill; `text_overrun_behavior = OVERRUN_TRIM_ELLIPSIS`; max width = bar width − 2 × 48 |
+| Close button | `DialogCloseButton`, InlineToolButton 28 × 28, icon `x` 16 (`icon_sized("x", ICON_SIZE_SMALL)`); top offset 6 (centred in 40), right offset 12 from the inner frame edge, so the glyph's right edge is 18 px from the dialog's right edge |
+| Close states | normal: no fill, icon `ICON_NORMAL`; hover: fill `SURFACE_SELECTED`, icon `ICON_HOVER`; pressed: fill `BG_PRESSED`; focus: `focus_ring()` (2 px `ACCENT`, offset 2) |
+| Close tooltip | `Close (Esc)` |
+| Close focus | `FOCUS_ALL`, last in the Tab cycle |
+| Drag | left-drag on `DialogTitleBar` (not on the close button) moves the dialog; the position is clamped so the title bar stays fully inside the host window |
+
+No colour in the close-button box may be `#FFFFFF`.
+
+**Body.** Fill `SURFACE`, padding 24 on every side (FileDialog 16). A capped body scrolls inside `DialogBody`, and the vertical scrollbar sits 4 px inside the frame: the ScrollContainer's right margin is 4, not 0 (P2-14).
+
+**Footer**
+
+| Part | Rule |
+|---|---|
+| Fill | `BG_BASE` (`BG_FOOTER`) with a 1 px `BG_DEEP` seam on top |
+| Height | min 56 |
+| Padding | 0 top/bottom, 24 left/right; buttons vertically centred |
+| Buttons | right-aligned, gap 8; Primary is rightmost with its right edge 24 px from the inner frame; Ghost/Cancel sits to its left; the order is the same on every OS |
+| Button size | min 88 × 32 (`CONTROL_H`) |
+| Meta zone | left; Mono 12 `TEXT_MUTED` for paths (Settings: config path, P2-4), brand line for About; ellipsis on overflow |
+
+**Keys.**
+- Esc means Close / Cancel.
+- Enter means Primary, except in the launcher rollback dialog, where initial focus is on Cancel and Enter activates the focused button.
+- Initial focus goes to the first focusable control in the body; if the body has none, to Primary.
+
+**Size rule (gap 7).**
+- `W = clamp(content_min_w, W_min, W_max)`, then capped to `host_w − 2 × 16`.
+- `H = 40 + body_h + 56`, where `body_h` is the body's combined minimum size measured **after** one layout pass at the final width W. Wait for `await get_tree().process_frame`, then read `DialogBody.get_combined_minimum_size()`. Never measure before the width is applied: that is the cause of P1-02.
+- If `H > host_h − 2 × 16`, then `H = host_h − 32` and the body scrolls.
+- No empty band: `H − 40 − 56 − body_h` must be 0 whenever not capped.
+
+| Dialog | W | H |
+|---|---|---|
+| About | 480 fixed (EN and RU; RU text wraps) | content |
+| Settings | 640 fixed | content, capped |
+| Shortcuts | 640 fixed (P1-11) | content, capped |
+| Launcher rollback | 480 fixed | content |
+| FileDialog (all six) | 800, capped to host − 32 | 560, capped to host − 32 |
+| Generic Accept / Confirmation | 400–560 | content |
+
+**Tested by**
+- For each of the 11 dialogs: `DialogTitleBar` height is 40, `DialogFooter` height is ≥ 56, and `DialogCloseButton.size == Vector2(28, 28)`.
+- `DialogCloseButton` right margin is 12 and its `focus_mode` is `FOCUS_ALL`.
+- Pixel probe (audit capture): title fill = `#272723`, seam row = `#11110F`, no `#FFFFFF` pixel inside the close-button rect.
+- About width is 480 in EN and in RU.
+- At the same locale, Settings height is identical at 1920×1080 and 1440×960 (when neither is capped), and `H − 96 == body_h`.
+- Footer Primary: right edge = dialog width − 1 − 24.
+
+### 15.2 Minimap (P0-03, P1-12, P2-5; gaps 3 and 6)
+
+**Decision:** a compact minimap that works on the reference resolutions. The 900 px threshold (`MINIMAP_MIN_CANVAS_WIDTH`) is removed.
+
+**Size.** Recomputed on every canvas resize, with `cw` = canvas width:
+
+```
+w = clamp(16 × floor(cw / 64), 160, 240)
+h = 4 × floor(w × 5 / 32 + 0.5)        # ≈ w × 0.625, multiple of 4
+minimap_size = Vector2(w, h)
+```
+
+| Canvas width | Minimap |
+|---|---|
+| 502 (min logical window, §15.4) | 160 × 100 |
+| 726 (1280×800, compact panels) | 176 × 112 |
+| 818 (1440×960, default panels) | 192 × 120 |
+| ≥ 960 (1920×1080) | 240 × 152 |
+
+**Placement.** The engine places the minimap 12 px (`SP_12`) from the canvas's right and bottom edges (`MINIMAP_OFFSET`, hard-coded). Accept it.
+
+**Disabled state.** When the canvas is smaller than 480 × 320:
+- `MinimapButton.disabled = true`; the button keeps its toggle state for later but shows the disabled style;
+- the minimap is hidden;
+- the tooltip reads `Minimap needs a canvas at least 480 × 320 px. Widen the window or narrow the side panels.`
+
+Otherwise the tooltip is `Minimap (M)` when off and `Hide minimap (M)` when on. M is a new canvas shortcut, active only when the canvas has focus.
+
+**Style.** These are theme items of `GraphEditMinimap` in `editor_theme.gd`:
+
+| Item | Value |
+|---|---|
+| `panel` | `make_flat_box(SURFACE_RAISED, BORDER_SUBTLE, 1, 0)`, radius 0 |
+| `node` | `make_flat_box(SURFACE, BORDER_ON_RAISED, 1, 0)`. The engine replaces the node fill with the GraphNode panel colour (`SURFACE`); the 1 px `BORDER_ON_RAISED` border (`TEXT_FAINT`, 3.79:1 on raised) is what makes nodes visible |
+| `camera` | `draw_center = false`, border 1 px `ACCENT`, radius 0 |
+| `resizer` | 1 × 1 transparent `ImageTexture` (the resizer is not offered) |
+| `resizer_color` | `Color(0, 0, 0, 0)` |
+| `GraphEdit.minimap_opacity` | 1.0 (the default 0.65 caused the grey, washed-out look) |
+
+Node category colours inside the minimap are not possible with the built-in minimap. They are deferred to 0.5, where they would need a custom minimap.
+
+**One source of truth (P2-5).** Remove the Settings row `Show minimap on wide canvases`, its hint and `MinimapCheck`. The canvas-toolbar toggle is the only control, and it still persists to `canvas/minimap` in `ConfigFile`. The `minimap_changed` signal stays for internal use.
+
+**Tested by**
+- At 1440×960 scale 1.0 with the minimap toggled on: `minimap_enabled == true` and `minimap_size == Vector2(192, 120)`. At 1280×800: 176 × 112.
+- With the canvas forced to 470 px wide: `MinimapButton.disabled == true` and the tooltip equals the string above.
+- Theme: `get_theme_stylebox("panel", "GraphEditMinimap").corner_radius_top_left == 0`, and `minimap_opacity == 1.0`.
+- The Settings dialog has no node named `MinimapCheck`.
+
+### 15.3 Scenario language select (P1-13; gap 4)
+
+`ScenarioLanguageOption` in the top bar selects the **scenario** language (project field `editor_scenario_language`). It drives canvas previews, the simulator and Voice Job export. The **interface** language is set only in Settings → Interface language; there is no duplicate.
+
+| Part | Rule |
+|---|---|
+| Variation | `ToolbarSelect`, height 32, padding 0 / 8, gap 8 |
+| Icon | Lucide `scroll-text` 16 (`ICON_NORMAL`); replaces `languages`, which suggests the interface language |
+| Label | the language code only (`EN`, `RU`): `caps_font()` (IBM Plex Mono Medium 11, letter-spacing +1), `TEXT_PRIMARY`, `auto_translate_mode = DISABLED`; never translated |
+| Chevron | `chevron-down` 12, `ICON_NORMAL` |
+| Popup items | `EN — English`, `RU — Русский` (each language name in its own language) |
+| Tooltip | `Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings.` (`%s` is the full name) |
+
+The simulator's language chip (`[EN]`) is removed from the Line row (§15.6). Where the simulator still shows the language, it uses a neutral tag: 1 px `BORDER_SUBTLE` border, Mono caps 11 `TEXT_MUTED`, no accent.
+
+The 0.5 per-project language list (code, description, order) will reuse this control, so the control is final for 0.4.0.
+
+**Tested by:** `ScenarioLanguageOption` has the icon resource `scroll-text.svg`, the label text is `EN` in an RU UI with an EN scenario, and the font size is 11.
+
+### 15.4 Minimum logical window and UI-scale cap (B-04; gap 8; variant 1)
+
+**Rule.** The logical (post-scale) window is never smaller than `MIN_LOGICAL_SIZE` = 1056 × 640. The effective UI scale is capped so this holds:
+
+```
+static func compute_effective_ui_scale(chosen: float, window_px: Vector2i) -> float:
+    var cap: float = minf(window_px.x / 1056.0, window_px.y / 640.0)
+    return maxf(1.0, floorf(minf(chosen, cap) * 20.0) / 20.0)   # 5 % steps, never below 100 %
+```
+
+`chosen` is the Settings value; Auto resolves through `_auto_ui_scale()` first. `window_px` is `get_window().size`, the physical client size.
+
+The function is re-evaluated:
+- on `get_window().size_changed`, debounced to 1 frame;
+- on a Settings change;
+- at startup.
+
+The result goes to `content_scale_factor`. Headless mode keeps `HEADLESS_LOGICAL_SIZE` and is not capped.
+
+**Window minimum.** `get_window().min_size = Vector2i(1056, 640)` at scale 1.0, which also caps physical shrinking.
+
+**Why 1056 × 640.** At 1056 the compact panels give 1056 − 232 − 320 − 2 = **502** px of canvas. The canvas toolbar measures about 436 px in EN and 472 px in RU; with 8 px margins on both sides, 472 + 16 = 488 ≤ 502. Height: 640 − 44 (top bar) − 28 (status bar) = 568 ≥ 320, so the minimap stays enabled (§15.2).
+
+| Window (physical) | Chosen | Effective | Logical size |
+|---|---|---|---|
+| 1280 × 800 | 150 % | **1.20** | 1067 × 667 |
+| 1440 × 960 | 150 % | **1.35** | 1067 × 711 |
+| 1920 × 1080 | 150 % | 1.50 | 1280 × 720 |
+| 1920 × 1080 | 200 % | 1.65 | 1164 × 655 |
+| 2560 × 1600 | 200 % | 2.00 | 1280 × 800 |
+| 1280 × 800 | 100 % | 1.00 | 1280 × 800 |
+
+**Feedback.** When `effective < chosen`, the Settings hint under UI scale reads `Using %d%%: the window is too small for %d%%.`, in `TEXT_WARN` 12 (example: `Using 120%: the window is too small for 150%.`). Otherwise the existing hint stays.
+
+**Tested by**
+- Unit test of `compute_effective_ui_scale` for the six table rows: exact values, tolerance 0.001.
+- Layout test at the logical size 1056 × 640 in EN and RU: the canvas toolbar's right edge ≤ canvas width − 8; `SnapButton` and `MinimapButton` are visible; no control overlaps the inspector.
+
+### 15.5 Empty states (P1-08, P2-7)
+
+**Shared component.** `EvaEmptyState` (`scripts/ui/empty_state.gd`) is a `CenterContainer` filling the host rect, holding a `VBoxContainer` with max width 360 and every child centred:
+
+| # | Child | Rule | Gap after |
+|---|---|---|---|
+| 1 | Icon (optional) | 32 × 32, `ICON_NORMAL` | 16 |
+| 2 | Title | `FONT_TITLE` 20, line height 28, SemiBold, `TEXT_PRIMARY` | 8 |
+| 3 | Body | 14 / 20, `TEXT_MUTED`, centred, autowrap | 24 |
+| 4 | Actions (optional) | HBox, gap 8; Primary first, then Ghost; height 32 | 16 |
+| 5 | Hint (optional) | 12, `TEXT_MUTED` | — |
+
+`TEXT_FAINT` is not used for the hint: on `SURFACE` it fails AA for 12 px text.
+
+**Canvas** (episode with 0 nodes; drawn over the grid, which stays visible):
+- icon `network`;
+- title `This episode is empty`;
+- body `Add a Start node to begin the story, or open the demo project to look around.`;
+- Primary `Add Start node`, which adds START at the canvas centre and selects it;
+- Ghost `Open demo project`, the existing Help → demo action;
+- hint `Shift+A adds a node at the pointer`.
+
+**Inspector** (nothing selected):
+- icon `mouse-pointer-click` (new, Lucide);
+- title `Nothing selected`;
+- body `Select a node on the canvas to edit it. Double-click a node to zoom to it.`
+
+**Simulator** (idle):
+- icon `play`;
+- title `Not running`;
+- body `Run the scenario to read it line by line and watch variables change.`;
+- Primary `Run from start` (tooltip `Run from start (F5)`).
+
+While idle, the Actions and Variables section headers are hidden.
+
+**Scrollbars (P2-7).** The canvas scrollbars are hidden (`modulate.a = 0` and `mouse_filter = IGNORE`) when the graph has no nodes, or when the content rect plus a `FIT_MARGIN_PX` margin fits inside the canvas at the current zoom.
+
+**Tested by**
+- New project: nodes named `CanvasEmptyState`, `InspectorEmptyState` and `SimulatorEmptyState` are visible, and each title's font size is 20.
+- Pressing `Add Start node` makes the node count 1 and hides `CanvasEmptyState`.
+- The canvas `HScrollBar` / `VScrollBar` are not visible on an empty graph.
+
+### 15.6 Simulator panel (P1-09)
+
+**Cards** (`_append_card`):
+
+| Part | Rule |
+|---|---|
+| Card | bg `BG_BASE`, border 1 `BORDER_SUBTLE`, radius 0, padding 8 / 12 (v / h); gap between cards 8 |
+| Header | 12 SemiBold, `TEXT_MUTED`: the speaker name for speech, `CHOICE` / `SET` / `COMMAND` / `END` as a caps Mono 11 tag for system cards |
+| Header to body | 4 |
+| Body | 14 / 20, `TEXT_PRIMARY`, autowrap |
+| Current card | a 2 px left bar in `BORDER_SIM_ACTIVE` (drawn inside the 1 px border, full card height); this is the only coloured element |
+
+Coloured card borders are removed; the `accent` argument becomes a boolean `is_current`.
+
+**Variables.**
+- Header row: caps Mono 11 `TEXT_MUTED` (`NAME`, `VALUE`).
+- Name and value: Mono 12 `TEXT_PRIMARY`.
+- An empty value shows `(empty)` in `TEXT_MUTED`, never `TEXT_OK`.
+
+**Section headers** (`Actions`, `Variables`) use the `SectionHeader` variation: 16 above, 8 below, and a 1 px `BORDER_SUBTLE` rule under the text.
+
+**Toolbar and Line row.**
+- The simulator toolbar row is 40 high.
+- 4 px below it comes the Line row, 24 high: `Line` (12 `TEXT_MUTED`), gap 8, then the node id (Mono 12 `TEXT_PRIMARY`). No `[EN]` chip (§15.3).
+
+**Auto-scroll.** After a card is appended, wait one frame and scroll so the last card's bottom edge plus 8 px is visible.
+
+**Tested by**
+- After 4 steps of the demo, every card's `StyleBoxFlat.border_color == BORDER_SUBTLE`.
+- Exactly one card has a `CurrentBar` child.
+- The scroll's `get_v_scroll() + page ≥ last_card.bottom + 8`.
+- No label uses `TEXT_OK`.
+
+### 15.7 FileDialog (P1-07)
+
+**Chrome.** §15.1, at 800 × 560. The body padding is 16.
+
+**Features.** These are set in `_make_file_dialog`:
+
+| Property | Value |
+|---|---|
+| `favorites_enabled`, `recent_list_enabled` | false (the empty left column disappears) |
+| `layout_toggle_enabled` | false; `display_mode = DISPLAY_LIST` |
+| `file_filter_toggle_enabled`, `file_sort_options_enabled`, `deleting_enabled` | false |
+| `hidden_files_toggle_enabled` | true |
+| `folder_creation_enabled` | true for SaveDialog, ExportDirDialog and ExportVoiceJobDialog; false for the three open/import dialogs |
+| `overwrite_warning_enabled` | true |
+| `use_native_dialog` | false (see the open question below) |
+
+**Theme** (type `FileDialog`):
+- icons: `folder` → Lucide `folder`; `file` → `file`; `parent_folder` → `arrow-up`; `back_folder` → `chevron-left`; `forward_folder` → `chevron-right`; `reload` → `refresh-cw`; `toggle_hidden` → `eye`; `create_folder` → `folder-plus`. All are 16 px.
+- colours: `folder_icon_color` and `file_icon_color` = `ICON_NORMAL`; `file_disabled_color` = `TEXT_FAINT`.
+
+**Internal controls.**
+- The navigation icon buttons take the `InlineToolButton` variation (28 × 28): walk the dialog's internal `Button` children once after `_ready` and set `theme_type_variation`.
+- The path `LineEdit` uses Mono 12.
+- Field labels are 12 `TEXT_MUTED`.
+
+**File list** (internal `Tree` / `ItemList`):
+- bg `BG_DEEP`, border 1 `BORDER_STRONG`, radius 0;
+- row height 28 (`LIST_ROW_H`);
+- selected row: fill `SURFACE_SELECTED` plus a 2 px `ACCENT` left bar (§15.9);
+- hover: fill `SURFACE_SELECTED`.
+
+**Footer.**
+- Cancel: Ghost. The action button (Open / Save / Select This Folder): Primary, rightmost.
+- The current filter (`OptionButton`) moves to the footer's meta zone on the left, 200 wide.
+
+**Localisation.** Godot translates the dialog's internal strings through the project translation, so add these msgids to `locale/ru.po`:
+
+| EN msgid | RU |
+|---|---|
+| `Path:` | `Путь:` |
+| `Directories & Files:` | `Папки и файлы:` |
+| `File:` | `Файл:` |
+| `Open` | `Открыть` |
+| `Save` | `Сохранить` |
+| `Cancel` | `Отмена` |
+| `OK` | `ОК` |
+| `Select Current Folder` | `Выбрать текущую папку` |
+| `Select This Folder` | `Выбрать эту папку` |
+| `Open a File` | `Открыть файл` |
+| `Open File(s)` | `Открыть файлы` |
+| `Open a Directory` | `Открыть папку` |
+| `Open a File or Directory` | `Открыть файл или папку` |
+| `Save a File` | `Сохранить файл` |
+| `Create Folder` | `Создать папку` |
+| `Create a new folder.` | `Создать новую папку.` |
+| `Name:` | `Имя:` |
+| `Could not create folder.` | `Не удалось создать папку.` |
+| `Refresh files.` | `Обновить список файлов.` |
+| `Toggle the visibility of hidden files.` | `Показать или скрыть скрытые файлы.` |
+| `Go to previous folder.` | `Перейти в предыдущую папку.` |
+| `Go to next folder.` | `Перейти в следующую папку.` |
+| `Go to parent folder.` | `Перейти в родительскую папку.` |
+| `All Files` | `Все файлы` |
+| `All Recognized` | `Все поддерживаемые` |
+| `Invalid extension, or empty filename.` | `Неверное расширение или пустое имя файла.` |
+| `File "%s" already exists.\nDo you want to overwrite it?` | `Файл «%s» уже существует.\nЗаменить его?` |
+| `You don't have permission to access contents of this folder.` | `Нет прав на доступ к содержимому этой папки.` |
+| `Filter:` | `Фильтр:` |
+| `Alert!` | `Внимание!` |
+| `Please Confirm...` | `Подтвердите действие` |
+| `Copy Path` | `Копировать путь` |
+| `Refresh` | `Обновить` |
+| `New Folder...` | `Новая папка…` |
+| `Delete` | `Удалить` |
+
+Wrap the four filter descriptions in `tr()`:
+
+| EN | RU |
+|---|---|
+| Story Project JSON | Проект сценария (JSON) |
+| CSV Scenario | Сценарий CSV |
+| Voice Job JSON | Задание озвучки (JSON) |
+| Voice Pack ZIP | Пакет озвучки (ZIP) |
+
+Also translate the six dialog titles. They already go through `tr()`; check `ru.po` for each one.
+
+**Tested by**
+- For each of the six dialogs: `favorites_enabled == false`, `size == Vector2i(800, 560)` at 1440×960, and `DialogTitleBar` is present.
+- In an RU UI, the dialog contains a visible `Label` with text `Путь:` and no visible control whose text is `Path:`.
+- Pixel probe: the folder icon colour equals `#C7C4B9` (±2).
+
+**Open question.** Using the native XDG portal dialog instead is an operator decision, listed in §15.16. The recommendation for 0.4.0 is the embedded dialog styled as above: it behaves the same on every OS and passes our tests.
+
+### 15.8 Shortcuts dialog and tab shortcuts (P1-11)
+
+**Size.** Width 640 (§15.1); the height follows the content and is capped.
+
+**Body.** Six groups, in this order: `File`, `Edit`, `Canvas`, `Panels`, `Simulator`, `Touchpad`.
+- Group header: caps Mono 11 `TEXT_MUTED`, 16 above (0 for the first group) and 8 below.
+- Row: `GridContainer` with 2 columns; keys column fixed at 232 (the longest row, `Ctrl+Shift+Z / Ctrl+Y`, measures about 216), column gap 24, row min height 28. The action column gets the rest: 640 − 2 − 48 − 232 − 24 = 334.
+- Rows are separated by a 1 px `BORDER_SUBTLE` line drawn under each row; there is no line under a group's last row.
+
+**Key chips.** Each key is a chip:
+- `PanelContainer`, bg `BG_BASE`, border 1 `BORDER_SUBTLE`, radius 0, height 20, padding 0 / 4;
+- text Mono 12 `TEXT_PRIMARY`.
+
+The joiners `+`, `/` and `…` sit between chips as Mono 12 `TEXT_MUTED` with gap 4. `ACCENT` is no longer used for keys.
+
+**Footer.** One Primary button, `Close`, right-aligned per §15.1. Esc and Enter both close.
+
+**Content changes.**
+- `Ctrl+E`: `scenario/ folder…` becomes `Export scenario folder…`.
+- New rows: `Shift+2` = `Zoom to selection` (§15.12); `M` = `Toggle minimap` (§15.2); `Double-click node` = `Zoom to node`.
+- Panels group: `Ctrl+1` `Episodes`, `Ctrl+2` `Actors`, `Ctrl+3` `Variables`, `Ctrl+4` `Commands`, `Ctrl+5` `Issues`. That is one row per tab, replacing the combined row.
+
+**Tab tooltips.** The left icon tabs show `Episodes (Ctrl+1)` … `Issues (Ctrl+5)`, with RU `Эпизоды (Ctrl+1)`, `Актёры (Ctrl+2)`, `Переменные (Ctrl+3)`, `Команды (Ctrl+4)`, `Проблемы (Ctrl+5)`. The Ctrl+1…5 handling already exists in `editor_main.gd`; only the tooltips are new.
+
+**Tested by**
+- `ShortcutsDialog.size.x == 640`.
+- No key `Label` has the `font_color` override `ACCENT`.
+- The `Close` button's parent is `FooterRow`.
+- The rows contain `Shift+2`.
+- `get_tab_tooltip(0) == "Episodes (Ctrl+1)"`.
+
+### 15.9 Left panel lists and forms (P1-04, P1-05, P2-8; gap 5)
+
+**Lists** (`_BrowserItemList`):
+
+| Part | Rule |
+|---|---|
+| Row pitch | 28 (`LIST_ROW_H`), measured as `get_item_rect(i+1).position.y − get_item_rect(i).position.y` |
+| Row inset | 4 left and right inside the panel |
+| Text | 14 `TEXT_PRIMARY`, padding 8 from the row edge (2 px bar + 6), right padding 8 |
+| Hover | fill `SURFACE_SELECTED` |
+| Selected | fill `SURFACE_SELECTED` + 2 px `ACCENT` left bar; text `TEXT_PRIMARY` |
+| Separators | none: `guide_color = Color(0, 0, 0, 0)`; the non-token `#434341` must not appear |
+| Episode index | Mono 12, two digits (`01`), gap 8 before the name; `TEXT_MUTED`, or `TEXT_MUTED_SELECTED` on the selected row |
+| Counters drawn on the right | Mono 12 `TEXT_MUTED` (unchanged) |
+
+**Header** (per tab), 36 high:
+- title: caps Mono 11 `TEXT_PRIMARY`, e.g. `EPISODES`;
+- count: Mono 11 `TEXT_MUTED`, gap 8 after the title;
+- add button `+`: InlineToolButton 28 × 28 at the right, right margin 4, tooltip `New episode` / `New actor` / `New variable` / `New command`.
+
+**Form** (edit the selected item):
+- Shown only when an item is selected, or in create mode. When nothing is selected the form is hidden; the list fills the space.
+- Band: full panel width, bg `BG_BASE`, 1 px `BG_DEEP` seam on top, padding 12.
+- Every field has a visible label above it: 12 `TEXT_MUTED`, 4 to the field, 12 between groups. A placeholder is never the only label.
+- Buttons row (gap 8): Primary `Apply` (min 88) on the left, then the spacer, then `Delete`. Delete is a DestructiveButton, icon-only, 32 × 32, icon `trash-2` 16 in `TEXT_ERROR`, tooltip `Delete episode` (etc.).
+- Create mode, opened by `+`:
+  - band title `New episode` (12 SemiBold `TEXT_PRIMARY`, 8 below);
+  - Primary `Create`, Ghost `Cancel`;
+  - focus goes to the first field;
+  - Esc cancels.
+
+**Issues tab (P2-8).**
+- Rows wrap to at most 2 lines (row height 28 for one line, 48 for two) and use Mono 12 for node ids.
+- The full text is the tooltip.
+- The header count uses `tr_n("%d issue", "%d issues", n)`.
+
+**Tested by**
+- The Episodes list in the demo has row pitch 28.
+- `guide_color.a == 0`.
+- With no selection, `EpisodeForm.visible == false`.
+- With an item selected, each `LineEdit` in the form has a preceding sibling `Label`.
+- `DeleteButton.theme_type_variation == "DestructiveButton"`.
+
+### 15.10 Tab strips and the Issues badge (P1-01, P1-06)
+
+**Strips.** Both the left `IconTabs` strip and the right panel's tab strip are `TABSTRIP_H` = 40 high: a 39 px `SURFACE_RAISED` fill plus a 1 px `BG_DEEP` seam. At 1440×960 scale 1.0 the fills span y 44–82 and the seam sits at y 83 on **both** sides. Set `custom_minimum_size.y = 40` on both TabBars, and make the tab stylebox content margins equal: top 11, bottom 11 for an 18 px icon.
+
+**Issues indicator.** The numeric badge overlay is replaced by a status dot:
+- a 6 × 6 square, radius 0;
+- `TEXT_ERROR` when there is at least one error, otherwise `TEXT_WARN`; hidden when there are no issues;
+- position: 1 px to the right of the 18 px icon box and 2 px above its top. In a 40-wide tab that is x 30–36, y 8–14 within the tab rect, so it never covers the glyph or touches the seam;
+- 1 px `SURFACE_RAISED` outline (a 8 × 8 box behind it), so the dot stays separate from the glyph.
+
+The count appears in the Issues header (§15.9), in the tab tooltip (`Issues (Ctrl+5) · 3 errors, 2 warnings`) and in the status bar.
+
+Colour is not the only channel: the dot is a second signal next to the count in the text.
+
+**Tested by**
+- Both TabBars report `size.y == 40`.
+- `IssuesDot.size == Vector2(6, 6)`.
+- The dot rect does not intersect the icon rect.
+- With 0 issues, the dot is hidden.
+
+### 15.11 First view of a project (P1-10)
+
+This applies when a project or episode is opened, including the demo. A safe rect `S` is the canvas rect minus the floating-toolbar band: `S.top = toolbar.bottom + 8`, with the other edges at the canvas edges.
+
+```
+fit = zoom that frames all nodes in S with FIT_MARGIN_PX (48)
+if fit >= 0.75:
+    zoom = min(fit, FIT_MAX_ZOOM)               # 1.0
+    centre the content rect in S
+else:                                           # long chains: read from the start
+    z1 = (S.width - 64) / right edge (graph units, relative to START.left) of the last card
+         whose left edge is visible at zoom 1.0 with START at S.left + 32
+    zoom = z1 if z1 >= 0.8 else 1.0
+    START.left at S.left + 32
+    vertical: centre the bounding box of the visible cards in S;
+              if it is taller than S, top-align it at S.top + 32
+```
+
+**Demo results.** The demo is a 53-node chain; columns are 340 apart and cards 228 wide.
+
+| Window | Canvas | Zoom | Visible |
+|---|---|---|---|
+| 1440 × 960 | 818 | ≈ 0.83 | 3 full columns |
+| 1920 × 1080 | 1298 | ≈ 0.99 | 4 full columns |
+| 1280 × 800 | 726 | 1.0 | 2 columns + part of the 3rd (from START) |
+
+No card may be cut by the toolbar band, and the graph is never pinned to the top edge with empty space below.
+
+**Limit of the rule.** The demo's `episode_01` is one long linear chain, so even when framed correctly a single row of cards leaves most of the canvas height empty (mockup 10). That is a property of the demo data, not of the camera. The data fix for 0.4.0: re-author the demo so its first screen has at least one CHOICE or BRANCH within the first 4 columns, so the first view shows two rows. This is content work; the camera rule above does not change.
+
+**P0-02** is a behavioural bug, not a design rule. During and after `animate_auto_layout()`, every `EvaGraphNode.scale` must equal `Vector2(zoom, zoom)` in Godot's GraphElement model (`cancel_position_animations()` must not set `Vector2.ONE`).
+
+**Tested by**
+- Opening the demo at 1440 × 960: `zoom` is in [0.8, 0.86]; the START node's on-screen left is S.left + 32 (±2); every node whose rect intersects the canvas is fully below `S.top`.
+- Auto layout at zoom 0.6: after the tween, the node scale equals the zoom (±0.001).
+
+### 15.12 Navigation (UX-1…UX-4)
+
+**Shared camera move.** `focus_on_node(id, zoom_mode)` re-uses `smooth_focus_node()`:
+- the scroll offset is tweened over 320 ms, `TRANS_QUAD`, `EASE_OUT`;
+- the zoom tweens in parallel when it changes;
+- the target centre is the centre of `S` (§15.11), not of the raw canvas;
+- the move can be cancelled: any user pan or zoom input kills the tween.
+
+**UX-1. Double-click a node.** Double-clicking the header or body (not a port, not a text field) selects the node and calls `focus_on_node(id, zoom = max(current, 1.0))`.
+
+**UX-2. Show on canvas.** In the Inspector's node header row (type tag + ID), add `ShowOnCanvasButton` at the right end:
+- InlineToolButton 28 × 28 with icon `crosshair` 16 (new, Lucide);
+- tooltip `Show on canvas (Shift+2)`.
+
+Pressing it runs the same action as the double-click. `Shift+2` with the canvas or inspector focused does the same for the selection.
+
+**UX-3. Simulator step.** After each step (next / back / run start), if the LIVE node's rect is not fully inside `S` inset by 32 px, or it intersects the minimap rect + 8, call `focus_on_node(live_id, zoom = current)`. That is a pan only. The side panels are splits, not overlays, so the canvas rect already excludes them.
+
+**UX-4. Touchpad speed on Wayland.**
+- **Root cause** (Godot 4.7 source): Wayland sends continuous two-finger scroll as `InputEventPanGesture` with a delta in surface pixels. GraphEdit's `ViewPanner` multiplies a pan gesture's delta by `scroll_speed` = 32, so one finger-pixel moves the canvas 32 px. Mouse wheels are unaffected.
+- **Fix:** in `EvaGraphEdit._gui_input`, before the panner sees the event:
+  ```
+  if event is InputEventPanGesture and not event.is_command_or_control_pressed():
+      scroll_offset += event.delta * touchpad_k
+      accept_event()
+  ```
+  Ctrl + pan and pinch keep their zoom behaviour.
+- **Setting:** Settings → Canvas → `Touchpad speed`, an OptionButton with `Auto`, `50 %`, `75 %`, `100 %`, `150 %`. Stored in `ConfigFile` `canvas/touchpad_speed` as 0 (Auto), 0.5, 0.75, 1.0 or 1.5. Auto = 1.0 px per gesture pixel, adjusted only if the operator's hardware check says otherwise.
+- **Hint:** `Two-finger scrolling on a touchpad. Mouse wheels are not affected.`
+- **Acceptance:** the operator checks on NixOS Wayland on the laptop. Xvfb cannot reproduce it.
+
+**Tested by**
+- A synthetic double-click on a node at zoom 0.6 gives zoom ≥ 1.0 after 400 ms, with the node centre within 2 px of the centre of S.
+- `ShowOnCanvasButton` exists with the tooltip above.
+- A simulator step to an off-screen node leaves the node inside S.
+- A synthetic `InputEventPanGesture(delta = (0, 10))` with k = 1.0 changes `scroll_offset.y` by 10 (±0.5).
+
+### 15.13 Port tooltip
+
+`EvaGraphEdit._get_tooltip(at)` returns text for the port under the pointer, using the existing `_update_port_hover` state:
+
+| Port | Tooltip |
+|---|---|
+| Output, free | `Drag to connect` |
+| Output, connected | `Connected to %s · drag to reconnect` (`%s` = target id) |
+| Input, no links | `Drop a wire here` |
+| Input, with links | `%d incoming link(s)` via `tr_n("%d incoming link", "%d incoming links", n)` |
+
+**Timing and style.**
+- The tooltip uses the project tooltip delay (0.5 s) and the standard tooltip style.
+- It is suppressed (`""`) while a connection is being dragged, while panning, and when the node is locked or read-only.
+
+**RU:** `Перетащите, чтобы соединить`, `Связан с %s · перетащите, чтобы переподключить`, `Перетащите связь сюда`, `%d входящая связь` / `%d входящие связи` / `%d входящих связей`.
+
+**Tested by:** `_get_tooltip()` at the centre of a free output port returns `Drag to connect`; during a drag it returns `""`.
+
+### 15.14 P2 decisions (all in 0.4.0)
+
+| # | Defect | Rule |
+|---|---|---|
+| 1 | Canvas toolbar 10 px from the corner | The floating toolbar sits at (8, 8) from the canvas top-left. The engine places the GraphEdit menu panel at (10, 10), so set `get_menu_hbox().get_parent().position = Vector2(8, 8)` after `_ready` and on resize |
+| 2 | Zoom label in Sans | `ZoomLabel`: Mono 12 `TEXT_PRIMARY`, min width 48, centred, `%d %%` |
+| 3 | Absolute path in the status bar | Show the file name only (`story.evaproj.json`); the full path with `~` replacing `$HOME` goes in the tooltip |
+| 4 | Settings footer path not Mono | Mono 12 `TEXT_MUTED` in `FooterMeta`, `~` for `$HOME`, ellipsis in the middle |
+| 5 | Ambiguous RU minimap hint | The row is removed (§15.2) |
+| 6 | Launcher 14a/14i bullets, link colour | Bullets get a hanging indent: the bullet sits in a 12 px column and wrapped lines align to the text, not the bullet. `Release page` is a LinkTextButton in `ACCENT_HOVER`, underline on hover |
+| 7 | Scrollbars on an empty canvas | §15.5 |
+| 8 | Issue text cut off | §15.9 (2 lines + tooltip) |
+| 9 | Hanging `=` with an empty default | Variables list: show `= value` only when the default is not empty |
+| 10 | The demo mixes languages | Data fix in `demo/`: every EN field in English, every RU field in Russian; no UI rule |
+| 11 | Choice option ID field without a label | Label `Option ID` (RU `ID варианта`), 12 `TEXT_MUTED`, 4 above the field |
+| 12 | `ID` label too close under the tag row | 12 between the tag row and the `ID` label |
+| 13 | `■` grey when saved | The unsaved marker is visible only when the project has unsaved changes, in `TEXT_WARN`; when saved it is hidden, not grey |
+| 14 | Settings scrollbar touches the frame | §15.1 (4 px inset) |
+| 15 | Broken icon rhythm in menus | Every PopupMenu item has an icon slot of 16: `Save as…` gets `save` (the same icon as Save), and `Quit` gets `x`. A menu either has icons on all items or on none |
+| 16 | Launcher 14h chrome, centred buttons | §15.1 (launcher copy of `EvaDialogChrome`; buttons right-aligned; Cancel focused) |
+
+**P1-03 (SpinBox arrows outside the field).** Not in the brief, but it is a visible defect. The `SpinBox` up/down icons are drawn inside the `LineEdit` box, 16 wide at the right with a 4 px inset; the field border wraps both. Theme: `SpinBox` `updown` icon 16 × 28 (the up and down chevrons stacked), `field_and_buttons_separator` = 0.
+
+### 15.15 Design-system gaps 5 and 6
+
+- **Gap 5, list row height:** 28 (`LIST_ROW_H`), per §15.9. The 32 in §7 is superseded.
+- **Gap 6, floating-panel border:** `BORDER_SUBTLE`, 1 px, for the canvas toolbar, the minimap and node cards. This matches the code, §7 and the node cards. The `BORDER_STRONG` drawn in mockup 08 is a mockup error. On `SURFACE_RAISED` over the canvas grid, a 1 px subtle border plus the fill difference (`#272723` against grid `#161614`) separates the panel.
+
+### 15.16 Open questions (operator)
+
+| # | To | Question | Recommendation |
+|---|---|---|---|
+| Q1 | [operator-developer] | FileDialog: embedded and styled (§15.7) or the native XDG portal (`use_native_dialog = true`) | **Embedded for 0.4.0.** It looks the same on every OS, it is translated and it is testable headless. The portal would show GTK or KDE chrome that ignores the brand |
+| Q2 | [operator-developer] | Touchpad Auto speed (k = 1.0) | Check it on the laptop after the build; adjust the Auto value if needed |
+| Q3 | [operator-scenarist] | Re-author the demo `episode_01` so a CHOICE or BRANCH appears within the first 4 columns (§15.11) | Yes, in 0.4.0: the demo is the first screen shown in the social-media presentation. Without the change, the first view is correct but mostly empty |
+
+### 15.17 Defect → rule
+
+| Defect | Rule |
+|---|---|
+| P0-01 dialog chrome | §15.1 |
+| P0-02 auto layout scale | §15.11 (behaviour note) |
+| P0-03 dead minimap button | §15.2 |
+| P1-01 tab strips 38 / 33 px | §15.10 |
+| P1-02 Settings height | §15.1 size rule |
+| P1-03 SpinBox arrows | §15.14 note |
+| P1-04 left panel forms | §15.9 |
+| P1-05 left panel lists | §15.9 |
+| P1-06 Issues badge | §15.10 |
+| P1-07 FileDialog | §15.7 (+ §15.1) |
+| P1-08 empty states | §15.5 |
+| P1-09 Simulator | §15.6 |
+| P1-10 first view | §15.11 |
+| P1-11 Shortcuts | §15.8 (+ §15.1) |
+| P1-12 minimap style | §15.2 |
+| P1-13 language select | §15.3 |
+| P1-14 About width | §15.1 size table |
+| P2-1 … P2-16 | §15.14 rows 1–16 |
+| UX-1 double-click | §15.12 |
+| UX-2 show on canvas | §15.12 |
+| UX-3 simulator follow | §15.12 |
+| UX-4 touchpad speed | §15.12 |
+| B-04 / gap 8 UI scale at 150 % | §15.4 |
+| Gap 1 dialog anatomy | §15.1 |
+| Gap 2 screens without rules | §15.5, §15.6, §15.7, §15.8, §15.2, §15.10 |
+| Gap 3 minimap on a narrow canvas | §15.2 |
+| Gap 4 ToolbarSelect meaning | §15.3 |
+| Gap 5 row height | §15.15 |
+| Gap 6 floating border | §15.15 |
+| Gap 7 dialog size rule | §15.1 |
+| Tab shortcuts (deferred in the audit, now in 0.4.0) | §15.8 |
+| Port tooltip (deferred in the audit, now in 0.4.0) | §15.13 |
+
+Not in 0.4.0: the per-project language model (0.5; §15.3 keeps the control compatible), minimap node colours (0.5), the critical tier and LOD.
+
+---
+
+## 16. Contrast and CVD (Pass 3)
 The full table is in [`mockups-pass3/contrast-report.txt`](mockups-pass3/contrast-report.txt). The Pass 2 report in `mockups/` is history.
 
 **Method:**
@@ -909,11 +1575,11 @@ The script exits with 0 unexpected WCAG failures.
 | BRANCH vs SPEECH | deut ΔE 1.5 | glyph + type label |
 | SPEECH vs SET_VAR | gray ΔL* 0.8 | glyph + type label |
 
-**Static pairs only.** Real pixels at UI scale 1.25 / 1.5 / 2.0 are an implementation check (§18).
+**Static pairs only.** Real pixels at UI scale 1.25 / 1.5 / 2.0 are an implementation check (§19).
 
 ---
 
-## 16. Icons and licences
+## 17. Icons and licences
 
 | Asset | Source | Licence | Where |
 |---|---|---|---|
@@ -924,11 +1590,13 @@ The script exits with 0 unexpected WCAG failures.
 | **Pass 3** launcher bundle additions: `info`, `external-link`, `x`, `triangle-alert`, `wifi-off` | Lucide | ISC | already in `assets/icons/` (except `wifi-off`); copy them to `launcher/assets/icons/` and keep `NOTICE.md` in sync |
 | Fonts: IBM Plex Sans (Regular, SemiBold), IBM Plex Mono Medium, Archivo Black | IBM, Omnibus-Type | SIL OFL 1.1 | `assets/fonts/` (unchanged) |
 
+| **0.4.0** UI icons: `scroll-text` (scenario language), `mouse-pointer-click` (Inspector empty state), `crosshair` (Show on canvas), FileDialog `folder`, `file`, `arrow-up`, `chevron-left`, `eye`, `folder-plus` | Lucide 1.90.0 (lucide-static) | ISC | SVGs are in `src/assets/lucide-040/` with `NOTICE.md`; copy them to `assets/icons/` and add the names to `assets/icons/NOTICE.md` |
+
 No generated art is used.
 
 ---
 
-## 17. Strings (EN source → RU, `locale/ru.po`)
+## 18. Strings (EN source → RU, `locale/ru.po`)
 New or changed `msgid`s. Strings that already exist (`Close`, `Copy version info`, `Open folder`, `Saved automatically to user://settings.cfg`, `Off`) are reused.
 
 | msgid (EN) | msgstr (RU) | Where |
@@ -969,17 +1637,48 @@ Launcher (English only, no `.po`): `Launch %s`, `Update to %s` (exists), `Roll b
 - `Offline. Showing the last known release.`, `Release notes are unavailable offline.`;
 - `Roll back to %s?`, `%s will be replaced by %s.`, `Projects and settings are not changed. You can update again at any time.`, `Roll back`, `Cancel`.
 
+**0.4.0 strings (§15):** every new EN string in §15 is quoted with its RU translation next to it (§15.3, §15.4, §15.5, §15.7, §15.8, §15.12, §15.13, §15.14). Strings without an RU form in §15 are translated by godot-developer and checked by design-reviewer. The new ones without RU in the text:
+
+| EN | RU |
+|---|---|
+| `Close (Esc)` | `Закрыть (Esc)` |
+| `Minimap needs a canvas at least 480 × 320 px. Widen the window or narrow the side panels.` | `Для миникарты нужен холст не меньше 480 × 320 px. Расширьте окно или сузьте боковые панели.` |
+| `Minimap (M)` / `Hide minimap (M)` | `Миникарта (M)` / `Скрыть миникарту (M)` |
+| `Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings.` | `Язык сценария: %s\nПревью на холсте, симулятор и экспорт Voice Job. Язык интерфейса — в настройках.` |
+| `Using %d%%: the window is too small for %d%%.` | `Сейчас %d%%: окно слишком маленькое для %d%%.` |
+| `This episode is empty` | `Эпизод пуст` |
+| `Add a Start node to begin the story, or open the demo project to look around.` | `Добавьте узел «Старт», чтобы начать историю, или откройте демо-проект.` |
+| `Add Start node` / `Open demo project` | `Добавить «Старт»` / `Открыть демо-проект` |
+| `Shift+A adds a node at the pointer` | `Shift+A добавляет узел под курсором` |
+| `Nothing selected` | `Ничего не выбрано` |
+| `Select a node on the canvas to edit it. Double-click a node to zoom to it.` | `Выберите узел на холсте, чтобы его изменить. Двойной клик приближает к узлу.` |
+| `Not running` | `Не запущено` |
+| `Run the scenario to read it line by line and watch variables change.` | `Запустите сценарий, чтобы пройти его по репликам и следить за переменными.` |
+| `Run from start` | `Запустить с начала` |
+| `Export scenario folder…` | `Экспорт папки scenario…` |
+| `Zoom to selection` / `Toggle minimap` / `Zoom to node` | `Приблизить к выделенному` / `Миникарта вкл./выкл.` / `Приблизить к узлу` |
+| `File`, `Edit`, `Canvas`, `Panels`, `Simulator`, `Touchpad` | `Файл`, `Правка`, `Холст`, `Панели`, `Симулятор`, `Тачпад` |
+| `New episode` / `New actor` / `New variable` / `New command` | `Новый эпизод` / `Новый актёр` / `Новая переменная` / `Новая команда` |
+| `Create` / `Apply` | `Создать` / `Применить` |
+| `Delete episode` (etc.) | `Удалить эпизод` (и т. д.) |
+| `%d issue` / `%d issues` | `%d проблема` / `%d проблемы` / `%d проблем` |
+| `Issues (Ctrl+5) · %d errors, %d warnings` | `Проблемы (Ctrl+5) · ошибок: %d, предупреждений: %d` |
+| `Show on canvas (Shift+2)` | `Показать на холсте (Shift+2)` |
+| `Touchpad speed` / `Auto` | `Скорость тачпада` / `Авто` |
+| `Two-finger scrolling on a touchpad. Mouse wheels are not affected.` | `Прокрутка двумя пальцами на тачпаде. На колесо мыши не влияет.` |
+| `Option ID` | `ID варианта` |
+
 **Voice Asset Maker (future product, EN):** `Record take`, `Stop recording`, `Recording`, `Microphone disconnected`, `The take was saved up to %s.`, `Retry`, `Choose input…`.
 
 ---
 
-## 18. ACCEPTANCE checklist mapping (operator review, Pass 2 → Pass 3)
+## 19. ACCEPTANCE checklist mapping (operator review, Pass 2 → Pass 3)
 
 The four stages are system → mockups → implementation → acceptance. "Closed by mockup" means the system and the mockups answer the item. Every item still needs implementation screenshots before final acceptance (A9).
 
 | # | Checklist item | Pass 3 status | Evidence | Still needed after implementation |
 |---|---|---|---|---|
-| 1 | WCAG and CVD separated; exceptions justified; hover / error / END re-checked | **Closed by mockup** | `contrast-report.txt`, §15, mockup 01 | Re-run the script if any colour use changes |
+| 1 | WCAG and CVD separated; exceptions justified; hover / error / END re-checked | **Closed by mockup** | `contrast-report.txt`, §16, mockup 01 | Re-run the script if any colour use changes |
 | 2 | Scrollbar and control borders checked on real surfaces | **Partial** | U23–U28, U04 / U05; mockups 01, 07, 12, 14i | Pixels on real surfaces at UI scale 1.0 / 1.25 / 1.5 / 2.0 |
 | 3 | Buttons: default / hover / pressed / focus / disabled / read-only distinct; EN/RU without clipping | **Closed by mockup** | mockup 02, §0.2 | Focus-ring clipping in real `ScrollContainer`s |
 | 4 | Ports: free / connected / hover / drag / invalid, link deletion, hit area; 7 types | **Closed by mockup** (visual); hit-area values **preliminary** | mockups 03, 04, 05, 16–18; §0.4 | Real drag at five zoom levels; final A4 values; the headless hit test (§14 step 2) |
@@ -994,9 +1693,10 @@ The four stages are system → mockups → implementation → acceptance. "Close
 
 ---
 
-## 19. Change history
+## 20. Change history
 
 | Pass | Date | What changed |
 |---|---|---|
 | Pass 2 | 2026-12-10 | Composition and components. D01–D10, the Component Sheet, surface roles, ports, grid C, Settings, About, launcher. Mockups in `mockups/`. |
 | Pass 3 | 2026-12-10 | Local polish after the operator review. Contrast P0 fixes: <ul><li>Primary hover inset;</li><li>error text ivory;</li><li>grabber faint;</li><li>border on raised;</li><li>text2_sel on selected;</li><li>launcher footer base.</li></ul> Also: controlled port graph and hit area at zoom, node state combinations, REC contract, inspector A/B, left panel, MCP states, About link, launcher scenario matrix, grid dot size, dense graph, Bolt Notch dock. Mockups in `mockups-pass3/`. Pass 2 sections keep their text with *superseded* markers; §0 is authoritative. |
+| Addendum 0.4.0 | 2026-12-11 | §15 after the design-review audit (REJECT): dialog anatomy and size rule, compact minimap, scenario-language select, UI-scale cap with 1056 × 640 minimum logical window, empty states, Simulator, FileDialog, Shortcuts, left panel, tab strips and Issues dot, first view, navigation UX-1…4 (Wayland PanGesture ×32 root cause), port tooltip, 16 P2 rules, gaps 5–6. Old §15–§19 renumbered to §16–§20. Mockups in `mockups-040/`. |
