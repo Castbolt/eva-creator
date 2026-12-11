@@ -42,6 +42,8 @@ const HELP_ABOUT: int = 2
 const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["en", "English"], ["ru", "Русский"]]
 ## Voice Job locale per scenario language.
 const VOICE_LOCALES: Dictionary[String, String] = { "ru": "ru-RU", "en": "en-US" }
+## §15.11: frames to wait for the canvas and cards to get laid-out sizes.
+const FIRST_VIEW_MAX_FRAMES: int = 30
 
 ## Settings file; tests point this to a temporary file before the node enters the tree.
 @export var settings_path: String = EvaEditorSettings.DEFAULT_PATH
@@ -72,6 +74,8 @@ var _mcp_error: String = ""
 var _mcp_state: int = EvaSettingsDialog.McpState.OFF
 
 var _camera_tween: Tween = null
+var _first_view_frames_left: int = 0
+var _last_first_view: EvaFirstView = null
 var _layout_tween: Tween = null
 var _last_mouse_pos: Vector2 = Vector2.ZERO
 var _has_mouse_pos: bool = false
@@ -619,6 +623,7 @@ func load_project(project: StoryProject, file_path: String) -> void:
 		_history.reset(_capture_snapshot(tr("Load project")))
 		_update_history_buttons()
 	_set_dirty(false)
+	_schedule_first_view()
 
 
 func switch_active_episode(episode_id: String) -> bool:
@@ -632,6 +637,7 @@ func switch_active_episode(episode_id: String) -> bool:
 	_simulator_panel.set_active_episode(episode_id)
 	_rebuild_graph()
 	_inspector_panel.inspect_node(_project, _get_active_episode(), null)
+	_schedule_first_view()
 	return true
 
 
@@ -726,6 +732,69 @@ func focus_node(episode_id: String, node_id: String) -> void:
 	_select_graph_node(node_id)
 	var center_offset: Vector2 = _calc_focus_offset(gnode)
 	_graph_edit.scroll_offset = center_offset
+
+
+## Canvas rect below the floating toolbar band (spec §15.11 `S`), in GraphEdit local px.
+func get_canvas_safe_rect() -> Rect2:
+	if _graph_edit == null:
+		return Rect2()
+	var top: float = 0.0
+	var menu_panel: Control = _graph_edit.get_menu_hbox().get_parent_control()
+	if menu_panel != null and menu_panel.visible:
+		top = menu_panel.position.y + menu_panel.size.y + float(EvaEditorTheme.SP_8)
+	return Rect2(0.0, top, _graph_edit.size.x, maxf(_graph_edit.size.y - top, 0.0))
+
+
+func get_last_first_view() -> EvaFirstView:
+	return _last_first_view
+
+
+## Frames the active episode once the canvas and the cards have their laid-out sizes.
+func _schedule_first_view() -> void:
+	var already: bool = _first_view_frames_left > 0
+	_first_view_frames_left = FIRST_VIEW_MAX_FRAMES
+	if not already and is_inside_tree():
+		var _c: int = get_tree().process_frame.connect(_try_first_view, CONNECT_ONE_SHOT)
+
+
+func _try_first_view() -> void:
+	if _first_view_frames_left <= 0 or not is_inside_tree():
+		_first_view_frames_left = 0
+		return
+	_first_view_frames_left -= 1
+	var ready_nodes: bool = _graph_edit.size.x > 1.0 and _graph_edit.size.y > 1.0
+	for key_str: String in _graph_nodes.keys():
+		var gn: EvaGraphNode = _graph_nodes[key_str]
+		if gn.size.x <= 0.0:
+			ready_nodes = false
+			break
+	if not ready_nodes and _first_view_frames_left > 0:
+		var _c: int = get_tree().process_frame.connect(_try_first_view, CONNECT_ONE_SHOT)
+		return
+	_first_view_frames_left = 0
+	apply_first_view()
+
+
+## §15.11 first view: START → first convergence after the first CHOICE, zoom >= 0.75,
+## whole cards only, everything below the toolbar band.
+func apply_first_view() -> void:
+	var ep: EpisodeDef = _get_active_episode()
+	if ep == null or _graph_nodes.is_empty():
+		return
+	var rects: Dictionary[String, Rect2] = { }
+	for key_str: String in _graph_nodes.keys():
+		var gn: EvaGraphNode = _graph_nodes[key_str]
+		rects[key_str] = Rect2(gn.position_offset, gn.size)
+	var view: EvaFirstView = EvaFirstView.compute(
+		rects,
+		EvaFirstView.start_node_id(ep),
+		EvaFirstView.target_ids(ep),
+		get_canvas_safe_rect(),
+	)
+	_kill_tween(_camera_tween)
+	_graph_edit.zoom = view.zoom
+	_graph_edit.scroll_offset = view.scroll_offset
+	_last_first_view = view
 
 
 func smooth_focus_node(node_id: String) -> void:

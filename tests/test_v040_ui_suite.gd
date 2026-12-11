@@ -36,6 +36,7 @@ func _run() -> void:
 		await _test_addendum_shortcuts(packed)
 		await _test_addendum_left_panel(packed)
 		await _test_addendum_tab_strips(packed)
+		await _test_addendum_first_view(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -2012,6 +2013,87 @@ func _test_addendum_tab_strips(packed: PackedScene) -> void:
 		and left.get_issues_dot_color() == EvaEditorTheme.TEXT_ERROR,
 		"§15.10: Issues dot 6 × 6 at tab x 30 / y 8 (%s), clear of the icon, red on errors, hidden at 0"
 		% str(dot_rect),
+	)
+	ed.queue_free()
+	await process_frame
+
+
+## §15.11 (P1-10) + amendment: frame START → first convergence after the first CHOICE at
+## zoom >= 0.75, else whole cards from START; nothing under the toolbar band.
+func _test_addendum_first_view(packed: PackedScene) -> void:
+	var demo: StoryProject = StoryProject.load_from_file(EditorMain.SAMPLE_PROJECT_PATH)
+	var ep: EpisodeDef = demo.episodes[0]
+	var targets: Array[String] = EvaFirstView.target_ids(ep)
+	_expect(
+		targets.size() == 10 and targets[0] == "start" and targets.has("s1_reply")
+		and targets.has("s1_reply_c_01") and targets[targets.size() - 1] == "s1_open_03",
+		"§15.11: demo target = START … first convergence s1_open_03 (%s)" % ", ".join(targets),
+	)
+	var rects: Dictionary[String, Rect2] = { }
+	for nd: NodeDef in ep.nodes:
+		rects[nd.id] = Rect2(nd.position, Vector2(228.0, 100.0))
+	var v1440: EvaFirstView = EvaFirstView.compute(
+		rects,
+		"start",
+		targets,
+		Rect2(0.0, 55.0, 818.0, 833.0),
+	)
+	var v1920: EvaFirstView = EvaFirstView.compute(
+		rects,
+		"start",
+		targets,
+		Rect2(0.0, 55.0, 1298.0, 953.0),
+	)
+	var start_x: float = rects["start"].position.x * v1440.zoom - v1440.scroll_offset.x
+	_expect(
+		v1440.zoom >= 0.8 and v1440.zoom <= 0.86
+		and absf(start_x - 32.0) <= 2.0 and v1440.framed_ids.size() == 3,
+		"§15.11: 1440 canvas → zoom %.2f, START at %.0f, %d whole cards"
+		% [v1440.zoom, start_x, v1440.framed_ids.size()],
+	)
+	_expect(
+		v1920.zoom >= 0.75 and v1920.framed_ids.has("s1_reply_c_01")
+		and not v1920.framed_ids.has("s1_open_03"),
+		"§15.11: 1920 canvas → zoom %.2f ≥ 0.75 shows the three reply rows" % v1920.zoom,
+	)
+	var small: Dictionary[String, Rect2] = {
+		"start": Rect2(0.0, 0.0, 228.0, 60.0),
+		"end": Rect2(340.0, 0.0, 228.0, 60.0),
+	}
+	var both: Array[String] = ["start", "end"]
+	var v_small: EvaFirstView = EvaFirstView.compute(
+		small,
+		"start",
+		both,
+		Rect2(0.0, 55.0, 818.0, 833.0),
+	)
+	var centre: Vector2 = Rect2(0.0, 0.0, 568.0, 60.0).get_center() * v_small.zoom
+	centre -= v_small.scroll_offset
+	_expect(
+		v_small.zoom == 1.0 and centre.distance_to(Vector2(409.0, 55.0 + 416.5)) < 1.0,
+		"§15.11: a graph that fits is centred in S at zoom 1.0 (%s)" % str(centre),
+	)
+
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("fv.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	for _i: int in range(6):
+		await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var safe: Rect2 = ed.get_canvas_safe_rect()
+	var cut: Array[String] = []
+	for child: Node in ge.get_children():
+		if not (child is EvaGraphNode):
+			continue
+		var gn: EvaGraphNode = child as EvaGraphNode
+		var r: Rect2 = Rect2(gn.position_offset * ge.zoom - ge.scroll_offset, gn.size * ge.zoom)
+		if r.intersects(Rect2(Vector2.ZERO, ge.size)) and not safe.grow(0.5).encloses(r):
+			cut.append(str(gn.name))
+	_expect(
+		ed.get_last_first_view() != null and ge.zoom >= 0.75
+		and cut.is_empty() and safe.position.y > 0.0,
+		"§15.11: opened demo at zoom %.2f, no card cut or under the toolbar (%s)"
+		% [ge.zoom, ", ".join(cut)],
 	)
 	ed.queue_free()
 	await process_frame
