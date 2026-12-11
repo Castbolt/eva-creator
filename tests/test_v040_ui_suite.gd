@@ -38,6 +38,7 @@ func _run() -> void:
 		await _test_addendum_tab_strips(packed)
 		await _test_addendum_first_view(packed)
 		await _test_addendum_canvas_camera(packed)
+		await _test_addendum_port_tooltip(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -2215,5 +2216,88 @@ func _test_addendum_canvas_camera(packed: PackedScene) -> void:
 	)
 	st.set_touchpad_speed(0.3)
 	_expect(st.get_touchpad_speed() == 0.0, "§15.12: unknown touchpad speeds fall back to Auto")
+	ed.queue_free()
+	await process_frame
+
+
+func _port_local(ge: EvaGraphEdit, gn: EvaGraphNode, is_input: bool, port: int) -> Vector2:
+	var p: Vector2 = (
+		gn.get_input_port_position(port)
+		if is_input
+		else gn.get_output_port_position(port)
+	)
+	return gn.position + p * ge.zoom
+
+
+func _test_addendum_port_tooltip(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("tip.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _demo: bool = ed.load_sample_project()
+	for _i: int in range(6):
+		await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	ge.zoom = 1.0
+	var reply: EvaGraphNode = ed.get_graph_node("s1_reply")
+	ge.scroll_offset = reply.position_offset - Vector2(300.0, 200.0)
+	await process_frame
+	await process_frame
+	var links: Array[Dictionary] = ge.get_connection_list()
+	var out_target: String = ""
+	var incoming: int = 0
+	for c: Dictionary in links:
+		if c["from_node"] == reply.name and c["from_port"] == 0:
+			var to_gn: EvaGraphNode = ge.get_node_or_null(NodePath(str(c["to_node"]))) as EvaGraphNode
+			out_target = to_gn.get_node_id_text()
+		if c["to_node"] == reply.name and c["to_port"] == 0:
+			incoming += 1
+	var out_tip: String = ge._get_tooltip(_port_local(ge, reply, false, 0))
+	_expect(
+		not out_target.is_empty() and out_tip == "Connected to %s · drag to reconnect" % out_target,
+		"§15.13: connected output → '%s'" % out_tip,
+	)
+	var in_tip: String = ge._get_tooltip(_port_local(ge, reply, true, 0))
+	_expect(
+		incoming == 1 and in_tip == "1 incoming link",
+		"§15.13: input with links → '%s'" % in_tip,
+	)
+	var node_tip: String = reply._get_tooltip(reply.get_output_port_position(0) - Vector2(2.0, 0.0))
+	_expect(node_tip == out_tip, "§15.13: the card half of a port shows the same tooltip")
+	_expect(
+		ge._get_tooltip(reply.position + reply.size * 0.5).is_empty(),
+		"§15.13: no port tooltip over the card body",
+	)
+	for c: Dictionary in links:
+		if c["from_node"] == reply.name and c["from_port"] == 0:
+			var to_name: StringName = c["to_node"]
+			var to_port: int = c["to_port"]
+			ge.disconnect_node(reply.name, 0, to_name, to_port)
+	_expect(
+		ge._get_tooltip(_port_local(ge, reply, false, 0)) == "Drag to connect",
+		"§15.13: free output → 'Drag to connect'",
+	)
+	for c: Dictionary in ge.get_connection_list():
+		if c["to_node"] == reply.name:
+			var from_name: StringName = c["from_node"]
+			var from_port: int = c["from_port"]
+			var in_port: int = c["to_port"]
+			ge.disconnect_node(from_name, from_port, reply.name, in_port)
+	_expect(
+		ge._get_tooltip(_port_local(ge, reply, true, 0)) == "Drop a wire here",
+		"§15.13: unlinked input → 'Drop a wire here'",
+	)
+	ge._on_connection_drag_started(reply.name, 0, true)
+	_expect(
+		ge._get_tooltip(_port_local(ge, reply, false, 0)).is_empty(),
+		"§15.13: no port tooltip while a wire is dragged",
+	)
+	ge._on_connection_drag_ended()
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		ge._get_tooltip(_port_local(ge, reply, false, 0)) == "Перетащите, чтобы соединить"
+		and tr_n("%d incoming link", "%d incoming links", 3) % 3 == "3 входящие связи",
+		"§15.13: RU port tooltips and plural forms",
+	)
+	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame

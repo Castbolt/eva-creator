@@ -1242,3 +1242,18 @@ msgstr "Скорость тачпада"
 
 msgid "Two-finger scrolling on a touchpad. Mouse wheels are not affected."
 msgstr "Прокрутка двумя пальцами на тачпаде. На колесо мыши не влияет."
+
+msgid "Drag to connect"
+msgstr "Перетащите, чтобы соединить"
+
+msgid "Connected to %s · drag to reconnect"
+msgstr "Связан с %s · перетащите, чтобы переподключить"
+
+msgid "Drop a wire here"
+msgstr "Перетащите связь сюда"
+
+msgid "%d incoming link"
+msgid_plural "%d incoming links"
+msgstr[0] "%d входящая связь"
+msgstr[1] "%d входящие связи"
+msgstr[2] "%d входящих связей"

@@ -464,6 +464,19 @@ func _ensure_node_id_label(id_text: String) -> void:
 	_elide_node_id()
 
 
+## §15.13: the half of a port that overlaps the card shows the canvas port tooltip.
+func _get_tooltip(at_position: Vector2) -> String:
+	var ge: EvaGraphEdit = get_parent() as EvaGraphEdit
+	if ge != null:
+		var local: Vector2 = ge.get_global_transform().affine_inverse() * (
+			get_global_transform() * at_position
+		)
+		var port_tip: String = ge.port_tooltip_at(local)
+		if not port_tip.is_empty():
+			return port_tip
+	return tooltip_text
+
+
 ## Full node ID shown (possibly elided) in the header.
 func get_node_id_text() -> String:
 	return _node_id_full

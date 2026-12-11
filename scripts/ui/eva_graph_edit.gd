@@ -522,6 +522,38 @@ func find_port_at(local_pos: Vector2) -> PortHit:
 	return null
 
 
+## §15.13 tooltip for the port under `local_pos` (GraphEdit local px); "" when there is
+## no port or while a wire is dragged or the canvas is panned.
+func port_tooltip_at(local_pos: Vector2) -> String:
+	if _drag_active or _space_held or _space_dragging or _hand_dragging:
+		return ""
+	var hit: PortHit = find_port_at(local_pos)
+	if hit == null:
+		return ""
+	var gname: StringName = hit.node.name
+	var links: Array[Dictionary] = get_connection_list()
+	if hit.is_input:
+		var incoming: int = 0
+		for c: Dictionary in links:
+			if c["to_node"] == gname and c["to_port"] == hit.port:
+				incoming += 1
+		if incoming == 0:
+			return tr("Drop a wire here")
+		return tr_n("%d incoming link", "%d incoming links", incoming) % incoming
+	for c: Dictionary in links:
+		if c["from_node"] == gname and c["from_port"] == hit.port:
+			var to_name: StringName = c["to_node"]
+			var target: EvaGraphNode = get_node_or_null(NodePath(to_name)) as EvaGraphNode
+			var target_id: String = target.get_node_id_text() if target != null else str(to_name)
+			return tr("Connected to %s · drag to reconnect") % target_id
+	return tr("Drag to connect")
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	var port_tip: String = port_tooltip_at(at_position)
+	return port_tip if not port_tip.is_empty() else tooltip_text
+
+
 static func _port_hit(gn: EvaGraphNode, is_input: bool, port: int) -> PortHit:
 	var hit: PortHit = PortHit.new()
 	hit.node = gn
