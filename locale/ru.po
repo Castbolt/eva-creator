@@ -378,17 +378,9 @@ msgid "Issues"
 msgstr "Ошибки"
 
 
-msgid "Add episode"
-msgstr "Добавить эпизод"
 
-msgid "Add actor"
-msgstr "Добавить актора"
 
-msgid "Add variable"
-msgstr "Добавить переменную"
 
-msgid "Add command"
-msgstr "Добавить команду"
 
 msgid "Delete episode"
 msgstr "Удалить эпизод"
@@ -405,8 +397,6 @@ msgstr "Удалить команду"
 msgid "Apply"
 msgstr "Применить"
 
-msgid "Episode ID"
-msgstr "ID эпизода"
 
 msgid "Title"
 msgstr "Название"
@@ -414,8 +404,6 @@ msgstr "Название"
 msgid "Episode %d"
 msgstr "Эпизод %d"
 
-msgid "Actor ID (guest_01)"
-msgstr "ID актора (guest_01)"
 
 msgid "Display name"
 msgstr "Имя актора"
@@ -423,17 +411,11 @@ msgstr "Имя актора"
 msgid "Emotions, comma-separated"
 msgstr "Эмоции через запятую"
 
-msgid "Color (#7aa2c4)"
-msgstr "Цвет (#7aa2c4)"
 
-msgid "Variable ID"
-msgstr "ID переменной"
 
 msgid "Default value"
 msgstr "Значение по умолчанию"
 
-msgid "Command ID (select_lens)"
-msgstr "ID команды (select_lens)"
 
 msgid "Description"
 msgstr "Описание"
@@ -1224,3 +1206,30 @@ msgstr "Проблемы (Ctrl+5) · ошибок: %d, предупрежден�
 
 msgid "scenario/ folder…"
 msgstr "Папка scenario/…"
+
+msgid "New episode"
+msgstr "Новый эпизод"
+
+msgid "New actor"
+msgstr "Новый актёр"
+
+msgid "New variable"
+msgstr "Новая переменная"
+
+msgid "New command"
+msgstr "Новая команда"
+
+msgid "Create"
+msgstr "Создать"
+
+msgid "Color"
+msgstr "Цвет"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "%d issue"
+msgid_plural "%d issues"
+msgstr[0] "%d проблема"
+msgstr[1] "%d проблемы"
+msgstr[2] "%d проблем"

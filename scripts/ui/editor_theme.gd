@@ -627,34 +627,23 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	theme.set_stylebox("normal", "TextEdit", input_sb)
 	theme.set_stylebox("read_only", "TextEdit", input_readonly)
 	theme.set_stylebox("panel", "ItemList", make_empty_box(0, 2))
-	theme.set_stylebox(
+	var row_sel: StyleBoxFlat = selected_row_box()
+	for state_name: String in [
 		"selected",
-		"ItemList",
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
-	)
-	theme.set_stylebox(
 		"selected_focus",
-		"ItemList",
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
-	)
+		"hovered_selected",
+		"hovered_selected_focus",
+	]:
+		theme.set_stylebox(state_name, "ItemList", row_sel)
 	theme.set_stylebox(
 		"hovered",
 		"ItemList",
-		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
+		make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, 0),
 	)
-	theme.set_stylebox(
-		"hovered_selected",
-		"ItemList",
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
-	)
-	theme.set_stylebox(
-		"hovered_selected_focus",
-		"ItemList",
-		make_flat_box(BG_SELECTED, Color.TRANSPARENT, 0, RADIUS_CARD),
-	)
+	theme.set_color("guide_color", "ItemList", Color(0.0, 0.0, 0.0, 0.0))
 	theme.set_stylebox("cursor", "ItemList", StyleBoxEmpty.new())
 	theme.set_stylebox("cursor_unfocused", "ItemList", StyleBoxEmpty.new())
-	theme.set_constant("v_separation", "ItemList", 6)
+	theme.set_constant("v_separation", "ItemList", list_row_v_separation())
 	theme.set_constant("icon_margin", "ItemList", 8)
 
 	theme.set_color("font_color", "Label", TEXT_PRIMARY)
@@ -963,11 +952,29 @@ static func _add_panels(theme: Theme) -> void:
 	)
 
 	theme.set_type_variation(VAR_INSET_PANEL, &"PanelContainer")
-	theme.set_stylebox(
-		"panel",
-		VAR_INSET_PANEL,
-		make_flat_box(BG_BASE, BORDER_SUBTLE, 1, RADIUS_PANEL, SP_12, SP_12),
-	)
+	theme.set_stylebox("panel", VAR_INSET_PANEL, form_band_box())
+
+
+## §15.9 form band: BG_BASE, 1 px BG_DEEP seam on top, padding 12.
+static func form_band_box() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_flat_box(BG_BASE, Color.TRANSPARENT, 0, RADIUS_PANEL, SP_12, SP_12)
+	sb.border_color = BG_DEEP
+	sb.border_width_top = 1
+	sb.content_margin_top = float(SP_12 + 1)
+	return sb
+
+
+## Selected list row: SURFACE_SELECTED fill and a 2 px ACCENT bar on the left (§15.9).
+static func selected_row_box() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_flat_box(SURFACE_SELECTED, Color.TRANSPARENT, 0, 0)
+	sb.border_color = ACCENT
+	sb.border_width_left = 2
+	return sb
+
+
+## v_separation that gives LIST_ROW_H (28) rows for 14 px text (§15.9, gap 5).
+static func list_row_v_separation() -> int:
+	return maxi(0, LIST_ROW_H - ceili(base_font().get_height(FONT_BODY)))
 
 
 static func _add_labels(theme: Theme) -> void:
@@ -1093,6 +1100,11 @@ static func _add_tabs(theme: Theme) -> void:
 	theme.set_stylebox("tab_focus", VAR_ICON_TABS, tab_ring)
 	theme.set_stylebox("tab_disabled", VAR_ICON_TABS, make_empty_box(11, 10))
 	theme.set_constant("side_margin", VAR_ICON_TABS, 4)
+	theme.set_stylebox(
+		"panel",
+		VAR_ICON_TABS,
+		make_flat_box(BG_PANEL, Color.TRANSPARENT, 0, RADIUS_PANEL, 0, 0),
+	)
 
 
 ## GraphEditMinimap (spec §15.2): flat, square, nodes outlined so they read on the raised fill.

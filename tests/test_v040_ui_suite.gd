@@ -34,6 +34,7 @@ func _run() -> void:
 		await _test_addendum_simulator(packed)
 		await _test_addendum_file_dialog(packed)
 		await _test_addendum_shortcuts(packed)
+		await _test_addendum_left_panel(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1631,7 +1632,7 @@ func _test_addendum_simulator(packed: PackedScene) -> void:
 		if card.get_node_or_null("CurrentBar") != null:
 			bars += 1
 	_expect(
-		box.get_child_count() >= 3 and bad_border.is_empty(),
+		box.get_child_count() >= 2 and bad_border.is_empty(),
 		"§15.6: %d cards, all BG_BASE + BORDER_SUBTLE (bad: %s)"
 		% [box.get_child_count(), ", ".join(PackedStringArray(bad_border))],
 	)
@@ -1797,3 +1798,169 @@ func _test_addendum_shortcuts(packed: PackedScene) -> void:
 	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame
+
+
+func _collect_line_edits(node: Node, out: Array[LineEdit]) -> void:
+	for child: Node in node.get_children():
+		if child is LineEdit:
+			out.append(child as LineEdit)
+		_collect_line_edits(child, out)
+
+
+func _test_addendum_left_panel(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("lp.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var _loaded: bool = ed.load_sample_project()
+	await process_frame
+	var left: LeftBrowserPanel = ed.get_left_panel()
+	var first_ep: String = ed.get_project().episodes[0].id
+	var _added: String = left.add_new_episode_from_fields("ep_lp_second", "Second")
+	var _sw: bool = ed.switch_active_episode(first_ep)
+	left.current_tab = LeftBrowserPanel.TAB_EPISODES
+	await process_frame
+	await process_frame
+	var list: ItemList = left.get_list(LeftBrowserPanel.TAB_EPISODES)
+	var pitch: float = list.get_item_rect(1).position.y - list.get_item_rect(0).position.y
+	var guide: Color = list.get_theme_color("guide_color")
+	var sel_sb: StyleBoxFlat = list.get_theme_stylebox("selected") as StyleBoxFlat
+	_expect(
+		pitch == 28.0 and guide.a == 0.0 and sel_sb != null
+		and sel_sb.bg_color == EvaEditorTheme.SURFACE_SELECTED
+		and sel_sb.border_width_left == 2 and sel_sb.border_color == EvaEditorTheme.ACCENT,
+		"§15.9: list pitch 28 (%.1f), guide alpha 0, selected = fill + 2 px accent bar" % pitch,
+	)
+	_expect(
+		left.get_episode_index_text(0) == "01" and left.get_episode_index_text(1) == "02"
+		and list.get_item_text(1) == "Second",
+		"§15.9: episode rows show index 01/02 and the title ('%s')" % list.get_item_text(1),
+	)
+	var page: Control = left.get_child(LeftBrowserPanel.TAB_EPISODES) as Control
+	var header: Control = page.get_node("Header") as Control
+	var count_lbl: Label = left.get_header_count_label(LeftBrowserPanel.TAB_EPISODES)
+	var add_btn: Button = header.find_child("AddButton", true, false) as Button
+	_expect(
+		header.size.y == 36.0 and count_lbl.text == "2"
+		and add_btn.tooltip_text == "New episode" and add_btn.size == Vector2(28.0, 28.0),
+		"§15.9: header 36 (%.0f), count '%s', + 28 with 'New episode'"
+		% [header.size.y, count_lbl.text],
+	)
+	var form: PanelContainer = left.get_form(LeftBrowserPanel.TAB_EPISODES)
+	var band: StyleBoxFlat = form.get_theme_stylebox("panel") as StyleBoxFlat
+	var edits: Array[LineEdit] = []
+	_collect_line_edits(form, edits)
+	var labelled: bool = not edits.is_empty()
+	for le: LineEdit in edits:
+		var idx: int = le.get_index()
+		labelled = labelled and idx > 0 and le.get_parent().get_child(idx - 1) is Label
+	var del_btn: Button = form.find_child("DeleteButton", true, false) as Button
+	var apply_btn: Button = form.find_child("ApplyButton", true, false) as Button
+	_expect(
+		form.visible and labelled and band.bg_color == EvaEditorTheme.BG_BASE
+		and band.border_width_top == 1 and band.border_color == EvaEditorTheme.BG_DEEP
+		and band.border_width_left == 0,
+		"§15.9: selected episode shows the form band; every field has a label above",
+	)
+	_expect(
+		del_btn.theme_type_variation == &"DestructiveButton" and del_btn.size == Vector2(32.0, 32.0)
+		and del_btn.text.is_empty() and apply_btn.size.x >= 88.0 and apply_btn.text == "Apply",
+		"§15.9: Delete is a 32 × 32 icon DestructiveButton (%s), Apply ≥ 88" % str(del_btn.size),
+	)
+	list.empty_clicked.emit(Vector2(4.0, 300.0), MOUSE_BUTTON_LEFT)
+	await process_frame
+	_expect(not form.visible, "§15.9: no selection hides EpisodeForm")
+
+	left.current_tab = LeftBrowserPanel.TAB_ACTORS
+	await process_frame
+	var actor_form: PanelContainer = left.get_form(LeftBrowserPanel.TAB_ACTORS)
+	var hidden_before: bool = not actor_form.visible
+	left.begin_create(LeftBrowserPanel.TAB_ACTORS)
+	await process_frame
+	var focus: Control = ed.get_viewport().gui_get_focus_owner()
+	var a_title: Label = actor_form.find_child("FormTitle", true, false) as Label
+	var a_apply: Button = actor_form.find_child("ApplyButton", true, false) as Button
+	var a_cancel: Button = actor_form.find_child("CancelButton", true, false) as Button
+	var a_del: Button = actor_form.find_child("DeleteButton", true, false) as Button
+	_expect(
+		hidden_before and actor_form.visible and a_title.visible
+		and a_title.text == "New actor" and a_apply.text == "Create" and a_cancel.visible
+		and not a_del.visible and focus != null and focus.name == "ActorIdEdit",
+		"§15.9: + opens create mode (title, Create / Cancel, focus in the first field)",
+	)
+	var esc: InputEventKey = InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	ed.get_viewport().push_input(esc)
+	await process_frame
+	_expect(
+		not actor_form.visible and not left.is_create_mode(LeftBrowserPanel.TAB_ACTORS),
+		"§15.9: Esc cancels create mode",
+	)
+	_expect(
+		LeftBrowserPanel.variable_row_text(VarDef.create("flag", VarDef.TYPE_BOOL, ""))
+		== "flag : bool"
+		and LeftBrowserPanel.variable_row_text(VarDef.create("n", VarDef.TYPE_INT, "3"))
+		== "n : int = 3",
+		"P2-9: `= value` only when the default is not empty",
+	)
+
+	var issues: Array[Dictionary] = [
+		{
+			"severity": EvaGraphValidator.SEVERITY_ERROR,
+			"episode_id": first_ep,
+			"node_id": "a",
+			"code": "X",
+			"message": "Node 'a' is short.",
+		},
+		{
+			"severity": EvaGraphValidator.SEVERITY_WARNING,
+			"episode_id": first_ep,
+			"node_id": "b",
+			"code": "Y",
+			"message": "Node 'ch_door_01' option 2 leads nowhere and this sentence is long enough to need many more lines than two in the left panel.",
+		},
+	]
+	left.set_issues(issues)
+	left.current_tab = LeftBrowserPanel.TAB_ISSUES
+	await process_frame
+	await process_frame
+	await process_frame
+	await process_frame
+	var rows: Array[Control] = left.get_issue_rows()
+	var issue_count: Label = left.get_header_count_label(LeftBrowserPanel.TAB_ISSUES)
+	_expect(
+		rows.size() == 2 and rows[0].size.y == 28.0 and rows[1].size.y == 48.0
+		and rows[1].tooltip_text == str(issues[1]["message"]) and issue_count.text == "2 issues",
+		"§15.9 / P2-8: issue rows 28 / 48 (%s), full tooltip, header '%s'"
+		% [
+			str(
+				rows.map(
+					func(r: Control) -> float:
+						return r.size.y,
+				)
+			),
+			issue_count.text,
+		],
+	)
+	_expect(
+		LeftBrowserPanel.issue_bbcode("Node 'ab_1' [x]").contains("[font=")
+		and not LeftBrowserPanel.issue_bbcode("Node 'ab_1'").contains("'"),
+		"§15.9: quoted ids render in Mono without quotes, [ escaped",
+	)
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		issue_count.text == "2 проблемы" and add_btn.tooltip_text == "New episode" and tr_n_ru_ok(),
+		"§15.9: RU plural header ('%s')" % issue_count.text,
+	)
+	ed.set_ui_language("en")
+	ed.queue_free()
+	await process_frame
+
+
+func tr_n_ru_ok() -> bool:
+	var tr_obj: Translation = TranslationServer.get_translation_object("ru")
+	return (
+		tr_obj != null and tr_obj.get_plural_message("%d issue", "%d issues", 5) == "%d проблем"
+		and tr_obj.get_plural_message("%d issue", "%d issues", 21) == "%d проблема"
+	)

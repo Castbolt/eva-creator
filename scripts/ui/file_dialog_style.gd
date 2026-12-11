@@ -123,7 +123,7 @@ static func _style_list(list: ItemList) -> void:
 	)
 	list.add_theme_stylebox_override("panel", panel)
 	list.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var selected: StyleBoxFlat = selected_row_box()
+	var selected: StyleBoxFlat = EvaEditorTheme.selected_row_box()
 	for state_name: String in [
 		"selected",
 		"selected_focus",
@@ -139,22 +139,7 @@ static func _style_list(list: ItemList) -> void:
 	list.fixed_icon_size = Vector2i(LIST_ICON_PX, LIST_ICON_PX)
 	list.add_theme_constant_override("icon_margin", EvaEditorTheme.SP_8)
 	list.add_theme_constant_override("h_separation", EvaEditorTheme.SP_8)
-	var font_h: float = EvaEditorTheme.base_font().get_height(EvaEditorTheme.FONT_BODY)
-	var content_h: int = ceili(maxf(font_h, float(LIST_ICON_PX)))
-	list.add_theme_constant_override("v_separation", maxi(0, EvaEditorTheme.LIST_ROW_H - content_h))
-
-
-## Selected row: SURFACE_SELECTED fill and a 2 px ACCENT bar on the left (§15.9).
-static func selected_row_box() -> StyleBoxFlat:
-	var sb: StyleBoxFlat = EvaEditorTheme.make_flat_box(
-		EvaEditorTheme.SURFACE_SELECTED,
-		Color.TRANSPARENT,
-		0,
-		0,
-	)
-	sb.border_color = EvaEditorTheme.ACCENT
-	sb.border_width_left = 2
-	return sb
+	list.add_theme_constant_override("v_separation", EvaEditorTheme.list_row_v_separation())
 
 
 static func _move_filter_to_footer(filter: OptionButton, chrome: EvaDialogChrome) -> void:
