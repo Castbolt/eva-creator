@@ -212,6 +212,7 @@ func _test_scene(packed: PackedScene) -> void:
 	_expect(missing.is_empty(), "all glyphs in base_font: %s" % ", ".join(missing))
 
 	_test_castbolt_theme(main)
+	_test_release_link(main)
 
 	main.queue_free()
 	await process_frame
@@ -967,3 +968,20 @@ func _scan(text: String, font: Font, missing: Array[String]) -> void:
 			var desc: String = "U+%04X" % code
 			if not missing.has(desc):
 				missing.append(desc)
+
+
+## §15.14 #6: `Release page` is a text link in ACCENT_HOVER, underlined only on hover.
+func _test_release_link(main: LauncherMain) -> void:
+	var link: Button = main.find_child("OpenReleasesButton", true, false) as Button
+	_expect(
+		link != null and link.theme_type_variation == LauncherTheme.VAR_LINK_BUTTON
+		and link.get_theme_color("font_color") == LauncherTheme.ACCENT_HOVER
+		and link.get_theme_stylebox("normal") is StyleBoxEmpty,
+		"§15.14 #6: Release page is a LinkTextButton in ACCENT_HOVER",
+	)
+	if link != null:
+		_expect(
+			link.draw.get_connections().size() > 0
+			and link.mouse_entered.get_connections().size() > 0,
+			"§15.14 #6: Release page redraws an underline on hover",
+		)

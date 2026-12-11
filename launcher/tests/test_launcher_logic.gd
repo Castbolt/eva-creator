@@ -1203,10 +1203,13 @@ func _test_markdown() -> void:
 	_expect(lines.size() == 4, "md: 4 lines (%d)" % lines.size())
 	_expect(lines[0] == "[font_size=26][b]Fixed[/b][/font_size]", "md: heading (%s)" % lines[0])
 	_expect(
-		lines[1] == "• [b]CSV[/b] import of [code][lb]x[rb][/code] keys",
+		lines[1] == "[ul bullet=•][b]CSV[/b] import of [code][lb]x[rb][/code] keys",
 		"md: bold, code (%s)" % lines[1],
 	)
-	_expect(lines[2] == "    • nested [i]item[/i]", "md: nested list, italic (%s)" % lines[2])
+	_expect(
+		lines[2] == "[ul bullet=–]nested [i]item[/i][/ul][/ul]",
+		"md: nested list, italic (%s)" % lines[2],
+	)
 	_expect(
 		lines[3] == "See notes [lb]b[rb]raw[lb]/b[rb]",
 		"md: link text, BBCode escaped (%s)" % lines[3],
@@ -1216,6 +1219,10 @@ func _test_markdown() -> void:
 	label.text = bb
 	_expect(label.get_parsed_text().contains("[b]raw[/b]"), "md: escaped BBCode shown literally")
 	_expect(not label.get_parsed_text().contains("**"), "md: no raw markdown left")
+	_expect(
+		label.get_paragraph_count() == 4,
+		"md: list items do not add blank paragraphs (%d)" % label.get_paragraph_count(),
+	)
 	label.free()
 	_expect(LauncherLogic.markdown_to_bbcode("").is_empty(), "md: empty")
 
@@ -1243,7 +1250,10 @@ func _test_strip_leading_heading() -> void:
 		"strip heading: H3 is not treated as the release title",
 	)
 	var bb: String = LauncherLogic.markdown_to_bbcode("# What's new in v0.4.0\n- **A**")
-	_expect(bb == "• [b]A[/b]", "strip heading: applied before BBCode conversion (%s)" % bb)
+	_expect(
+		bb == "[ul bullet=•][b]A[/b][/ul]",
+		"strip heading: applied before BBCode conversion (%s)" % bb,
+	)
 
 
 ## UI spec §0.8: scenario -> footer hierarchy for every applicable row (critical deferred to 0.5).

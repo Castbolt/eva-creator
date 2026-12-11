@@ -103,6 +103,8 @@ const VAR_TOOL_BUTTON: StringName = &"ToolButton"
 const VAR_PRIMARY_BUTTON: StringName = &"PrimaryButton"
 const VAR_ACCENT_OUTLINE: StringName = &"AccentOutlineButton"
 const VAR_GHOST_BUTTON: StringName = &"GhostButton"
+## Text link (ACCENT_HOVER, underlined on hover by `LauncherTheme.underline_on_hover`).
+const VAR_LINK_BUTTON: StringName = &"LinkTextButton"
 const VAR_DESTRUCTIVE_BUTTON: StringName = &"DestructiveButton"
 const VAR_SECTION_HEADER: StringName = &"SectionHeader"
 
@@ -584,6 +586,25 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	built.set_color("icon_hover_color", VAR_GHOST_BUTTON, ICON_HOVER)
 	built.set_color("icon_disabled_color", VAR_GHOST_BUTTON, ICON_DISABLED)
 
+	built.set_type_variation(VAR_LINK_BUTTON, &"Button")
+	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		built.set_stylebox(state_name, VAR_LINK_BUTTON, make_empty_box(2, 2))
+	built.set_stylebox("focus", VAR_LINK_BUTTON, ring)
+	for color_name: String in [
+		"font_color",
+		"font_hover_color",
+		"font_pressed_color",
+		"font_hover_pressed_color",
+		"font_focus_color",
+		"icon_normal_color",
+		"icon_hover_color",
+		"icon_pressed_color",
+		"icon_focus_color",
+	]:
+		built.set_color(color_name, VAR_LINK_BUTTON, ACCENT_HOVER)
+	built.set_color("font_disabled_color", VAR_LINK_BUTTON, TEXT_FAINT)
+	built.set_color("icon_disabled_color", VAR_LINK_BUTTON, ICON_DISABLED)
+
 	built.set_type_variation(VAR_DESTRUCTIVE_BUTTON, &"Button")
 	built.set_stylebox(
 		"normal",
@@ -726,3 +747,36 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	built.set_font_size("font_size", "TooltipLabel", FONT_SIZE_SMALL)
 	built.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
 	return built
+
+
+## Draws a 1 px underline under a link button's text while the pointer is over it.
+static func underline_on_hover(button: Button) -> void:
+	var redraw: Callable = button.queue_redraw
+	var _ce: int = button.mouse_entered.connect(redraw)
+	var _cx: int = button.mouse_exited.connect(redraw)
+	var _cd: int = button.draw.connect(_draw_link_underline.bind(button))
+
+
+static func _draw_link_underline(button: Button) -> void:
+	if not button.is_hovered() or button.disabled:
+		return
+	var font: Font = button.get_theme_font("font")
+	var font_size: int = button.get_theme_font_size("font_size")
+	var text_size: Vector2 = font.get_string_size(
+		button.tr(button.text),
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1.0,
+		font_size,
+	)
+	var text_w: float = text_size.x
+	var box: StyleBox = button.get_theme_stylebox("normal")
+	var left: float = box.get_margin(SIDE_LEFT)
+	var baseline: float = (
+		(button.size.y - font.get_height(font_size)) * 0.5 + font.get_ascent(font_size) + 2.0
+	)
+	button.draw_line(
+		Vector2(left, baseline),
+		Vector2(left + text_w, baseline),
+		button.get_theme_color("font_hover_color"),
+		1.0,
+	)

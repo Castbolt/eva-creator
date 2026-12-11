@@ -1096,7 +1096,8 @@ func _build_launcher_notice(parent: VBoxContainer) -> void:
 	var notice_button: Button = _add_button(row, "OpenReleasesButton", "Release page")
 	notice_button.icon = LauncherTheme.icon("external-link")
 	notice_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	notice_button.theme_type_variation = LauncherTheme.VAR_GHOST_BUTTON
+	notice_button.theme_type_variation = LauncherTheme.VAR_LINK_BUTTON
+	LauncherTheme.underline_on_hover(notice_button)
 	notice_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var _c2: int = notice_button.pressed.connect(_on_open_releases_page)
 

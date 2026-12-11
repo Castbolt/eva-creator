@@ -34,6 +34,8 @@ const BOM_CODE: int = 0xFEFF
 const SHA256_HEX_LENGTH: int = 64
 const RUNNER_BASENAME: String = "eva-creator"
 const OFFLINE_MESSAGE: String = "No internet connection or GitHub is unreachable. You can still launch the installed version."
+## Release-notes bullet per list level (top level, nested).
+const LIST_BULLETS: Array[String] = ["•", "–"]
 const WHATS_NEW_HEADING_PREFIXES: PackedStringArray = ["what's new", "what’s new"]
 
 # --- Releases -------------------------------------------------------------------------------
@@ -343,6 +345,7 @@ static func markdown_to_bbcode(markdown: String) -> String:
 	var code_mark: String = String.chr(1)
 	var open_mark: String = String.chr(2)
 	var lines: PackedStringArray = PackedStringArray()
+	var open_lists: int = 0
 	var source: String = strip_leading_heading(strip_bom(markdown))
 	for raw_line: String in source.replace("\r", "").split("\n"):
 		var line: String = raw_line.replace("[", open_mark).replace("]", "[rb]").replace(
@@ -362,13 +365,28 @@ static func markdown_to_bbcode(markdown: String) -> String:
 				line = line.substr(0, at) + "[code]%s[/code]" % kept + line.substr(at + 1)
 		var heading_match: RegExMatch = heading.search(line)
 		var bullet_match: RegExMatch = bullet.search(line)
-		if heading_match != null:
-			var size: int = 26 if heading_match.get_string(1).length() <= 2 else 22
-			line = "[font_size=%d][b]%s[/b][/font_size]" % [size, heading_match.get_string(2)]
-		elif bullet_match != null:
-			var depth: int = floori(bullet_match.get_string(1).length() / 2.0)
-			line = "%s• %s" % ["    ".repeat(depth), bullet_match.get_string(2)]
+		if bullet_match != null:
+			# §15.14 #6: consecutive items form one [ul] per level, so the bullet hangs and
+			# wrapped lines align to the text. A level deeper than the next one is clamped.
+			var depth: int = mini(floori(bullet_match.get_string(1).length() / 2.0), open_lists)
+			if depth + 1 < open_lists and not lines.is_empty():
+				lines[lines.size() - 1] += "[/ul]".repeat(open_lists - depth - 1)
+				open_lists = depth + 1
+			var opener: String = ""
+			if open_lists < depth + 1:
+				opener = "[ul bullet=%s]" % (LIST_BULLETS[mini(depth, LIST_BULLETS.size() - 1)])
+				open_lists = depth + 1
+			line = opener + bullet_match.get_string(2)
+		else:
+			if open_lists > 0 and not lines.is_empty():
+				lines[lines.size() - 1] += "[/ul]".repeat(open_lists)
+			open_lists = 0
+			if heading_match != null:
+				var size: int = 26 if heading_match.get_string(1).length() <= 2 else 22
+				line = "[font_size=%d][b]%s[/b][/font_size]" % [size, heading_match.get_string(2)]
 		var _added: bool = lines.append(line)
+	if open_lists > 0 and not lines.is_empty():
+		lines[lines.size() - 1] += "[/ul]".repeat(open_lists)
 	return "\n".join(lines).strip_edges()
 
 # --- Install decisions ----------------------------------------------------------------------
