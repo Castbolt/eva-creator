@@ -20,6 +20,7 @@ var _title: Label = null
 var _body: Label = null
 var _actions: HBoxContainer = null
 var _hint: Label = null
+var _host: Control = null
 
 
 static func create(
@@ -76,7 +77,6 @@ func _build(icon_name: String, title: String, body: String) -> void:
 	_column.custom_minimum_size = Vector2(MAX_W, 0.0)
 	_column.add_theme_constant_override("separation", 0)
 	add_child(_column)
-	var _cr: int = resized.connect(_fit_column)
 
 	_icon_rect = TextureRect.new()
 	_icon_rect.name = "Icon"
@@ -116,9 +116,34 @@ func _build(icon_name: String, title: String, body: String) -> void:
 	_refresh_gaps()
 
 
-## The column is 360 wide at most and keeps a 16 px side margin in narrow hosts.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PARENTED:
+		_host = _find_width_host()
+		if _host != null:
+			var _cr: int = _host.resized.connect(_fit_column)
+	elif what == NOTIFICATION_UNPARENTED:
+		if _host != null and _host.resized.is_connected(_fit_column):
+			_host.resized.disconnect(_fit_column)
+		_host = null
+
+
+## The control whose width does not depend on this one: the nearest ScrollContainer (its child
+## grows with our minimum width), otherwise the parent.
+func _find_width_host() -> Control:
+	var node: Node = get_parent()
+	while node != null:
+		if node is ScrollContainer:
+			return node as Control
+		node = node.get_parent()
+	return get_parent_control()
+
+
+## The column is 360 wide at most and keeps a 16 px side margin in narrow hosts. The width
+## comes from the host, never from this container, so the host can always shrink.
 func _fit_column() -> void:
-	var avail: float = size.x - 2.0 * float(EvaEditorTheme.SP_16)
+	if _host == null:
+		return
+	var avail: float = _host.size.x - 2.0 * float(EvaEditorTheme.SP_16)
 	_column.custom_minimum_size.x = clampf(avail, 0.0, MAX_W)
 
 

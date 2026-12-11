@@ -32,6 +32,7 @@ func _run() -> void:
 		await _test_addendum_ui_scale_cap(packed)
 		await _test_addendum_empty_states(packed)
 		await _test_addendum_simulator(packed)
+		await _test_addendum_file_dialog(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1669,3 +1670,76 @@ func _collect_colored_labels(node: Node, color: Color, out: Array[String]) -> vo
 			):
 				out.append(lbl.text)
 		_collect_colored_labels(child, color, out)
+
+
+## §15.7 (P1-07): embedded FileDialog features, theme, list rows and RU strings.
+func _test_addendum_file_dialog(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("fd.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	var dialogs: Dictionary[String, FileDialog] = ed.get_file_dialogs()
+	var bad: Array[String] = []
+	for key: String in dialogs:
+		var fd: FileDialog = dialogs[key]
+		var creates: bool = EditorMain.FOLDER_CREATION_DIALOGS.has(String(fd.name))
+		if (
+			fd.favorites_enabled or fd.recent_list_enabled or fd.layout_toggle_enabled
+			or fd.display_mode != FileDialog.DISPLAY_LIST or fd.file_filter_toggle_enabled
+			or fd.file_sort_options_enabled or fd.deleting_enabled
+			or not fd.hidden_files_toggle_enabled or fd.folder_creation_enabled != creates
+			or not fd.overwrite_warning_enabled or fd.use_native_dialog
+		):
+			bad.append("%s features" % fd.name)
+		if fd.find_child("DialogTitleBar", true, false) == null:
+			bad.append("%s title bar" % fd.name)
+		var meta: HBoxContainer = EvaDialogChrome.of(fd).get_footer_meta()
+		var has_filter: bool = false
+		for c: Node in meta.get_children():
+			if c is OptionButton and (c as OptionButton).custom_minimum_size.x == 200.0:
+				has_filter = true
+		if not has_filter and not fd.filters.is_empty():
+			bad.append("%s filter not in footer" % fd.name)
+	_expect(bad.is_empty(), "§15.7: six FileDialogs (%s)" % ", ".join(PackedStringArray(bad)))
+	var th: Theme = ed.theme
+	_expect(
+		th.get_color("folder_icon_color", "FileDialog") == EvaEditorTheme.ICON_NORMAL
+		and th.get_color("file_icon_color", "FileDialog") == EvaEditorTheme.ICON_NORMAL
+		and th.get_icon("folder", "FileDialog").get_width() == 16,
+		"§15.7: FileDialog icons are Lucide 16 px in ICON_NORMAL",
+	)
+
+	ed.set_ui_language("ru")
+	await process_frame
+	var open_fd: FileDialog = dialogs[dialogs.keys()[0]]
+	open_fd.popup_centered(EditorMain.FILE_DIALOG_SIZE)
+	await process_frame
+	await process_frame
+	var ru_path: bool = false
+	var en_path: bool = false
+	var stack: Array[Node] = [open_fd]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for child: Node in cur.get_children(true):
+			stack.append(child)
+			var lbl: Label = child as Label
+			if lbl != null and lbl.is_visible_in_tree():
+				var shown: String = lbl.atr(lbl.text) if lbl.can_auto_translate() else lbl.text
+				ru_path = ru_path or shown == "Путь:"
+				en_path = en_path or shown == "Path:"
+	var list: ItemList = null
+	stack = [open_fd]
+	while not stack.is_empty():
+		var cur2: Node = stack.pop_back()
+		for child: Node in cur2.get_children(true):
+			stack.append(child)
+			if child is ItemList and (child as ItemList).is_visible_in_tree():
+				list = child as ItemList
+	_expect(ru_path and not en_path, "§15.7: RU FileDialog shows 'Путь:' and no 'Path:'")
+	var row_h: float = list.get_item_rect(0).size.y if list != null and list.item_count > 0 else 0.0
+	_expect(
+		list != null and absf(row_h - float(EvaEditorTheme.LIST_ROW_H)) <= 1.0,
+		"§15.7: file list rows are %d high (%.1f)" % [EvaEditorTheme.LIST_ROW_H, row_h],
+	)
+	open_fd.hide()
+	ed.set_ui_language("en")
+	ed.queue_free()
+	await process_frame

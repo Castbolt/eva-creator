@@ -1073,3 +1073,117 @@ msgstr "Запустить с начала (F5)"
 
 msgid "Line"
 msgstr "Реплика"
+
+msgid "Path:"
+msgstr "Путь:"
+
+msgid "Directories & Files:"
+msgstr "Папки и файлы:"
+
+msgid "File:"
+msgstr "Файл:"
+
+msgid "Open"
+msgstr "Открыть"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "OK"
+msgstr "ОК"
+
+msgid "Select Current Folder"
+msgstr "Выбрать текущую папку"
+
+msgid "Select This Folder"
+msgstr "Выбрать эту папку"
+
+msgid "Open a File"
+msgstr "Открыть файл"
+
+msgid "Open File(s)"
+msgstr "Открыть файлы"
+
+msgid "Open a Directory"
+msgstr "Открыть папку"
+
+msgid "Open a File or Directory"
+msgstr "Открыть файл или папку"
+
+msgid "Save a File"
+msgstr "Сохранить файл"
+
+msgid "Create Folder"
+msgstr "Создать папку"
+
+msgid "Create a new folder."
+msgstr "Создать новую папку."
+
+msgid "Name:"
+msgstr "Имя:"
+
+msgid "Could not create folder."
+msgstr "Не удалось создать папку."
+
+msgid "Refresh files."
+msgstr "Обновить список файлов."
+
+msgid "Toggle the visibility of hidden files."
+msgstr "Показать или скрыть скрытые файлы."
+
+msgid "Go to previous folder."
+msgstr "Перейти в предыдущую папку."
+
+msgid "Go to next folder."
+msgstr "Перейти в следующую папку."
+
+msgid "Go to parent folder."
+msgstr "Перейти в родительскую папку."
+
+msgid "All Files"
+msgstr "Все файлы"
+
+msgid "All Recognized"
+msgstr "Все поддерживаемые"
+
+msgid "Invalid extension, or empty filename."
+msgstr "Неверное расширение или пустое имя файла."
+
+msgid "File \"%s\" already exists.\nDo you want to overwrite it?"
+msgstr "Файл «%s» уже существует.\nЗаменить его?"
+
+msgid "You don't have permission to access contents of this folder."
+msgstr "Нет прав на доступ к содержимому этой папки."
+
+msgid "Filter:"
+msgstr "Фильтр:"
+
+msgid "Alert!"
+msgstr "Внимание!"
+
+msgid "Please Confirm..."
+msgstr "Подтвердите действие"
+
+msgid "Copy Path"
+msgstr "Копировать путь"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "New Folder..."
+msgstr "Новая папка…"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Story Project JSON"
+msgstr "Проект сценария (JSON)"
+
+msgid "CSV Scenario"
+msgstr "Сценарий CSV"
+
+msgid "Voice Job JSON"
+msgstr "Задание озвучки (JSON)"
+
+msgid "Voice Pack ZIP"
+msgstr "Пакет озвучки (ZIP)"

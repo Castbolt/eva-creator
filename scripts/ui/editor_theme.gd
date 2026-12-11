@@ -1147,6 +1147,7 @@ static func _add_graph(theme: Theme) -> void:
 	)
 	theme.set_icon("zoom_reset", "GraphEdit", empty_reset)
 	_add_minimap(theme)
+	EvaFileDialogStyle.add_theme_items(theme)
 	theme.set_constant("port_hotzone_inner_extent", "GraphEdit", 12)
 	theme.set_constant("port_hotzone_outer_extent", "GraphEdit", 16)
 	theme.set_constant("connection_hover_thickness", "GraphEdit", 0)

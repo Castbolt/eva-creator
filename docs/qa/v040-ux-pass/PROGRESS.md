@@ -17,7 +17,8 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | P1-13 scenario language select: `scroll-text`, code in Mono caps 11, autonym items, new tooltip | §15.3 | eb60ce2 | done (simulator chip: see Simulator row) |
 | B-04 / gap 8: `MIN_LOGICAL_SIZE` 1056 × 640 window minimum, UI-scale cap in 5 % steps (resize debounced 1 frame), Settings hint in `TEXT_WARN` 12 | §15.4 | e602a00 | done |
 | P1-08, P2-7: `EvaEmptyState` for canvas (Add Start node at the centre / Open demo / Shift+A hint), Inspector and idle Simulator; canvas scrollbars hidden on an empty or fitting graph; New project = one empty episode | §15.5 | 981d25b | done |
-| P1-09: neutral simulator cards (BG_BASE, 1 px subtle border, 8/12, gap 8), one 2 px current bar, caps Mono system tags, SET cards, Line row 24 + toolbar 40, no `[EN]` chip, 2-column Mono variables with muted `(empty)`, section headers with a rule, auto-scroll last card + 8 | §15.6 | (next) | done |
+| P1-09: neutral simulator cards (BG_BASE, 1 px subtle border, 8/12, gap 8), one 2 px current bar, caps Mono system tags, SET cards, Line row 24 + toolbar 40, no `[EN]` chip, 2-column Mono variables with muted `(empty)`, section headers with a rule, auto-scroll last card + 8 | §15.6 | a5d8f68 | done |
+| P1-07: FileDialog features (no favorites / recent / layout / sort / delete, list mode, hidden toggle, folder creation only for Save / exports), Lucide 16 icons in `ICON_NORMAL`, nav buttons 28, path Mono 12, field labels 12 muted, list `BG_DEEP` + `BORDER_STRONG`, rows 28, selected bar, filter in the footer (200), 39 RU msgids, translated filter names | §15.7 | (next) | done |
 
 ## Deviations
 
@@ -36,3 +37,7 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | §15.6 section headers | `SectionHeader` variation | SemiBold 16 `TEXT_PRIMARY` + 1 px rule, 16 above / 8 below | The `SectionHeader` variation is caps Mono 11 (left panel); mockup 05 shows `Actions` / `Variables` as SemiBold 16 |
 | §15.6 status line | Not specified | The old status label is replaced by the Line row; start errors and empty choices become `WARNING` cards | No second status line in mockup 05 |
 | §15.6 toolbar | Mockup 05: play / back / forward / restart | Restart / back / next / auto-voice kept | No new run actions in §15.6; the auto-voice toggle is an existing feature |
+| §15.7 file sizes | Mockup 06 shows a size column (`24 KB`) | No size column | Godot 4.7 `FileDialog` list mode has no size column or API for one |
+| §15.7 filter label | `Story Project JSON` | `Проект сценария (JSON) (*.story.json)`, ellipsised at 200 px with the full text in the tooltip | Godot appends the pattern to the filter name; there is no option to hide it |
+| §15.7 path history menu | Not in mockup 06 | The engine path drop-down next to the path field is hidden | Mockup shows only the path field |
+| §15.7 pixel probe | Folder icon pixel `#C7C4B9` ±2 | Headless test checks the theme colour and 16 px icon size; the pixel is checked on the Xvfb frames (`shots/`) | Headless rendering has no pixels |

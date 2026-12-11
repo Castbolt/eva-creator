@@ -16,6 +16,11 @@ const LEFT_MAX_SHARE: float = 0.4
 const RIGHT_MAX_SHARE: float = 0.45
 ## FileDialog size before the window cap (spec §15.1 size table).
 const FILE_DIALOG_SIZE: Vector2i = Vector2i(800, 560)
+const FOLDER_CREATION_DIALOGS: Array[String] = [
+	"SaveDialog",
+	"ExportDirDialog",
+	"ExportVoiceJobDialog",
+]
 
 const MENU_NEW: int = 0
 const MENU_OPEN: int = 1
@@ -109,6 +114,7 @@ var _settings_dialog: EvaSettingsDialog = null
 var _about_dialog: EvaAboutDialog = null
 var _shortcuts_dialog: EvaShortcutsDialog = null
 var _ui_scale_pending: bool = false
+var _file_dialog_filters: Dictionary[String, Array] = { }
 
 
 func _ready() -> void:
@@ -447,6 +453,16 @@ func refresh_texts() -> void:
 	_update_mcp_ui()
 	_graph_edit.refresh_texts()
 	_status_bar.refresh_texts()
+	for dlg: FileDialog in [
+		_open_dialog,
+		_save_dialog,
+		_import_csv_dialog,
+		_export_dir_dialog,
+		_export_voice_job_dialog,
+		_import_voice_pack_dialog,
+	]:
+		if dlg != null:
+			_apply_file_dialog_filters(dlg)
 	if _project != null:
 		_inspector_panel.refresh()
 		_left_panel.refresh_all()
@@ -1909,11 +1925,13 @@ func _make_file_dialog(
 	dlg.name = node_name
 	dlg.file_mode = mode
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
-	dlg.filters = PackedStringArray(filters)
+	_file_dialog_filters[node_name] = filters
 	dlg.title = title_text
 	add_child(dlg)
 	# 800 x 560 from _popup_file_dialog(); the rule keeps it inside the window (spec §15.1).
-	var _chrome: EvaDialogChrome = EvaDialogChrome.attach(dlg, EvaDialogChrome.FILE_BODY_PAD)
+	var chrome: EvaDialogChrome = EvaDialogChrome.attach(dlg, EvaDialogChrome.FILE_BODY_PAD)
+	EvaFileDialogStyle.apply(dlg, chrome, FOLDER_CREATION_DIALOGS.has(node_name))
+	_apply_file_dialog_filters(dlg)
 	var _fit: EvaDialogFit = EvaDialogFit.attach(dlg, 0, EvaDialogFit.Mode.CLAMP_ONLY)
 	# The engine's own sub-dialogs (overwrite, new folder, errors) follow the same chrome.
 	for child: Node in dlg.get_children(true):
@@ -1921,6 +1939,20 @@ func _make_file_dialog(
 		if sub != null:
 			var _sub_chrome: EvaDialogChrome = EvaDialogChrome.attach_generic(sub)
 	return dlg
+
+
+## Filter descriptions go through tr() (spec §15.7); re-applied on a UI language change.
+func _apply_file_dialog_filters(dlg: FileDialog) -> void:
+	var translated: Array[String] = []
+	var specs: Array[String] = []
+	if _file_dialog_filters.has(String(dlg.name)):
+		specs.assign(_file_dialog_filters[String(dlg.name)])
+	for spec: String in specs:
+		var parts: PackedStringArray = spec.split(";", true, 1)
+		var pattern: String = parts[0].strip_edges()
+		var desc: String = parts[1].strip_edges() if parts.size() > 1 else ""
+		translated.append("%s ; %s" % [pattern, tr(desc)] if not desc.is_empty() else pattern)
+	dlg.filters = PackedStringArray(translated)
 
 
 ## Opens a FileDialog in the folder it used last time (per dialog, stored in settings).
