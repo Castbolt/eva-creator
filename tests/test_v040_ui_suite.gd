@@ -28,6 +28,7 @@ func _run() -> void:
 		await _test_addendum_dialog_chrome(packed)
 		await _test_addendum_auto_layout_zoom(packed)
 		await _test_addendum_minimap(packed)
+		await _test_addendum_scenario_language(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -246,8 +247,7 @@ func _test_main_editor(packed: PackedScene) -> void:
 	# D-05 regression: ScenarioLanguageOption keeps a non-null icon after selection.
 	var lang_opt: OptionButton = ed.get_scenario_language_option()
 	_expect(
-		lang_opt != null and lang_opt.selected >= 0
-		and lang_opt.get_item_icon(lang_opt.selected) != null,
+		lang_opt != null and lang_opt.selected >= 0 and lang_opt.icon != null,
 		"D-05: ScenarioLanguageOption has non-null icon on selected item",
 	)
 	ed.apply_layout_for_size(Vector2(1280.0, 800.0))
@@ -1415,5 +1415,43 @@ func _test_addendum_minimap(packed: PackedScene) -> void:
 		ed.get_settings_dialog().find_child("MinimapCheck", true, false) == null,
 		"P2-5: Settings has no MinimapCheck; the toolbar toggle is the only control",
 	)
+	ed.queue_free()
+	await process_frame
+
+
+## §15.3: the top-bar select is the scenario language: scroll-text icon, code in Mono caps 11,
+## autonyms in the popup, never translated.
+func _test_addendum_scenario_language(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("scen_lang.cfg"))
+	ed.set_ui_language("ru")
+	ed.set_scenario_language("en")
+	await process_frame
+	var opt: OptionButton = ed.get_scenario_language_option()
+	var icon_img: Image = opt.icon.get_image() if opt.icon != null else null
+	var want_img: Image = EvaEditorTheme \
+			.icon_sized("scroll-text", EvaEditorTheme.ICON_SIZE_SMALL) \
+			.get_image()
+	_expect(
+		icon_img != null and want_img != null and icon_img.get_data() == want_img.get_data(),
+		"§15.3: ScenarioLanguageOption icon is scroll-text",
+	)
+	_expect(
+		opt.text == "EN" and opt.get_theme_font_size("font_size") == 11
+		and opt.get_theme_font("font") == EvaEditorTheme.caps_font()
+		and opt.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED,
+		"§15.3: label 'EN' in Mono caps 11 in an RU UI with an EN scenario (got '%s')" % opt.text,
+	)
+	var items: Array[String] = []
+	for i: int in range(opt.item_count):
+		items.append(opt.get_item_text(i))
+	_expect(
+		items == ["EN — English", "RU — Русский"],
+		"§15.3: popup items are autonyms (%s)" % str(items),
+	)
+	_expect(
+		opt.tooltip_text.begins_with("Язык сценария: English\n"),
+		"§15.3: RU tooltip names the scenario language (got '%s')" % opt.tooltip_text.left(40),
+	)
+	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame

@@ -80,17 +80,8 @@ msgstr "Запустить симулятор с начала"
 msgid "Scenario language"
 msgstr "Язык сценария"
 
-msgid "Scenario language — canvas preview, simulator and Voice Job export"
-msgstr "Язык сценария — превью на холсте, симулятор и экспорт Voice Job"
-
 msgid "Scenario language (change it in the top bar)"
 msgstr "Язык сценария (меняется в верхней панели)"
-
-msgid "RU — Russian"
-msgstr "RU — русский"
-
-msgid "EN — English"
-msgstr "EN — английский"
 
 msgid "Settings"
 msgstr "Настройки"
@@ -1064,3 +1055,6 @@ msgstr "Миникарта (M)"
 
 msgid "Hide minimap (M)"
 msgstr "Скрыть миникарту (M)"
+
+msgid "Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings."
+msgstr "Язык сценария: %s\nПревью на холсте, симулятор и экспорт Voice Job. Язык интерфейса — в настройках."

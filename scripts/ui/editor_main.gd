@@ -32,7 +32,9 @@ const HELP_SHORTCUTS: int = 1
 const HELP_ABOUT: int = 2
 
 ## Scenario-language picker items: code, msgid of the item label.
-const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["ru", "RU — Russian"], ["en", "EN — English"]]
+## Scenario languages: [code, autonym]. Popup items read "EN — English", each name in its own
+## language and never translated (spec §15.3).
+const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["en", "English"], ["ru", "Русский"]]
 ## Voice Job locale per scenario language.
 const VOICE_LOCALES: Dictionary[String, String] = { "ru": "ru-RU", "en": "en-US" }
 
@@ -438,11 +440,6 @@ func refresh_texts() -> void:
 		return
 	_btn_settings.text = tr("Settings")
 	_help_menu.text = tr("Help")
-	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
-		_lang_opt.set_item_text(i, tr(str(SCENARIO_LANGUAGE_ITEMS[i][1])))
-	_lang_opt.tooltip_text = tr(
-		"Scenario language — canvas preview, simulator and Voice Job export"
-	)
 	_update_history_buttons()
 	_sync_language_picker()
 	_refresh_doc_title()
@@ -1590,18 +1587,19 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_lang_opt = OptionButton.new()
 	_lang_opt.name = "ScenarioLanguageOption"
 	_lang_opt.theme_type_variation = EvaEditorTheme.VAR_TOOLBAR_SELECT
-	var lang_icon: Texture2D = EvaEditorTheme.icon_sized(
-		"languages",
-		EvaEditorTheme.ICON_SIZE_SMALL,
-	)
-	_lang_opt.icon = lang_icon
+	# Icon scroll-text (set in _sync_language_picker): scenario language, not the interface (§15.3).
 	_lang_opt.focus_mode = Control.FOCUS_NONE
 	_lang_opt.fit_to_longest_item = false
+	# The code label and the autonyms in the popup are never translated.
+	_lang_opt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_lang_opt.add_theme_font_override("font", EvaEditorTheme.caps_font())
+	_lang_opt.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 	_lang_opt.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
 	_lang_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
-		_lang_opt.add_icon_item(lang_icon, str(SCENARIO_LANGUAGE_ITEMS[i][1]), i)
-		_lang_opt.set_item_metadata(i, str(SCENARIO_LANGUAGE_ITEMS[i][0]))
+		var code: String = str(SCENARIO_LANGUAGE_ITEMS[i][0])
+		_lang_opt.add_item("%s — %s" % [code.to_upper(), str(SCENARIO_LANGUAGE_ITEMS[i][1])], i)
+		_lang_opt.set_item_metadata(i, code)
 	var _cl: int = _lang_opt.item_selected.connect(_on_scenario_language_selected)
 	row.add_child(_lang_opt)
 	row.add_child(_make_top_separator())
@@ -1993,7 +1991,15 @@ func _sync_language_picker() -> void:
 	for i: int in range(_lang_opt.item_count):
 		if str(_lang_opt.get_item_metadata(i)) == lang:
 			_lang_opt.select(i)
+			_lang_opt.tooltip_text = (
+				tr(
+					"Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings."
+				)
+				% str(SCENARIO_LANGUAGE_ITEMS[i][1])
+			)
 	_lang_opt.text = lang.to_upper()
+	# select() copies the item icon (none) to the button; the select keeps scroll-text (D-05).
+	_lang_opt.icon = EvaEditorTheme.icon_sized("scroll-text", EvaEditorTheme.ICON_SIZE_SMALL)
 
 
 func _on_scenario_language_selected(index: int) -> void:
