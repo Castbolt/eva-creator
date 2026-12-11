@@ -15,7 +15,8 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | P0-02 auto layout keeps node scale = zoom (no `scale = ONE` in `cancel_position_animations`) | §15.11 note | 40104e8 | done |
 | P0-03, P1-12, P2-5: minimap 160–240 px by canvas width, disabled below 480 × 320 with the reason, flat `GraphEditMinimap` theme, opacity 1.0, M shortcut, Settings row removed | §15.2 | 7a327c7 | done |
 | P1-13 scenario language select: `scroll-text`, code in Mono caps 11, autonym items, new tooltip | §15.3 | eb60ce2 | done (simulator chip: see Simulator row) |
-| B-04 / gap 8: `MIN_LOGICAL_SIZE` 1056 × 640 window minimum, UI-scale cap in 5 % steps (resize debounced 1 frame), Settings hint in `TEXT_WARN` 12 | §15.4 | (next) | done |
+| B-04 / gap 8: `MIN_LOGICAL_SIZE` 1056 × 640 window minimum, UI-scale cap in 5 % steps (resize debounced 1 frame), Settings hint in `TEXT_WARN` 12 | §15.4 | e602a00 | done |
+| P1-08, P2-7: `EvaEmptyState` for canvas (Add Start node at the centre / Open demo / Shift+A hint), Inspector and idle Simulator; canvas scrollbars hidden on an empty or fitting graph; New project = one empty episode | §15.5 | (next) | done |
 
 ## Deviations
 
@@ -28,3 +29,6 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | Headless FileDialog size | 800 × 560 | Headless DisplayServer reports a tiny usable screen, so `Window.popup()` shrinks the FileDialog to content in tests | On X11 (Xvfb capture) it opens at 800 × 560; tests check the rule on the laid-out frame |
 | `minimap_changed` signal | "stays for internal use" | Removed with the Settings row | Nothing emitted it any more; an unused signal is dead code (project standard). Persistence still goes through `EvaGraphEdit.minimap_toggled` → `canvas/minimap` |
 | Minimap resizer | Not offered | Transparent 1 × 1 icon, colour `#0000`; the engine still accepts a corner drag | `GraphEditMinimap` has no API to turn the resizer off; the next canvas resize restores the computed size |
+| §15.5 empty-state buttons | Not stated | `FOCUS_NONE` like every editor panel button | Editor rule M-07 (keyboard stays on the canvas); dialogs keep full focus |
+| §15.5 idle Simulator | Only the section headers are hidden | Toolbar, Line row, transcript and Variables are hidden too, as in mockup 05 | The mockup shows only the empty state; `Run from start` replaces Restart while idle |
+| New project content | Mockup 04: Episode 1 with 0 nodes | `StoryProject.create_blank`: starter actors + one empty episode named in the UI language; `create_starter` (3 nodes) is kept for tests and fixtures | Needed for the §15.5 test "New project shows CanvasEmptyState" |

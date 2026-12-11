@@ -39,6 +39,16 @@ static func create_starter(p_name: String = "New Story") -> StoryProject:
 	return proj
 
 
+## A new project for the editor: the starter actors and one empty episode, named in `ui_lang`.
+static func create_blank(p_name: String, ui_lang: String) -> StoryProject:
+	var proj: StoryProject = create_starter(p_name)
+	var ep: EpisodeDef = proj.episodes[0]
+	ep.nodes.clear()
+	ep.connections.clear()
+	ep.title = "Эпизод 1" if ui_lang == "ru" else "Episode 1"
+	return proj
+
+
 func get_actor(actor_id: String) -> ActorDef:
 	for a: ActorDef in actors:
 		if a.id == actor_id:

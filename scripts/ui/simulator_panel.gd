@@ -26,6 +26,10 @@ var _actions_box: VBoxContainer = null
 var _vars_grid: GridContainer = null
 var _btn_next: Button = null
 var _btn_back: Button = null
+var _ctrl_bar: HBoxContainer = null
+var _empty_state: EvaEmptyState = null
+var _run_btn: Button = null
+var _idle: bool = true
 
 
 func _ready() -> void:
@@ -114,6 +118,7 @@ func bind_project(project: StoryProject) -> void:
 	_clear_actions()
 	_refresh_vars_table()
 	_status_lbl.text = tr("Ready to simulate.")
+	_set_idle(true)
 
 
 func set_active_episode(episode_id: String) -> void:
@@ -136,6 +141,7 @@ func start_simulation(episode_id: String = "") -> bool:
 	_runner.set_language(_language)
 	_clear_transcript()
 	_clear_actions()
+	_set_idle(false)
 	var ok: bool = _runner.start(target_ep)
 	_refresh_vars_table()
 	if not ok:
@@ -147,8 +153,44 @@ func get_runner() -> EvaLiveRunner:
 	return _runner
 
 
+func is_idle() -> bool:
+	return _idle
+
+
+func get_empty_state() -> EvaEmptyState:
+	return _empty_state
+
+
+## §15.5: before the first run only the empty state is shown (toolbar, line row, transcript,
+## Actions and Variables are hidden).
+func _set_idle(idle: bool) -> void:
+	_idle = idle
+	if _empty_state == null:
+		return
+	_empty_state.visible = idle
+	_ctrl_bar.visible = not idle
+	_status_lbl.visible = not idle
+	_split.visible = not idle
+
+
 func _build_ui() -> void:
+	_empty_state = EvaEmptyState.create(
+		"SimulatorEmptyState",
+		"play",
+		"Not running",
+		"Run the scenario to read it line by line and watch variables change.",
+	)
+	_run_btn = _empty_state.add_primary("RunFromStartButton", "Run from start")
+	_run_btn.icon = EvaEditorTheme.icon_sized("play", EvaEditorTheme.ICON_SIZE_SMALL)
+	_run_btn.tooltip_text = "Run from start (F5)"
+	var _crun: int = _run_btn.pressed.connect(
+		func() -> void:
+			var _ok: bool = start_simulation(_active_episode_id),
+	)
+	add_child(_empty_state)
+
 	var ctrl_bar: HBoxContainer = HBoxContainer.new()
+	_ctrl_bar = ctrl_bar
 	ctrl_bar.name = "ControlBar"
 	ctrl_bar.add_theme_constant_override("separation", 2)
 
@@ -257,6 +299,7 @@ func _build_ui() -> void:
 	_vars_grid.add_theme_constant_override("v_separation", 4)
 	var_scroll.add_child(_vars_grid)
 	bottom.add_child(var_scroll)
+	_set_idle(true)
 
 
 func _make_tool(node_name: String, icon_name: String, tip: String, sc: Shortcut) -> Button:

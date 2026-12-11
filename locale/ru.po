@@ -483,8 +483,6 @@ msgstr "Инспектор"
 msgid "Simulator"
 msgstr "Симулятор"
 
-msgid "Select a node on the canvas to edit it."
-msgstr "Выберите узел на холсте, чтобы редактировать его."
 
 msgid "ID"
 msgstr "ID"
@@ -1061,3 +1059,36 @@ msgstr "Язык сценария: %s\nПревью на холсте, симу�
 
 msgid "Using %d%%: the window is too small for %d%%."
 msgstr "Сейчас %d%%: окно слишком маленькое для %d%%."
+
+msgid "This episode is empty"
+msgstr "Эпизод пуст"
+
+msgid "Add a Start node to begin the story, or open the demo project to look around."
+msgstr "Добавьте узел «Старт», чтобы начать историю, или откройте демо-проект."
+
+msgid "Add Start node"
+msgstr "Добавить «Старт»"
+
+msgid "Open demo project"
+msgstr "Открыть демо-проект"
+
+msgid "Shift+A adds a node at the pointer"
+msgstr "Shift+A добавляет узел под курсором"
+
+msgid "Nothing selected"
+msgstr "Ничего не выбрано"
+
+msgid "Select a node on the canvas to edit it. Double-click a node to zoom to it."
+msgstr "Выберите узел на холсте, чтобы его изменить. Двойной клик приближает к узлу."
+
+msgid "Not running"
+msgstr "Не запущено"
+
+msgid "Run the scenario to read it line by line and watch variables change."
+msgstr "Запустите сценарий, чтобы пройти его по репликам и следить за переменными."
+
+msgid "Run from start"
+msgstr "Запустить с начала"
+
+msgid "Run from start (F5)"
+msgstr "Запустить с начала (F5)"

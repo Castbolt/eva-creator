@@ -36,6 +36,7 @@ func _ready() -> void:
 	var margin: MarginContainer = MarginContainer.new()
 	margin.name = "ContentMargin"
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_left", EvaEditorTheme.SP_4)
 	margin.add_theme_constant_override("margin_right", EvaEditorTheme.SP_4)
 	margin.add_theme_constant_override("margin_top", EvaEditorTheme.SP_4)
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_content = VBoxContainer.new()
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 6)
 	margin.add_child(_content)
 	var _cr: int = resized.connect(_update_actor_columns)
@@ -105,13 +107,14 @@ func _clear_content() -> void:
 
 func _show_empty() -> void:
 	_clear_content()
-	var lbl: Label = Label.new()
-	lbl.name = "EmptyState"
-	lbl.text = "Select a node on the canvas to edit it."
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
-	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	_content.add_child(lbl)
+	_content.add_child(
+		EvaEmptyState.create(
+			"InspectorEmptyState",
+			"mouse-pointer-click",
+			"Nothing selected",
+			"Select a node on the canvas to edit it. Double-click a node to zoom to it.",
+		),
+	)
 
 
 func _rebuild_ui() -> void:

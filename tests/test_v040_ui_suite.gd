@@ -30,6 +30,7 @@ func _run() -> void:
 		await _test_addendum_minimap(packed)
 		await _test_addendum_scenario_language(packed)
 		await _test_addendum_ui_scale_cap(packed)
+		await _test_addendum_empty_states(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1524,5 +1525,76 @@ func _test_addendum_ui_scale_cap(packed: PackedScene) -> void:
 		)
 	ed.set_ui_language("en")
 	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
+	ed.queue_free()
+	await process_frame
+
+
+## §15.5 (P1-08, P2-7): empty states on a new project and hidden canvas scrollbars.
+func _test_addendum_empty_states(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("empty.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	(ed.get_top_bar().find_child("NewButton", true, false) as Button).pressed.emit()
+	await process_frame
+	await process_frame
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var names: Array[String] = ["CanvasEmptyState", "InspectorEmptyState", "SimulatorEmptyState"]
+	var bad: Array[String] = []
+	for state_name: String in names:
+		var state: EvaEmptyState = ed.find_child(state_name, true, false) as EvaEmptyState
+		if state == null:
+			bad.append("%s missing" % state_name)
+			continue
+		var title: Label = state.get_title_label()
+		if state_name == "SimulatorEmptyState":
+			ed.get_right_tabs().current_tab = 1
+			await process_frame
+		if not state.is_visible_in_tree():
+			bad.append("%s hidden" % state_name)
+		if title.get_theme_font_size("font_size") != 20:
+			bad.append("%s title %d" % [state_name, title.get_theme_font_size("font_size")])
+		ed.get_right_tabs().current_tab = 0
+	_expect(
+		bad.is_empty(),
+		"§15.5: new project empty states (%s)" % ", ".join(PackedStringArray(bad)),
+	)
+	var hidden_bars: bool = not ge.get_scrollbars().is_empty()
+	for bar: ScrollBar in ge.get_scrollbars():
+		if bar.modulate.a > 0.0 or bar.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			hidden_bars = false
+	_expect(hidden_bars, "P2-7: canvas scrollbars hidden on an empty graph")
+	var sim: SimulatorPanel = ed.get_simulator_panel()
+	_expect(
+		sim.is_idle() and not (sim.find_child("ControlBar", true, false) as Control).visible,
+		"§15.5: idle simulator shows only the empty state",
+	)
+
+	var canvas_state: EvaEmptyState = ge.get_empty_state()
+	var add_btn: Button = canvas_state.find_child("AddStartButton", true, false) as Button
+	add_btn.pressed.emit()
+	await process_frame
+	await process_frame
+	var center_graph: Vector2 = (ge.scroll_offset + ge.size * 0.5) / ge.zoom
+	var start_rect: Rect2 = ge.get_content_rect()
+	_expect(
+		ge.get_graph_node_count() == 1 and not canvas_state.visible
+		and start_rect.grow(40.0).has_point(center_graph)
+		and not ed.get_selected_node_id().is_empty(),
+		"§15.5: Add Start node adds 1 centred selected node (count %d, rect %s, centre %s)"
+		% [ge.get_graph_node_count(), start_rect, center_graph],
+	)
+	_expect(
+		(ed.find_child("InspectorEmptyState", true, false) as Control) == null,
+		"§15.5: the Inspector empty state goes away when the node is selected",
+	)
+
+	ed.set_ui_language("ru")
+	(ed.get_top_bar().find_child("NewButton", true, false) as Button).pressed.emit()
+	await process_frame
+	_expect(
+		canvas_state.visible and canvas_state.get_title_label().text == "This episode is empty"
+		and canvas_state.get_title_label().tr(canvas_state.get_title_label().text) == "Эпизод пуст",
+		"§15.5: RU canvas empty state",
+	)
+	ed.set_ui_language("en")
 	ed.queue_free()
 	await process_frame

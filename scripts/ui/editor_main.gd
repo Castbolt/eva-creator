@@ -1065,7 +1065,7 @@ func _calc_focus_offset(gnode: EvaGraphNode) -> Vector2:
 	return gnode.position_offset * _graph_edit.zoom - (_graph_edit.size * 0.35)
 
 
-func _add_new_node(node_type: String, at_mouse: bool = false) -> void:
+func _add_new_node(node_type: String, at_mouse: bool = false, at_center: bool = false) -> void:
 	var ep: EpisodeDef = _get_active_episode()
 	if ep == null:
 		return
@@ -1110,11 +1110,44 @@ func _add_new_node(node_type: String, at_mouse: bool = false) -> void:
 	_reset_live_simulation()
 	_cancel_layout_tween(true)
 	var gnode: EvaGraphNode = _add_graph_node_visual(nd, ep)
+	if at_center:
+		var view_center: Vector2 = (
+			(_graph_edit.scroll_offset + _graph_edit.size * 0.5) / _graph_edit.zoom
+		)
+		var center_pos: Vector2 = view_center - gnode.get_combined_minimum_size() * 0.5
+		if _graph_edit.snapping_enabled and _graph_edit.snapping_distance > 0:
+			center_pos = center_pos.snapped(Vector2.ONE * float(_graph_edit.snapping_distance))
+		nd.position = center_pos
+		gnode.position_offset = center_pos
 	gnode.play_entrance_animation()
 	_select_graph_node(nd.id)
 	_left_panel.refresh_all()
 	push_history_checkpoint(tr("Added node %s") % nd.id)
 	_set_status(tr("Added node: %s") % nd.id)
+
+
+## §15.5 canvas empty state: Add Start node (at the canvas centre) or open the demo.
+func _build_canvas_empty_state() -> EvaEmptyState:
+	var state: EvaEmptyState = EvaEmptyState.create(
+		"CanvasEmptyState",
+		"network",
+		"This episode is empty",
+		"Add a Start node to begin the story, or open the demo project to look around.",
+	)
+	var add_btn: Button = state.add_primary("AddStartButton", "Add Start node")
+	var _ca: int = add_btn.pressed.connect(add_start_node_at_center)
+	var demo_btn: Button = state.add_ghost("OpenDemoButton", "Open demo project")
+	var _cd: int = demo_btn.pressed.connect(
+		func() -> void:
+			var _ok: bool = load_sample_project(),
+	)
+	state.set_hint("Shift+A adds a node at the pointer")
+	return state
+
+
+## Adds a START node centred in the visible canvas and selects it.
+func add_start_node_at_center() -> void:
+	_add_new_node(NodeDef.TYPE_START, false, true)
 
 
 func _on_add_node_requested(node_type: String, at_mouse: bool) -> void:
@@ -1127,7 +1160,7 @@ func _set_status(msg: String) -> void:
 
 
 func _on_new_project() -> void:
-	load_project(StoryProject.create_starter("New Story"), "")
+	load_project(StoryProject.create_blank("New Story", _settings.get_ui_language()), "")
 	_set_status(tr("New project created."))
 
 
@@ -1333,7 +1366,7 @@ func _open_startup_project() -> void:
 	if mode == EvaEditorSettings.STARTUP_DEMO and FileAccess.file_exists(SAMPLE_PROJECT_PATH):
 		if load_sample_project():
 			return
-	load_project(StoryProject.create_starter("New Story"), "")
+	load_project(StoryProject.create_blank("New Story", _settings.get_ui_language()), "")
 
 
 func _apply_canvas_settings() -> void:
@@ -1459,6 +1492,7 @@ func _build_layout() -> void:
 			_settings.set_minimap(on),
 	)
 	_center_column.add_child(_graph_edit)
+	_graph_edit.set_empty_state(_build_canvas_empty_state())
 
 	_right_tabs = TabContainer.new()
 	_right_tabs.name = "RightTabs"

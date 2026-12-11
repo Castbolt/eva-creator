@@ -92,6 +92,9 @@ var _drag_from_output: bool = true
 var _hover_node: EvaGraphNode = null
 var _hover_left: bool = false
 var _hover_port: int = -1
+var _empty_state: EvaEmptyState = null
+var _scrollbars: Array[ScrollBar] = []
+var _scrollbars_hidden: bool = false
 
 
 func _init() -> void:
@@ -115,6 +118,11 @@ func _ready() -> void:
 	var _soc: int = scroll_offset_changed.connect(_on_scroll_offset_changed_redraw_grid)
 	var menu: HBoxContainer = get_menu_hbox()
 	menu.add_theme_constant_override("separation", 2)
+	var top_layer: Control = menu.get_parent_control().get_parent_control()
+	for bar_name: String in ["_h_scroll", "_v_scroll"]:
+		var bar: ScrollBar = top_layer.get_node_or_null(bar_name) as ScrollBar
+		if bar != null:
+			_scrollbars.append(bar)
 	# Godot 4.7 places a hidden Label before the three built-in zoom Buttons (out, reset, in).
 	var builtin_tips: Array[String] = ["Zoom out", "Reset zoom", "Zoom in"]
 	_zoom_buttons.clear()
@@ -285,6 +293,55 @@ func get_auto_layout_button() -> Button:
 
 func get_snap_button() -> Button:
 	return _snap_button
+
+
+## §15.5: the canvas empty state, shown while the graph has no nodes.
+func set_empty_state(state: EvaEmptyState) -> void:
+	_empty_state = state
+	add_child(state)
+	move_child(state, 0)
+	_refresh_canvas_chrome()
+
+
+func get_empty_state() -> EvaEmptyState:
+	return _empty_state
+
+
+func get_scrollbars() -> Array[ScrollBar]:
+	return _scrollbars
+
+
+func get_graph_node_count() -> int:
+	var count: int = 0
+	for child: Node in get_children():
+		if child is GraphElement and not child.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+func _process(_delta: float) -> void:
+	_refresh_canvas_chrome()
+
+
+## §15.5 empty state and P2-7 scrollbars: both follow the node count and the content fit.
+func _refresh_canvas_chrome() -> void:
+	var empty: bool = get_graph_node_count() == 0
+	if _empty_state != null and _empty_state.visible != empty:
+		_empty_state.visible = empty
+	var hide_bars: bool = empty or _content_fits_view()
+	if hide_bars == _scrollbars_hidden:
+		return
+	_scrollbars_hidden = hide_bars
+	for bar: ScrollBar in _scrollbars:
+		bar.modulate.a = 0.0 if hide_bars else 1.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide_bars else Control.MOUSE_FILTER_STOP
+
+
+func _content_fits_view() -> bool:
+	var content: Rect2 = get_content_rect()
+	var margin: Vector2 = Vector2(FIT_MARGIN_PX, FIT_MARGIN_PX)
+	var view: Rect2 = Rect2(scroll_offset / zoom, size / zoom)
+	return view.encloses(content.grow_individual(margin.x, margin.y, margin.x, margin.y))
 
 
 func get_minimap_button() -> Button:
