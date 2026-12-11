@@ -14,7 +14,8 @@ fill in the commit hash and status here. Tests: see "Test runs" below.
 | P2-4 Settings footer path Mono 12 muted, `~`, middle ellipsis | §15.14 #4 | 858459f | done |
 | P0-02 auto layout keeps node scale = zoom (no `scale = ONE` in `cancel_position_animations`) | §15.11 note | 40104e8 | done |
 | P0-03, P1-12, P2-5: minimap 160–240 px by canvas width, disabled below 480 × 320 with the reason, flat `GraphEditMinimap` theme, opacity 1.0, M shortcut, Settings row removed | §15.2 | 7a327c7 | done |
-| P1-13 scenario language select: `scroll-text`, code in Mono caps 11, autonym items, new tooltip | §15.3 | (next) | done (simulator chip: see Simulator row) |
+| P1-13 scenario language select: `scroll-text`, code in Mono caps 11, autonym items, new tooltip | §15.3 | eb60ce2 | done (simulator chip: see Simulator row) |
+| B-04 / gap 8: `MIN_LOGICAL_SIZE` 1056 × 640 window minimum, UI-scale cap in 5 % steps (resize debounced 1 frame), Settings hint in `TEXT_WARN` 12 | §15.4 | (next) | done |
 
 ## Deviations
 

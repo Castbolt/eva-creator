@@ -1058,3 +1058,6 @@ msgstr "Скрыть миникарту (M)"
 
 msgid "Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings."
 msgstr "Язык сценария: %s\nПревью на холсте, симулятор и экспорт Voice Job. Язык интерфейса — в настройках."
+
+msgid "Using %d%%: the window is too small for %d%%."
+msgstr "Сейчас %d%%: окно слишком маленькое для %d%%."

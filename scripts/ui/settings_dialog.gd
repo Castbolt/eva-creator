@@ -25,6 +25,7 @@ const WIDTH: int = 640
 const CONTROL_COL_W: int = 240
 const ROW_MIN_H: int = 56
 const CONFIG_PATH: String = "user://settings.cfg"
+const SCALE_HINT: String = "Auto follows the display scale."
 
 var _sections: Dictionary[String, Control] = { }
 var _body_scroll: ScrollContainer = null
@@ -45,6 +46,9 @@ var _mcp_autostart: CheckButton = null
 var _mcp_autostart_state_lbl: Label = null
 var _open_folder_btn: Button = null
 var _auto_scale_percent: int = 100
+var _scale_hint: Label = null
+var _scale_effective_percent: int = 0
+var _scale_chosen_percent: int = 0
 var _mcp_running: bool = false
 var _mcp_running_port: int = 0
 var _mcp_error: String = ""
@@ -260,7 +264,8 @@ func _build() -> void:
 		func(idx: int) -> void:
 			ui_scale_changed.emit(EvaEditorSettings.UI_SCALES[idx]),
 	)
-	var _r2: Label = _add_row(body, "Interface scale", "Auto follows the display scale.", _ui_scale)
+	_scale_hint = _add_row(body, "Interface scale", SCALE_HINT, _ui_scale)
+	_scale_hint.name = "UiScaleHint"
 	_startup = _make_option(
 		"StartupOption",
 		["Reopen last project", "Open demo", "New empty project"],
@@ -430,10 +435,38 @@ func _wire_focus_order() -> void:
 		cur.focus_previous = cur.get_path_to(prev)
 
 
+## B-04 (§15.4): tells the user when the window is too small for the chosen scale.
+func set_scale_cap(effective_percent: int, chosen_percent: int) -> void:
+	_scale_effective_percent = effective_percent
+	_scale_chosen_percent = chosen_percent
+	_refresh_scale_hint()
+
+
+func get_scale_hint() -> Label:
+	return _scale_hint
+
+
+func _refresh_scale_hint() -> void:
+	if _scale_hint == null:
+		return
+	if _scale_effective_percent > 0 and _scale_effective_percent < _scale_chosen_percent:
+		_scale_hint.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_scale_hint.text = (
+			tr("Using %d%%: the window is too small for %d%%.")
+			% [_scale_effective_percent, _scale_chosen_percent]
+		)
+		_scale_hint.add_theme_color_override("font_color", EvaEditorTheme.TEXT_WARN)
+	else:
+		_scale_hint.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
+		_scale_hint.text = SCALE_HINT
+		_scale_hint.remove_theme_color_override("font_color")
+
+
 func _refresh_dynamic_texts() -> void:
 	if _ui_scale == null:
 		return
 	_ui_scale.set_item_text(0, tr("Auto (%d%%)") % _auto_scale_percent)
+	_refresh_scale_hint()
 	_refresh_toggle_label(_mcp_autostart, _mcp_autostart_state_lbl)
 	_refresh_mcp_widgets()
 

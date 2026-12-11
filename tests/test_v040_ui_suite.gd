@@ -29,6 +29,7 @@ func _run() -> void:
 		await _test_addendum_auto_layout_zoom(packed)
 		await _test_addendum_minimap(packed)
 		await _test_addendum_scenario_language(packed)
+		await _test_addendum_ui_scale_cap(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1453,5 +1454,75 @@ func _test_addendum_scenario_language(packed: PackedScene) -> void:
 		"§15.3: RU tooltip names the scenario language (got '%s')" % opt.tooltip_text.left(40),
 	)
 	ed.set_ui_language("en")
+	ed.queue_free()
+	await process_frame
+
+
+## §15.4 (B-04): the UI-scale cap table and the layout at the minimum logical window.
+func _test_addendum_ui_scale_cap(packed: PackedScene) -> void:
+	var wins: Array[Vector2i] = [
+		Vector2i(1280, 800),
+		Vector2i(1440, 960),
+		Vector2i(1920, 1080),
+		Vector2i(1920, 1080),
+		Vector2i(2560, 1600),
+		Vector2i(1280, 800),
+	]
+	var chosen: Array[float] = [1.5, 1.5, 1.5, 2.0, 2.0, 1.0]
+	var want: Array[float] = [1.2, 1.35, 1.5, 1.65, 2.0, 1.0]
+	var bad: Array[String] = []
+	for i: int in range(wins.size()):
+		var got: float = EditorMain.compute_effective_ui_scale(chosen[i], wins[i])
+		if absf(got - want[i]) > 0.001:
+			bad.append("%s @ %.2f -> %.3f (want %.2f)" % [wins[i], chosen[i], got, want[i]])
+	_expect(bad.is_empty(), "§15.4: scale cap table (%s)" % "; ".join(PackedStringArray(bad)))
+	_expect(
+		is_equal_approx(EditorMain.compute_effective_ui_scale(1.5, Vector2i(900, 500)), 1.0),
+		"§15.4: the effective scale never drops below 100 %",
+	)
+
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("scale_cap.cfg"))
+	var dlg: EvaSettingsDialog = ed.get_settings_dialog()
+	var hint: Label = dlg.get_scale_hint()
+	dlg.set_scale_cap(120, 150)
+	_expect(
+		hint.text == "Using 120%: the window is too small for 150%."
+		and hint.get_theme_color("font_color") == EvaEditorTheme.TEXT_WARN
+		and hint.get_theme_font_size("font_size") == 12,
+		"§15.4: capped hint in TEXT_WARN 12 ('%s')" % hint.text,
+	)
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		hint.text == "Сейчас 120%: окно слишком маленькое для 150%.",
+		"§15.4: capped hint RU ('%s')" % hint.text,
+	)
+	dlg.set_scale_cap(150, 150)
+	await process_frame
+	_expect(
+		hint.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
+		and hint.text == EvaSettingsDialog.SCALE_HINT,
+		"§15.4: uncapped hint returns to the default ('%s')" % hint.text,
+	)
+
+	var min_size: Vector2 = Vector2(EvaEditorTheme.MIN_LOGICAL_SIZE)
+	for lang: String in ["en", "ru"]:
+		ed.set_ui_language(lang)
+		ed.apply_layout_for_size(min_size)
+		await process_frame
+		await process_frame
+		var ge: EvaGraphEdit = ed.get_graph_edit()
+		var menu: Control = ge.get_menu_hbox().get_parent_control()
+		var menu_right: float = menu.get_global_rect().end.x - ge.get_global_rect().position.x
+		var insp: Rect2 = ed.get_right_tabs().get_global_rect()
+		_expect(
+			menu_right <= ge.size.x - 8.0 and ge.get_snap_button().is_visible_in_tree()
+			and ge.get_minimap_button().is_visible_in_tree()
+			and menu.get_global_rect().end.x <= insp.position.x,
+			"§15.4 (%s): canvas toolbar fits at 1056x640 (right %.1f, canvas %.1f, inspector x %.1f)"
+			% [lang, menu_right, ge.size.x, insp.position.x],
+		)
+	ed.set_ui_language("en")
+	ed.apply_layout_for_size(Vector2(1600.0, 900.0))
 	ed.queue_free()
 	await process_frame

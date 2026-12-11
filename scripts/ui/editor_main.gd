@@ -108,6 +108,7 @@ var _import_voice_pack_dialog: FileDialog = null
 var _settings_dialog: EvaSettingsDialog = null
 var _about_dialog: EvaAboutDialog = null
 var _shortcuts_dialog: EvaShortcutsDialog = null
+var _ui_scale_pending: bool = false
 
 
 func _ready() -> void:
@@ -1246,9 +1247,25 @@ func _auto_ui_scale() -> float:
 	return maxf(1.0, DisplayServer.screen_get_scale(win.current_screen))
 
 
-func _effective_ui_scale() -> float:
+## The Settings value with Auto resolved to the display scale.
+func _chosen_ui_scale() -> float:
 	var chosen: float = _settings.get_ui_scale()
 	return _auto_ui_scale() if chosen <= 0.0 else chosen
+
+
+func _effective_ui_scale() -> float:
+	return compute_effective_ui_scale(_chosen_ui_scale(), get_window().size)
+
+
+## B-04 (§15.4): caps `chosen` so the logical window stays at least `MIN_LOGICAL_SIZE`;
+## 5 % steps, never below 100 %. `window_px` is the physical client size.
+static func compute_effective_ui_scale(chosen: float, window_px: Vector2i) -> float:
+	var min_size: Vector2i = EvaEditorTheme.MIN_LOGICAL_SIZE
+	var cap: float = minf(
+		float(window_px.x) / float(min_size.x),
+		float(window_px.y) / float(min_size.y),
+	)
+	return maxf(1.0, floorf(minf(chosen, cap) * 20.0) / 20.0)
 
 
 func _apply_ui_scale() -> void:
@@ -1257,6 +1274,22 @@ func _apply_ui_scale() -> void:
 	if _is_headless():
 		return
 	get_window().content_scale_factor = ui_scale
+	if _settings_dialog != null:
+		_settings_dialog.set_scale_cap(roundi(ui_scale * 100.0), roundi(_chosen_ui_scale() * 100.0))
+
+
+## Window resizes re-evaluate the UI-scale cap once per frame at most.
+func _on_window_size_changed() -> void:
+	if _ui_scale_pending:
+		return
+	_ui_scale_pending = true
+	var _c: int = get_tree().process_frame.connect(
+		func() -> void:
+			_ui_scale_pending = false
+			if not is_equal_approx(_effective_ui_scale(), get_window().content_scale_factor):
+				_apply_ui_scale(),
+		CONNECT_ONE_SHOT,
+	)
 
 
 ## Redraws the procedural toggle / checkbox icons at `ui_scale` device px per logical px so they
@@ -1267,8 +1300,11 @@ func apply_toggle_icon_scale(ui_scale: float) -> void:
 
 
 func _apply_window_settings() -> void:
-	_apply_ui_scale()
 	var win: Window = get_window()
+	win.min_size = EvaEditorTheme.MIN_LOGICAL_SIZE
+	if not win.size_changed.is_connected(_on_window_size_changed):
+		var _cs: int = win.size_changed.connect(_on_window_size_changed)
+	_apply_ui_scale()
 	if _settings.get_window_maximized():
 		win.mode = Window.MODE_MAXIMIZED
 		return
