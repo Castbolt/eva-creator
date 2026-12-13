@@ -1264,3 +1264,42 @@ msgstr "Языки: %s. Файл будет сохранён в новом фо�
 
 msgid "Project upgraded to the multi-language format. The original file is kept as %s."
 msgstr "Проект переведён в многоязычный формат. Исходный файл сохранён как %s."
+
+msgid "Use id-ID for Indonesian: \"id\" is reserved in CSV files."
+msgstr "Для индонезийского используйте id-ID: «id» занят в CSV."
+
+msgid "Scenario language: %s (%s)\nCanvas previews, simulator and Voice Job export.\nCtrl+L opens this menu · Alt+L switches to the source and back."
+msgstr "Язык сценария: %s (%s)\nПревью на холсте, симулятор и экспорт Voice Job.\nCtrl+L — открыть меню · Alt+L — исходный язык и обратно."
+
+msgid "SPEECH node '%s' has no %s text (source language)."
+msgstr "Узел SPEECH '%s': нет текста на %s (исходный язык)."
+
+msgid "CHOICE node '%s', option #%d: no %s text (source language)."
+msgstr "Узел CHOICE '%s', вариант #%d: нет текста на %s (исходный язык)."
+
+msgid "Line '%s' (%s) exceeds %d characters (%d)."
+msgstr "Реплика '%s' (%s) длиннее %d символов (%d)."
+
+msgid "CHOICE node '%s', option #%d (%s) exceeds %d characters (%d)."
+msgstr "Узел CHOICE '%s', вариант #%d (%s) длиннее %d символов (%d)."
+
+msgid "Node '%s': %d text not translated to %s."
+msgid_plural "Node '%s': %d texts not translated to %s."
+msgstr[0] "Узел '%s': %d текст не переведён на %s."
+msgstr[1] "Узел '%s': %d текста не переведено на %s."
+msgstr[2] "Узел '%s': %d текстов не переведено на %s."
+
+msgid "Node '%s': %d of %d option not translated to %s."
+msgid_plural "Node '%s': %d of %d options not translated to %s."
+msgstr[0] "Узел '%s': %d из %d варианта не переведён на %s."
+msgstr[1] "Узел '%s': %d из %d вариантов не переведено на %s."
+msgstr[2] "Узел '%s': %d из %d вариантов не переведено на %s."
+
+msgid "Actor '%s' has no %s display name."
+msgstr "У актёра '%s' нет имени на %s."
+
+msgid "Episode '%s' has no %s title."
+msgstr "У эпизода '%s' нет названия на %s."
+
+msgid "%s: %d of %d texts not translated."
+msgstr "%s: %d из %d текстов без перевода."

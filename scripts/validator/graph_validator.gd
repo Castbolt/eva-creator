@@ -12,13 +12,44 @@ static func _t(msgid: String) -> String:
 	return TranslationServer.translate(msgid)
 
 
-static func validate_project(project: StoryProject) -> Array[Dictionary]:
+static func _tn(msgid: String, plural: String, n: int) -> String:
+	return TranslationServer.translate_plural(msgid, plural, n)
+
+
+static func is_translation_issue(issue: Dictionary) -> bool:
+	var code: String = EvaJsonUtil.get_str(issue, "code", "")
+	return code == "MISSING_TRANSLATION" or code == "TRANSLATION_INCOMPLETE"
+
+
+## Returns `{ code: Vector2i(missing, total) }` for every language in the project.
+static func count_missing_by_language(project: StoryProject) -> Dictionary[String, Vector2i]:
+	var out: Dictionary[String, Vector2i] = { }
+	if project == null:
+		return out
+	for code: String in project.get_language_codes():
+		out[code] = project.count_missing_translations(code)
+	return out
+
+
+static func validate_project(
+	project: StoryProject,
+	active_language: String = "",
+) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = []
 	if project == null:
 		issues.append(_issue(SEVERITY_ERROR, "", "", "NULL_PROJECT", _t("No project is loaded.")))
 		return issues
 
-	_validate_registries(project, issues)
+	var src_lang: String = _effective_source_language(project)
+	var act_lang: String = (
+		project.resolve_active_language(active_language)
+		if not active_language.is_empty()
+		else project.resolve_active_language(project.editor_scenario_language)
+	)
+	if act_lang.is_empty():
+		act_lang = src_lang
+
+	_validate_registries(project, src_lang, act_lang, issues)
 
 	if project.episodes.is_empty():
 		issues.append(
@@ -64,9 +95,62 @@ static func validate_project(project: StoryProject) -> Array[Dictionary]:
 		else:
 			seen_ep_ids[ep.id] = true
 
-		_validate_episode(project, ep, issues)
+		if act_lang != src_lang:
+			var ep_src: String = ep.titles.get(src_lang, "")
+			var ep_act: String = ep.titles.get(act_lang, "")
+			if not ep_src.is_empty() and ep_act.is_empty():
+				issues.append(
+					_translation_issue(
+						ep.id,
+						"",
+						"MISSING_TRANSLATION",
+						_t("Episode '%s' has no %s title.") % [ep.id, act_lang.to_upper()],
+						act_lang,
+					)
+				)
 
+		_validate_episode(project, ep, src_lang, act_lang, issues)
+
+	_validate_inactive_language_summaries(project, src_lang, act_lang, issues)
 	return issues
+
+
+static func _effective_source_language(project: StoryProject) -> String:
+	if not project.source_language.is_empty():
+		return project.source_language
+	var codes: PackedStringArray = project.get_language_codes()
+	if not codes.is_empty():
+		return codes[0]
+	return "ru"
+
+
+static func _effective_language_codes(project: StoryProject) -> PackedStringArray:
+	var codes: PackedStringArray = project.get_language_codes()
+	if not codes.is_empty():
+		return codes
+	return PackedStringArray(["ru", "en"])
+
+
+static func _validate_inactive_language_summaries(
+	project: StoryProject,
+	src_lang: String,
+	act_lang: String,
+	issues: Array[Dictionary],
+) -> void:
+	for code: String in project.get_language_codes():
+		if code == src_lang or code == act_lang:
+			continue
+		var counts: Vector2i = project.count_missing_translations(code)
+		if counts.x > 0:
+			issues.append(
+				_translation_issue(
+					"",
+					"",
+					"TRANSLATION_INCOMPLETE",
+					_t("%s: %d of %d texts not translated.") % [code.to_upper(), counts.x, counts.y],
+					code,
+				)
+			)
 
 
 static func count_by_severity(issues: Array[Dictionary], severity: String) -> int:
@@ -81,7 +165,12 @@ static func has_errors(issues: Array[Dictionary]) -> bool:
 	return count_by_severity(issues, SEVERITY_ERROR) > 0
 
 
-static func _validate_registries(project: StoryProject, issues: Array[Dictionary]) -> void:
+static func _validate_registries(
+	project: StoryProject,
+	src_lang: String,
+	act_lang: String,
+	issues: Array[Dictionary],
+) -> void:
 	var seen_actors: Dictionary[String, bool] = { }
 	for a: ActorDef in project.actors:
 		if a.id.strip_edges().is_empty():
@@ -106,6 +195,20 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 			)
 		else:
 			seen_actors[a.id] = true
+			if act_lang != src_lang:
+				var a_src: String = a.display_names.get(src_lang, "")
+				var a_act: String = a.display_names.get(act_lang, "")
+				if not a_src.is_empty() and a_act.is_empty():
+					issues.append(
+						_translation_issue(
+							"",
+							"",
+							"MISSING_TRANSLATION",
+							_t("Actor '%s' has no %s display name.") % [a.id, act_lang.to_upper()],
+							act_lang,
+							a.id,
+						)
+					)
 
 	var seen_vars: Dictionary[String, bool] = { }
 	for v: VarDef in project.variables:
@@ -161,6 +264,8 @@ static func _validate_registries(project: StoryProject, issues: Array[Dictionary
 static func _validate_episode(
 	project: StoryProject,
 	ep: EpisodeDef,
+	src_lang: String,
+	act_lang: String,
 	issues: Array[Dictionary],
 ) -> void:
 	# 1. Duplicate/invalid node IDs and START count
@@ -310,7 +415,7 @@ static func _validate_episode(
 
 	# 5. Per-node semantic, port, reference, and length checks
 	for n: NodeDef in ep.nodes:
-		_validate_node(project, ep, n, issues)
+		_validate_node(project, ep, n, src_lang, act_lang, issues)
 
 
 static func _is_non_pausing_node(n: NodeDef) -> bool:
@@ -382,8 +487,11 @@ static func _validate_node(
 	project: StoryProject,
 	ep: EpisodeDef,
 	n: NodeDef,
+	src_lang: String,
+	act_lang: String,
 	issues: Array[Dictionary],
 ) -> void:
+	var lang_codes: PackedStringArray = _effective_language_codes(project)
 	match n.node_type:
 		NodeDef.TYPE_START:
 			if ep.get_first_outgoing_target(n.id, 0).is_empty():
@@ -407,36 +515,47 @@ static func _validate_node(
 						_t("SPEECH node '%s' is a dead end (no outgoing connection).") % n.id,
 					)
 				)
-			if n.text_ru.strip_edges().is_empty():
+			var src_text: String = n.get_own_text(src_lang)
+			if src_text.strip_edges().is_empty():
 				issues.append(
 					_issue(
 						SEVERITY_ERROR,
 						ep.id,
 						n.id,
 						"EMPTY_SPEECH_TEXT",
-						_t("SPEECH node '%s' has empty text_ru.") % n.id,
+						_t("SPEECH node '%s' has no %s text (source language).")
+						% [n.id, src_lang.to_upper()],
 					)
 				)
-			elif n.text_ru.length() > SPEECH_CHAR_LIMIT:
-				issues.append(
-					_issue(
-						SEVERITY_WARNING,
-						ep.id,
-						n.id,
-						"SPEECH_TOO_LONG",
-						_t("Line '%s' (RU) exceeds %d characters (%d).")
-						% [n.id, SPEECH_CHAR_LIMIT, n.text_ru.length()],
+			for code: String in lang_codes:
+				var txt_lang: String = n.get_own_text(code)
+				if txt_lang.length() > SPEECH_CHAR_LIMIT:
+					issues.append(
+						_issue(
+							SEVERITY_WARNING,
+							ep.id,
+							n.id,
+							"SPEECH_TOO_LONG",
+							_t("Line '%s' (%s) exceeds %d characters (%d).")
+							% [n.id, code.to_upper(), SPEECH_CHAR_LIMIT, txt_lang.length()],
+						)
 					)
-				)
-			if n.text_en.length() > SPEECH_CHAR_LIMIT:
+			if (
+				act_lang != src_lang and not src_text.is_empty()
+				and n.get_own_text(act_lang).is_empty()
+			):
 				issues.append(
-					_issue(
-						SEVERITY_WARNING,
+					_translation_issue(
 						ep.id,
 						n.id,
-						"SPEECH_TOO_LONG",
-						_t("Line '%s' (EN) exceeds %d characters (%d).")
-						% [n.id, SPEECH_CHAR_LIMIT, n.text_en.length()],
+						"MISSING_TRANSLATION",
+						_tn(
+							"Node '%s': %d text not translated to %s.",
+							"Node '%s': %d texts not translated to %s.",
+							1,
+						)
+						% [n.id, 1, act_lang.to_upper()],
+						act_lang,
 					)
 				)
 			var actor: ActorDef = project.get_actor(n.actor_id)
@@ -474,6 +593,8 @@ static func _validate_node(
 				)
 			var seen_choice_ids: Dictionary[String, bool] = { }
 			var has_unconditional_option: bool = false
+			var choice_missing_count: int = 0
+			var choice_source_count: int = 0
 			for i: int in range(n.choices.size()):
 				var ch: Dictionary = n.choices[i]
 				var raw_oid: String = EvaJsonUtil.get_str(ch, "id", "").strip_edges()
@@ -491,43 +612,44 @@ static func _validate_node(
 				else:
 					seen_choice_ids[eff_oid] = true
 
-				var txt_ru: String = n.get_choice_own_text(i, "ru")
-				var txt_en: String = n.get_choice_own_text(i, "en")
+				var src_opt: String = n.get_choice_own_text(i, src_lang)
 				var cond: String = EvaJsonUtil.get_str(ch, "condition", "")
 				if cond.strip_edges().is_empty():
 					has_unconditional_option = true
-				if txt_ru.strip_edges().is_empty():
+				if src_opt.strip_edges().is_empty():
 					issues.append(
 						_issue(
 							SEVERITY_ERROR,
 							ep.id,
 							n.id,
 							"EMPTY_CHOICE_TEXT",
-							_t("CHOICE node '%s', option #%d: empty text_ru.") % [n.id, i + 1],
+							_t("CHOICE node '%s', option #%d: no %s text (source language).")
+							% [n.id, i + 1, src_lang.to_upper()],
 						)
 					)
-				elif txt_ru.length() > CHOICE_CHAR_LIMIT:
-					issues.append(
-						_issue(
-							SEVERITY_WARNING,
-							ep.id,
-							n.id,
-							"CHOICE_TOO_LONG",
-							_t("CHOICE node '%s', option #%d (RU) exceeds %d characters (%d).")
-							% [n.id, i + 1, CHOICE_CHAR_LIMIT, txt_ru.length()],
+				for code: String in lang_codes:
+					var opt_txt: String = n.get_choice_own_text(i, code)
+					if opt_txt.length() > CHOICE_CHAR_LIMIT:
+						issues.append(
+							_issue(
+								SEVERITY_WARNING,
+								ep.id,
+								n.id,
+								"CHOICE_TOO_LONG",
+								_t("CHOICE node '%s', option #%d (%s) exceeds %d characters (%d).")
+								% [
+									n.id,
+									i + 1,
+									code.to_upper(),
+									CHOICE_CHAR_LIMIT,
+									opt_txt.length(),
+								],
+							)
 						)
-					)
-				if txt_en.length() > CHOICE_CHAR_LIMIT:
-					issues.append(
-						_issue(
-							SEVERITY_WARNING,
-							ep.id,
-							n.id,
-							"CHOICE_TOO_LONG",
-							_t("CHOICE node '%s', option #%d (EN) exceeds %d characters (%d).")
-							% [n.id, i + 1, CHOICE_CHAR_LIMIT, txt_en.length()],
-						)
-					)
+				if act_lang != src_lang and not src_opt.is_empty():
+					choice_source_count += 1
+					if n.get_choice_own_text(i, act_lang).is_empty():
+						choice_missing_count += 1
 				if not cond.strip_edges().is_empty():
 					_validate_condition(project, ep.id, n.id, cond, issues)
 				if ep.get_first_outgoing_target(n.id, i).is_empty():
@@ -541,6 +663,21 @@ static func _validate_node(
 							% [n.id, i + 1],
 						)
 					)
+			if act_lang != src_lang and choice_missing_count > 0:
+				issues.append(
+					_translation_issue(
+						ep.id,
+						n.id,
+						"MISSING_TRANSLATION",
+						_tn(
+							"Node '%s': %d of %d option not translated to %s.",
+							"Node '%s': %d of %d options not translated to %s.",
+							choice_missing_count,
+						)
+						% [n.id, choice_missing_count, choice_source_count, act_lang.to_upper()],
+						act_lang,
+					)
+				)
 			if not n.choices.is_empty() and not has_unconditional_option:
 				issues.append(
 					_issue(
@@ -736,3 +873,18 @@ static func _issue(
 		"code": code,
 		"message": message,
 	}
+
+
+static func _translation_issue(
+	episode_id: String,
+	node_id: String,
+	code: String,
+	message: String,
+	language: String,
+	actor_id: String = "",
+) -> Dictionary:
+	var out: Dictionary = _issue(SEVERITY_WARNING, episode_id, node_id, code, message)
+	out["language"] = language
+	if not actor_id.is_empty():
+		out["actor_id"] = actor_id
+	return out

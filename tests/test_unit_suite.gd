@@ -399,12 +399,18 @@ func _test_csv_importer_demo_story() -> void:
 		issues,
 		EvaGraphValidator.SEVERITY_ERROR,
 	)
-	var warn_count: int = EvaGraphValidator.count_by_severity(
-		issues,
-		EvaGraphValidator.SEVERITY_WARNING,
-	)
+	var structural_warns: int = 0
+	for iss: Dictionary in issues:
+		if (
+			EvaJsonUtil.get_str(iss, "severity", "") == EvaGraphValidator.SEVERITY_WARNING
+			and not EvaGraphValidator.is_translation_issue(iss)
+		):
+			structural_warns += 1
 	_expect(err_count == 0, "Importer: demo_story has 0 validator errors (got %d)" % err_count)
-	_expect(warn_count == 0, "Importer: demo_story has 0 validator warnings (got %d)" % warn_count)
+	_expect(
+		structural_warns == 0,
+		"Importer: demo_story has 0 non-l10n validator warnings (got %d)" % structural_warns,
+	)
 
 	# Verify non-overlapping layout coordinates
 	var ep: EpisodeDef = imported.episodes[0]
