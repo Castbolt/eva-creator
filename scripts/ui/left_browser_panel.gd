@@ -803,6 +803,7 @@ func _build_episodes_tab() -> void:
 	var page: VBoxContainer = _make_page(TAB_EPISODES)
 	page.add_child(_make_header(TAB_EPISODES))
 	_ep_list = _make_data_list(TAB_EPISODES, "EpisodesList")
+	_ep_list.allow_reselect = true
 	var _c1: int = _ep_list.item_selected.connect(_on_ep_list_selected)
 	page.add_child(_ep_list)
 
@@ -1062,7 +1063,14 @@ func _fit_issue_text(text: RichTextLabel) -> void:
 func _update_form(tab: int) -> void:
 	var creating: bool = _create_mode[tab]
 	var form: PanelContainer = _forms[tab]
-	form.visible = creating or _lists[tab].is_anything_selected()
+	# R-P2-04: in Episodes the active row stays highlighted on load, while the edit form only
+	# opens on an explicit click (tracked in _selected_ids[TAB_EPISODES]) or '+' create mode.
+	var has_selection: bool = (
+		not _selected_ids[TAB_EPISODES].is_empty()
+		if tab == TAB_EPISODES
+		else _lists[tab].is_anything_selected()
+	)
+	form.visible = creating or has_selection
 	_form_titles[tab].visible = creating
 	var title_gap: Control = _form_titles[tab].get_parent().get_node("FormTitleGap") as Control
 	title_gap.visible = creating
@@ -1080,7 +1088,8 @@ func _set_count(tab: int, n: int) -> void:
 func _on_list_empty_clicked(tab: int) -> void:
 	if _create_mode[tab]:
 		return
-	_lists[tab].deselect_all()
+	if tab != TAB_EPISODES:
+		_lists[tab].deselect_all()
 	_selected_ids[tab] = ""
 	_update_form(tab)
 
@@ -1182,6 +1191,11 @@ func _refresh_episodes() -> void:
 			_ep_list.select(idx)
 			_ep_id_edit.text = ep.id
 			_ep_title_edit.text = ep.titles.get(lang, "")
+	if (
+		not _selected_ids[TAB_EPISODES].is_empty()
+		and _project.get_episode(_selected_ids[TAB_EPISODES]) == null
+	):
+		_selected_ids[TAB_EPISODES] = ""
 	_sync_episode_title_tag()
 	_update_form(TAB_EPISODES)
 
@@ -1296,6 +1310,7 @@ func _on_ep_list_selected(index: int) -> void:
 	var lang: String = _active_language()
 	_create_mode[TAB_EPISODES] = false
 	_active_episode_id = ep.id
+	_selected_ids[TAB_EPISODES] = ep.id
 	_ep_id_edit.text = ep.id
 	_ep_title_edit.text = ep.titles.get(lang, "")
 	_ep_error_row.visible = false
@@ -1368,6 +1383,8 @@ func _apply_save_episode() -> bool:
 			return false
 		if _project.rename_episode(old_id, new_id):
 			_active_episode_id = new_id
+			if not _selected_ids[TAB_EPISODES].is_empty():
+				_selected_ids[TAB_EPISODES] = new_id
 			renamed = true
 
 	if lang != _project.source_language or not new_title.is_empty():
@@ -1389,6 +1406,7 @@ func _on_delete_episode() -> void:
 			_project.episodes.remove_at(i)
 			break
 	_active_episode_id = _project.episodes[0].id
+	_selected_ids[TAB_EPISODES] = ""
 	_refresh_episodes()
 	episode_selected.emit(_active_episode_id)
 	project_mutated.emit()

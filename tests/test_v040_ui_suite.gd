@@ -1966,6 +1966,12 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 	var _loaded: bool = ed.load_sample_project()
 	await process_frame
 	var left: LeftBrowserPanel = ed.get_left_panel()
+	var ep_list_initial: ItemList = left.get_list(LeftBrowserPanel.TAB_EPISODES)
+	var ep_form_initial: PanelContainer = left.get_form(LeftBrowserPanel.TAB_EPISODES)
+	_expect(
+		ep_list_initial.is_anything_selected() and not ep_form_initial.visible,
+		"R-P2-04: EpisodeForm is hidden on project load while active episode stays highlighted",
+	)
 	var first_ep: String = ed.get_project().episodes[0].id
 	var _added: String = left.add_new_episode_from_fields("ep_lp_second", "Second")
 	var _sw: bool = ed.switch_active_episode(first_ep)
@@ -1973,6 +1979,8 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 	await process_frame
 	await process_frame
 	var list: ItemList = left.get_list(LeftBrowserPanel.TAB_EPISODES)
+	list.item_selected.emit(0)
+	await process_frame
 	var pitch: float = list.get_item_rect(1).position.y - list.get_item_rect(0).position.y
 	var guide: Color = list.get_theme_color("guide_color")
 	var sel_sb: StyleBoxFlat = list.get_theme_stylebox("selected") as StyleBoxFlat
