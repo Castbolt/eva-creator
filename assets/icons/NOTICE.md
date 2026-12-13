@@ -30,7 +30,7 @@ Geometry, viewBox (24x24), stroke width (2) and caps are unchanged.
 | `redo-2.svg` | redo-2 | Redo |
 | `circle-check-big.svg` | circle-check-big | Validate |
 | `play.svg` | play | Run simulator, play voice clip |
-| `languages.svg` | languages | Scenario language |
+| `languages.svg` | languages | Translatable field tag, translation issues, Project languages menu item |
 | `chevron-down.svg` | chevron-down | Dropdown arrow (OptionButton / MenuButton) |
 | `square-plus.svg` | square-plus | Add node |
 | `trash-2.svg` | trash-2 | Delete node / item |
@@ -92,3 +92,12 @@ The original addendum notice is kept in [`NOTICE-040.md`](NOTICE-040.md).
 | `chevron-left.svg` | chevron-left | FileDialog: previous folder |
 | `eye.svg` | eye | FileDialog: toggle hidden files |
 | `folder-plus.svg` | folder-plus | FileDialog: create folder |
+
+## Added in 0.4.0 (spec §15.18)
+
+From `lucide-static` **1.89.0**, same licence and the same two mechanical changes as above.
+
+| File | Lucide name | Used for |
+|---|---|---|
+| `grip-vertical.svg` | grip-vertical | Project languages: drag handle |
+| `arrow-down.svg` | arrow-down | Project languages: move language down |

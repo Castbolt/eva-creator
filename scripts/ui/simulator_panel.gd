@@ -399,7 +399,9 @@ func _on_speech_shown(actor_id: String, emotion: String, text: String, line_id: 
 	if _project != null:
 		var actor: ActorDef = _project.get_actor(actor_id)
 		if actor != null:
-			speaker_label = actor.display_name
+			var resolved: Dictionary = _project.resolve(actor.display_names, _language)
+			var disp: String = EvaJsonUtil.get_str(resolved, "text", "")
+			speaker_label = disp if not disp.is_empty() else actor.id
 	if not emotion.is_empty():
 		speaker_label = "%s (%s)" % [speaker_label, emotion]
 

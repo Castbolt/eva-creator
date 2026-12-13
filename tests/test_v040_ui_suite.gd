@@ -656,7 +656,7 @@ func _test_main_editor(packed: PackedScene) -> void:
 	ed.focus_node("episode_01", "s1_reply")
 	await process_frame
 	var insp: NodeInspectorPanel = ed.get_inspector_panel()
-	var opt_te: TextEdit = insp.find_child("Option1TextRU", true, false) as TextEdit
+	var opt_te: TextEdit = insp.find_child("Option1TextEdit", true, false) as TextEdit
 	_expect(
 		opt_te != null and opt_te.wrap_mode != TextEdit.LINE_WRAPPING_NONE,
 		"AC 27: CHOICE option text is wrapping TextEdit",
@@ -1870,7 +1870,12 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 	var labelled: bool = not edits.is_empty()
 	for le: LineEdit in edits:
 		var idx: int = le.get_index()
-		labelled = labelled and idx > 0 and le.get_parent().get_child(idx - 1) is Label
+		var prev: Node = le.get_parent().get_child(idx - 1) if idx > 0 else null
+		var has_lbl: bool = (
+			prev is Label
+			or (prev is HBoxContainer and prev.get_child_count() > 0 and prev.get_child(0) is Label)
+		)
+		labelled = labelled and has_lbl
 	var del_btn: Button = form.find_child("DeleteButton", true, false) as Button
 	var apply_btn: Button = form.find_child("ApplyButton", true, false) as Button
 	_expect(

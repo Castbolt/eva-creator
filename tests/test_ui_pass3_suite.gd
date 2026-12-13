@@ -1023,16 +1023,10 @@ func _test_step5_typography_contrast_counters(packed: PackedScene) -> void:
 	)
 
 	# 5. Inspector caption labels are 12 + TEXT_MUTED, flat layout preserved (no Inspector B groups)
+	ed.set_scenario_language("en")
+	await process_frame
 	var insp: NodeInspectorPanel = ed.get_inspector_panel()
-	var expected_captions: Array[String] = [
-		"ID",
-		"Actor",
-		"Emotion",
-		"Text · RU",
-		"Text · EN",
-		"Notes",
-		"Voice",
-	]
+	var expected_captions: Array[String] = ["ID", "Actor", "Emotion", "Text", "Notes", "Voice"]
 	var found_captions: Dictionary[String, bool] = { }
 	var bad_captions: Array[String] = []
 	var group_b_found: bool = false
@@ -1055,30 +1049,29 @@ func _test_step5_typography_contrast_counters(packed: PackedScene) -> void:
 	)
 	_expect(not group_b_found, "step5: Inspector keeps flat layout (variant B not applied)")
 
-	# 6. C7: PREVIEW chip is neutral (BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps)
-	var preview_pill: PanelContainer = insp.find_child("PreviewPill", true, false) as PanelContainer
-	var preview_sb: StyleBoxFlat = (
-		preview_pill.get_theme_stylebox("panel") as StyleBoxFlat if preview_pill != null else null
+	# 6. C7 / §15.18.6: SpeechTextTag replaces PREVIEW pill (neutral BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps)
+	var speech_tag: EvaTranslatableTag = insp.find_child("SpeechTextTag", true, false) as EvaTranslatableTag
+	var tag_sb: StyleBoxFlat = (
+		speech_tag.get_theme_stylebox("panel") as StyleBoxFlat if speech_tag != null else null
 	)
-	var preview_lbl: Label = (
-		preview_pill.find_child("PreviewLabel", true, false) as Label if preview_pill != null else null
-	)
+	var tag_lbl: Label = speech_tag.get_label() if speech_tag != null else null
 	_expect(
-		preview_pill != null and preview_sb != null
-		and preview_sb.border_color == EvaEditorTheme.BORDER_SUBTLE and preview_lbl != null
-		and preview_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
-		and preview_lbl.get_theme_font_size("font_size") == 11
-		and preview_lbl.get_theme_font("font") == EvaEditorTheme.caps_font(),
-		"step5: C7 PREVIEW chip is neutral BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps",
+		speech_tag != null and tag_sb != null
+		and tag_sb.border_color == EvaEditorTheme.BORDER_SUBTLE
+		and tag_lbl != null and tag_lbl.get_theme_color("font_color") == EvaEditorTheme.TEXT_MUTED
+		and tag_lbl.get_theme_font_size("font_size") == 11
+		and tag_lbl.get_theme_font("font") == EvaEditorTheme.caps_font()
+		and insp.find_child("PreviewPill", true, false) == null,
+		"step5: C7 SpeechTextTag is neutral BORDER_SUBTLE + TEXT_MUTED + Mono 11 caps",
 	)
 
 	# 7. C8: Inspector text counters — normal (TEXT_MUTED), >=90% (TEXT_WARN), over limit (circle-x + ivory + error border)
-	var te_en: TextEdit = insp.find_child("TextENEdit", true, false) as TextEdit
-	var cnt_en: Label = insp.find_child("CounterEN", true, false) as Label
-	var icon_en: TextureRect = insp.find_child("CounterIconEN", true, false) as TextureRect
+	var te_en: TextEdit = insp.find_child("SpeechTextEdit", true, false) as TextEdit
+	var cnt_en: Label = insp.find_child("SpeechTextCounter", true, false) as Label
+	var icon_en: TextureRect = insp.find_child("SpeechTextCounterIcon", true, false) as TextureRect
 	_expect(
 		te_en != null and cnt_en != null and icon_en != null,
-		"step5: C8 TextENEdit, CounterEN, CounterIconEN exist",
+		"step5: C8 SpeechTextEdit, SpeechTextCounter, SpeechTextCounterIcon exist",
 	)
 	if te_en != null and cnt_en != null and icon_en != null:
 		# Over limit (already > 200 from step above)

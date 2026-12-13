@@ -2243,6 +2243,7 @@ func _apply_scenario_language() -> void:
 	var lang: String = get_scenario_language()
 	_simulator_panel.set_language(lang)
 	_inspector_panel.set_scenario_language(lang)
+	_left_panel.set_scenario_language(lang)
 	_rebuild_graph_keep_selection()
 	_sync_language_picker()
 

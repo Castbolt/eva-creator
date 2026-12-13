@@ -478,14 +478,8 @@ msgstr "Эмоция"
 msgid "None"
 msgstr "Нет"
 
-msgid "Text · RU"
-msgstr "Текст · RU"
-
-msgid "Text · EN"
-msgstr "Текст · EN"
-
-msgid "PREVIEW"
-msgstr "ПРЕВЬЮ"
+msgid "Text"
+msgstr "Текст"
 
 msgid "Notes"
 msgstr "Заметки"
@@ -1303,3 +1297,123 @@ msgstr "У эпизода '%s' нет названия на %s."
 
 msgid "%s: %d of %d texts not translated."
 msgstr "%s: %d из %d текстов без перевода."
+
+msgid "Manage languages…"
+msgstr "Управление языками…"
+
+msgid "Project languages…"
+msgstr "Языки проекта…"
+
+msgid "%d missing"
+msgstr "без перевода: %d"
+
+msgid "Project languages"
+msgstr "Языки проекта"
+
+msgid "Source language"
+msgstr "Исходный язык"
+
+msgid "Other languages fall back to the source text. An empty source text is an error; a missing translation is a warning."
+msgstr "Если перевода нет, используется исходный текст. Пустой исходный текст — ошибка, отсутствующий перевод — предупреждение."
+
+msgid "%s has %d empty texts. They become validation errors while %s is the source."
+msgstr "В %s пустых текстов: %d. Пока %s — исходный язык, это ошибки проверки."
+
+msgid "LANGUAGES"
+msgstr "ЯЗЫКИ"
+
+msgid "SOURCE"
+msgstr "ИСХОДНЫЙ"
+
+msgid "MISSING"
+msgstr "НЕТ ПЕРЕВОДА"
+
+msgid "Add language"
+msgstr "Добавить язык"
+
+msgid "Label"
+msgstr "Название"
+
+msgid "Drag to reorder"
+msgstr "Перетащите, чтобы изменить порядок"
+
+msgid "Move up (Alt+Up)"
+msgstr "Выше (Alt+Up)"
+
+msgid "Move down (Alt+Down)"
+msgstr "Ниже (Alt+Down)"
+
+msgid "Delete language"
+msgstr "Удалить язык"
+
+msgid "The source language cannot be deleted.\nChoose another source language first."
+msgstr "Исходный язык нельзя удалить.\nСначала выберите другой исходный язык."
+
+msgid "Language code (BCP 47). It cannot be changed after adding."
+msgstr "Код языка (BCP 47). После добавления его нельзя изменить."
+
+msgid "Use a language code such as de, pt-BR or zh-Hans."
+msgstr "Введите код языка, например de, pt-BR или zh-Hans."
+
+msgid "%s is already in the project."
+msgstr "%s уже есть в проекте."
+
+msgid "A project can have up to %d languages."
+msgstr "В проекте может быть не больше %d языков."
+
+msgid "%d of %d languages"
+msgstr "Языков: %d из %d"
+
+msgid "Delete %s — %s?"
+msgstr "Удалить %s — %s?"
+
+msgid "%d text in %s will be removed from the project when you apply the changes."
+msgid_plural "%d texts in %s will be removed from the project when you apply the changes."
+msgstr[0] "%d текст на языке %s будет удалён из проекта, когда вы примените изменения."
+msgstr[1] "%d текста на языке %s будут удалены из проекта, когда вы примените изменения."
+msgstr[2] "%d текстов на языке %s будут удалены из проекта, когда вы примените изменения."
+
+msgid "You can undo this with Ctrl+Z after applying."
+msgstr "После применения это можно отменить: Ctrl+Z."
+
+msgid "Change project languages"
+msgstr "Изменение языков проекта"
+
+msgid "Translatable · %s (%s)\nCtrl+L: change language"
+msgstr "Переводимое поле · %s (%s)\nCtrl+L — сменить язык"
+
+msgid "Missing %s (%s) translation.\nThe %s (%s) source text is shown as a placeholder and is used in previews, the simulator and exports."
+msgstr "Нет перевода: %s (%s).\nИсходный текст (%s, %s) показан подсказкой и используется в превью, симуляторе и экспорте."
+
+msgid "Missing %s (%s) translation: %d text"
+msgid_plural "Missing %s (%s) translation: %d texts"
+msgstr[0] "Нет перевода (%s, %s): %d текст"
+msgstr[1] "Нет перевода (%s, %s): %d текста"
+msgstr[2] "Нет перевода (%s, %s): %d текстов"
+
+msgid "The project has one language. Add languages in Project languages…"
+msgstr "В проекте один язык. Добавьте языки в «Языки проекта…»."
+
+msgid "Export Voice Job"
+msgstr "Экспорт Voice Job"
+
+msgid "%d of %d lines have no %s text. They will be exported with the %s source text."
+msgstr "В %d из %d реплик нет текста на %s. Они будут экспортированы с исходным текстом (%s)."
+
+msgid "Export anyway"
+msgstr "Всё равно экспортировать"
+
+msgid "Voice Job exported (%d assets, %d with %s source text): %s"
+msgstr "Экспорт Voice Job (%d ассетов, %d с исходным текстом %s): %s"
+
+msgid "Switch to %s to see the missing texts"
+msgstr "Переключитесь на %s, чтобы увидеть тексты без перевода"
+
+msgid "Languages"
+msgstr "Языки"
+
+msgid "Scenario language menu"
+msgstr "Меню языка сценария"
+
+msgid "Switch to the source language and back"
+msgstr "Исходный язык и обратно"

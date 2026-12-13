@@ -15,8 +15,7 @@ const NOTES_MIN_H: float = 56.0
 const OPTION_TEXT_MIN_H: float = 34.0
 const CONTENT_SEPARATION: int = 6
 const HEADER_GAP_PX: int = 12
-## Order of the per-language text fields.
-const TEXT_LANGUAGES: Array[String] = ["ru", "en"]
+const CAPTION_ROW_H: float = 16.0
 
 var _project: StoryProject = null
 var _episode: EpisodeDef = null
@@ -86,12 +85,18 @@ func inspect_node(project: StoryProject, episode: EpisodeDef, node_def: NodeDef)
 	_rebuild_ui()
 
 
-## The scenario language gets the PREVIEW pill next to its text field.
+## Active language bound to every translatable field in the inspector (§15.18.6).
 func set_scenario_language(lang: String) -> void:
 	if _scenario_language == lang:
 		return
 	_scenario_language = lang
 	_rebuild_ui()
+
+
+func _active_language() -> String:
+	if _project != null:
+		return _project.resolve_active_language(_scenario_language)
+	return _scenario_language
 
 
 func refresh() -> void:
@@ -285,9 +290,15 @@ func _build_speech_fields() -> void:
 		actor_opt.set_item_disabled(0, true)
 		selected_actor_idx = 0
 		offset = 1
+	var active_lang: String = _active_language()
 	for i: int in range(_project.actors.size()):
 		var a: ActorDef = _project.actors[i]
-		actor_opt.add_item(a.display_name if not a.display_name.is_empty() else a.id)
+		var resolved_name: String = EvaJsonUtil.get_str(
+			_project.resolve(a.display_names, active_lang),
+			"text",
+			"",
+		)
+		actor_opt.add_item(resolved_name if not resolved_name.is_empty() else a.id)
 		actor_opt.set_item_tooltip(i + offset, a.id)
 		actor_opt.set_item_metadata(i + offset, a.id)
 		if a.id == _node.actor_id:
@@ -322,8 +333,7 @@ func _build_speech_fields() -> void:
 			node_modified.emit(_node.id),
 	)
 
-	_add_speech_text("ru", "Text · RU", _node.text_ru, false)
-	_add_speech_text("en", "Text · EN", _node.text_en, true)
+	_add_speech_text()
 
 	_add_label("Notes")
 	var notes_edit: TextEdit = _make_text_edit(_node.notes, NOTES_MIN_H)
@@ -376,41 +386,48 @@ func _build_speech_fields() -> void:
 		_content.add_child(row)
 
 
-func _add_speech_text(lang: String, caption: String, value: String, _optional_empty: bool) -> void:
-	var upper: String = lang.to_upper()
+func _add_speech_text() -> void:
+	var lang: String = _active_language()
+	var src: String = _project.source_language
+	var own_val: String = _node.get_own_text(lang)
+	var src_val: String = _node.get_own_text(src)
+
 	var head: HBoxContainer = HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	head.add_child(_make_caption(caption))
-	if lang == _scenario_language:
-		head.add_child(_make_preview_pill())
+	head.name = "SpeechTextHeader"
+	head.custom_minimum_size = Vector2(0.0, CAPTION_ROW_H)
+	head.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
+	head.add_child(_make_caption("Text"))
+	var tag: EvaTranslatableTag = EvaTranslatableTag.new()
+	tag.name = "SpeechTextTag"
+	head.add_child(tag)
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	var err_icon: TextureRect = _make_error_icon("CounterIcon%s" % upper)
+	var err_icon: TextureRect = _make_error_icon("SpeechTextCounterIcon")
 	err_icon.visible = false
 	head.add_child(err_icon)
 	var counter: Label = _data_label("")
-	counter.name = "Counter%s" % upper
+	counter.name = "SpeechTextCounter"
 	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	head.add_child(counter)
 	_content.add_child(head)
 
-	var edit: TextEdit = _make_text_edit(value, SPEECH_TEXT_MIN_H)
-	edit.name = "Text%sEdit" % upper
+	var edit: TextEdit = _make_text_edit(own_val, SPEECH_TEXT_MIN_H)
+	edit.name = "SpeechTextEdit"
+	edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_sync_translatable_field(edit, tag, lang, own_val, src_val, "")
 	_update_counter_state(
 		err_icon,
 		counter,
 		edit,
-		value.length(),
+		own_val.length(),
 		EvaGraphValidator.SPEECH_CHAR_LIMIT,
 	)
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
-			if lang == "ru":
-				_node.text_ru = edit.text
-			else:
-				_node.text_en = edit.text
+			_node.set_text(lang, edit.text)
+			_sync_translatable_field(edit, tag, lang, edit.text, _node.get_own_text(src), "")
 			_update_counter_state(
 				err_icon,
 				counter,
@@ -449,9 +466,9 @@ func _build_choice_fields() -> void:
 				node_modified.emit(_node.id),
 		)
 		v.add_child(oid_edit)
-		for lang: String in TEXT_LANGUAGES:
-			_add_option_text(v, idx_capture, lang, _node.get_choice_own_text(i, lang))
+		_add_option_text(v, idx_capture)
 		var cond_edit: LineEdit = LineEdit.new()
+		cond_edit.name = "Option%dConditionEdit" % (i + 1)
 		cond_edit.placeholder_text = "Show condition (optional)"
 		cond_edit.text = EvaJsonUtil.get_str(ch, "condition", "")
 		var _ccond: int = cond_edit.text_changed.connect(
@@ -465,51 +482,67 @@ func _build_choice_fields() -> void:
 	var _cadd: int = add_btn.pressed.connect(
 		func() -> void:
 			var next_num: int = _node.choices.size() + 1
-			_node.choices.append(
-				{
-					"id": "opt_%d" % next_num,
-					"text_ru": "Вариант %d" % next_num,
-					"text_en": "Option %d" % next_num,
-					"condition": "",
-				}
-			)
+			var new_idx: int = _node.choices.size()
+			_node.choices.append({ "id": "opt_%d" % next_num, "texts": { }, "condition": "" })
+			if _project.has_language("ru"):
+				_node.set_choice_text(new_idx, "ru", "Вариант %d" % next_num)
+			if _project.has_language("en"):
+				_node.set_choice_text(new_idx, "en", "Option %d" % next_num)
 			_rebuild_ui()
 			node_ports_changed.emit(_node.id),
 	)
 	_content.add_child(add_btn)
 
 
-func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: String) -> void:
-	var upper: String = lang.to_upper()
+func _add_option_text(parent: VBoxContainer, idx: int) -> void:
+	var lang: String = _active_language()
+	var src: String = _project.source_language
+	var own_val: String = _node.get_choice_own_text(idx, lang)
+	var src_val: String = _node.get_choice_own_text(idx, src)
+
 	var head: HBoxContainer = HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	head.add_child(_make_caption("Text · %s" % upper))
-	if lang == _scenario_language:
-		head.add_child(_make_preview_pill())
+	head.name = "Option%dTextHeader" % (idx + 1)
+	head.custom_minimum_size = Vector2(0.0, CAPTION_ROW_H)
+	head.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
+	head.add_child(_make_caption("Text"))
+	var tag: EvaTranslatableTag = EvaTranslatableTag.new()
+	tag.name = "Option%dTextTag" % (idx + 1)
+	head.add_child(tag)
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	var err_icon: TextureRect = _make_error_icon("Option%dCounterIcon%s" % [idx + 1, upper])
+	var err_icon: TextureRect = _make_error_icon("Option%dTextCounterIcon" % (idx + 1))
 	err_icon.visible = false
 	head.add_child(err_icon)
 	var counter: Label = _data_label("")
-	counter.name = "Option%dCounter%s" % [idx + 1, upper]
+	counter.name = "Option%dTextCounter" % (idx + 1)
 	counter.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	counter.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)
 	head.add_child(counter)
 	parent.add_child(head)
-	var edit: TextEdit = _make_text_edit(value, OPTION_TEXT_MIN_H)
-	edit.name = "Option%dText%s" % [idx + 1, upper]
+
+	var edit: TextEdit = _make_text_edit(own_val, OPTION_TEXT_MIN_H)
+	edit.name = "Option%dTextEdit" % (idx + 1)
+	edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_sync_translatable_field(edit, tag, lang, own_val, src_val, "")
 	_update_counter_state(
 		err_icon,
 		counter,
 		edit,
-		value.length(),
+		own_val.length(),
 		EvaGraphValidator.CHOICE_CHAR_LIMIT,
 	)
 	var _ct: int = edit.text_changed.connect(
 		func() -> void:
 			_node.set_choice_text(idx, lang, edit.text)
+			_sync_translatable_field(
+				edit,
+				tag,
+				lang,
+				edit.text,
+				_node.get_choice_own_text(idx, src),
+				"",
+			)
 			_update_counter_state(
 				err_icon,
 				counter,
@@ -520,6 +553,26 @@ func _add_option_text(parent: VBoxContainer, idx: int, lang: String, value: Stri
 			node_modified.emit(_node.id),
 	)
 	parent.add_child(edit)
+
+
+func _sync_translatable_field(
+	edit: TextEdit,
+	tag: EvaTranslatableTag,
+	lang: String,
+	own_text: String,
+	src_text: String,
+	default_placeholder: String,
+) -> void:
+	var src: String = _project.source_language
+	var is_missing: bool = lang != src and own_text.is_empty() and not src_text.is_empty()
+	edit.placeholder_text = src_text if is_missing else default_placeholder
+	tag.configure(
+		lang,
+		_project.get_language_label(lang),
+		is_missing,
+		src,
+		_project.get_language_label(src),
+	)
 
 
 func _build_branch_fields() -> void:
@@ -656,24 +709,6 @@ func _make_add_button(caption: String) -> Button:
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return btn
-
-
-func _make_preview_pill() -> PanelContainer:
-	var pill: PanelContainer = PanelContainer.new()
-	pill.name = "PreviewPill"
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill.add_theme_stylebox_override(
-		"panel",
-		EvaEditorTheme.make_chip_box(EvaEditorTheme.SURFACE_RAISED, EvaEditorTheme.BORDER_SUBTLE),
-	)
-	var lbl: Label = Label.new()
-	lbl.name = "PreviewLabel"
-	lbl.text = "PREVIEW"
-	lbl.add_theme_font_override("font", EvaEditorTheme.caps_font())
-	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
-	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	pill.add_child(lbl)
-	return pill
 
 
 func _make_caption(text: String) -> Label:
@@ -813,9 +848,17 @@ func _build_end_fields() -> void:
 		ep_opt.set_item_disabled(1, true)
 		sel_idx = 1
 		offset = 2
+	var active_lang: String = _active_language()
 	for i: int in range(_project.episodes.size()):
 		var ep: EpisodeDef = _project.episodes[i]
-		ep_opt.add_item("%s — %s" % [ep.id, ep.title])
+		var resolved_title: String = EvaJsonUtil.get_str(
+			_project.resolve(ep.titles, active_lang),
+			"text",
+			"",
+		)
+		ep_opt.add_item(
+			"%s — %s" % [ep.id, resolved_title if not resolved_title.is_empty() else ep.id]
+		)
 		ep_opt.set_item_metadata(i + offset, ep.id)
 		if ep.id == _node.next_episode_id:
 			sel_idx = i + offset

@@ -73,6 +73,7 @@ const ISSUES_DOT_OFFSET: Vector2 = Vector2(30.0, 8.0)
 
 var _project: StoryProject = null
 var _active_episode_id: String = ""
+var _scenario_language: String = StoryProject.DEFAULT_SCENARIO_LANGUAGE
 var _issues: Array[Dictionary] = []
 var _has_validated: bool = false
 var _issues_badge_count: int = 0
@@ -95,6 +96,7 @@ var _selected_ids: Array[String] = ["", "", "", ""]
 var _ep_list: _BrowserItemList = null
 var _ep_id_edit: LineEdit = null
 var _ep_title_edit: LineEdit = null
+var _ep_title_tag: EvaTranslatableTag = null
 var _ep_error_row: HBoxContainer = null
 var _ep_error_lbl: Label = null
 
@@ -102,6 +104,7 @@ var _ep_error_lbl: Label = null
 var _actor_list: _BrowserItemList = null
 var _actor_id_edit: LineEdit = null
 var _actor_name_edit: LineEdit = null
+var _actor_name_tag: EvaTranslatableTag = null
 var _actor_emos_edit: LineEdit = null
 var _actor_color_edit: LineEdit = null
 
@@ -334,12 +337,29 @@ func _input(event: InputEvent) -> void:
 func bind_project(project: StoryProject, active_ep_id: String) -> void:
 	_project = project
 	_active_episode_id = active_ep_id
+	_scenario_language = (
+		project.editor_scenario_language
+		if project != null
+		else StoryProject.DEFAULT_SCENARIO_LANGUAGE
+	)
 	_has_validated = false
 	_issues = []
 	for tab: int in range(FORM_TAB_COUNT):
 		_create_mode[tab] = false
 		_selected_ids[tab] = ""
 	refresh_all()
+
+
+func set_scenario_language(lang: String) -> void:
+	_scenario_language = (_project.resolve_active_language(lang) if _project != null else lang)
+	_refresh_episodes()
+	_refresh_actors()
+
+
+func _active_language() -> String:
+	if _project != null:
+		return _project.resolve_active_language(_scenario_language)
+	return _scenario_language
 
 
 func set_active_episode(episode_id: String) -> void:
@@ -465,8 +485,10 @@ func begin_create(tab: int) -> void:
 			_ep_id_edit.text = ""
 			_ep_title_edit.text = ""
 			_ep_error_row.visible = false
+			_sync_episode_title_tag()
 		TAB_ACTORS:
 			_prefill_new_actor()
+			_sync_actor_name_tag()
 		TAB_VARIABLES:
 			_prefill_new_var()
 		TAB_COMMANDS:
@@ -674,8 +696,14 @@ func _make_form(tab: int, page: VBoxContainer, node_name: String) -> VBoxContain
 	return column
 
 
-## Adds a labelled field group: 12 muted label, 4 gap, field; 12 between groups.
-func _add_field(column: VBoxContainer, label_text: String, field: Control) -> void:
+## Adds a labelled field group: 12 muted label (plus optional translatable tag), 4 gap, field;
+## 12 between groups.
+func _add_field(
+	column: VBoxContainer,
+	label_text: String,
+	field: Control,
+	tag: EvaTranslatableTag = null,
+) -> void:
 	var has_group: bool = false
 	for child: Node in column.get_children():
 		if child is VBoxContainer:
@@ -691,7 +719,16 @@ func _add_field(column: VBoxContainer, label_text: String, field: Control) -> vo
 	lbl.text = label_text
 	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 	lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-	group.add_child(lbl)
+	if tag != null:
+		var head: HBoxContainer = HBoxContainer.new()
+		head.name = "%sHeader" % field.name
+		head.custom_minimum_size = Vector2(0.0, EvaTranslatableTag.TAG_HEIGHT)
+		head.add_theme_constant_override("separation", EvaEditorTheme.SP_8)
+		head.add_child(lbl)
+		head.add_child(tag)
+		group.add_child(head)
+	else:
+		group.add_child(lbl)
 	group.add_child(field)
 	column.add_child(group)
 	if _first_fields.size() < _forms.size():
@@ -773,7 +810,14 @@ func _build_episodes_tab() -> void:
 	_add_field(form, "ID", _ep_id_edit)
 	_ep_title_edit = LineEdit.new()
 	_ep_title_edit.name = "EpisodeTitleEdit"
-	_add_field(form, "Title", _ep_title_edit)
+	_ep_title_edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var _cet: int = _ep_title_edit.text_changed.connect(
+		func(_val: String) -> void:
+			_sync_episode_title_tag(),
+	)
+	_ep_title_tag = EvaTranslatableTag.new()
+	_ep_title_tag.name = "EpisodeTitleTag"
+	_add_field(form, "Title", _ep_title_edit, _ep_title_tag)
 	_ep_error_row = _make_error_row("EpisodeErrorRow", "EpisodeErrorLabel")
 	_ep_error_lbl = _ep_error_row.get_node("EpisodeErrorLabel") as Label
 	form.add_child(_ep_error_row)
@@ -792,7 +836,14 @@ func _build_actors_tab() -> void:
 	_add_field(form, "ID", _actor_id_edit)
 	_actor_name_edit = LineEdit.new()
 	_actor_name_edit.name = "ActorNameEdit"
-	_add_field(form, "Display name", _actor_name_edit)
+	_actor_name_edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var _can: int = _actor_name_edit.text_changed.connect(
+		func(_val: String) -> void:
+			_sync_actor_name_tag(),
+	)
+	_actor_name_tag = EvaTranslatableTag.new()
+	_actor_name_tag.name = "ActorNameTag"
+	_add_field(form, "Display name", _actor_name_edit, _actor_name_tag)
 	_actor_emos_edit = LineEdit.new()
 	_actor_emos_edit.name = "ActorEmotionsEdit"
 	_actor_emos_edit.placeholder_text = "neutral, happy"
@@ -1036,38 +1087,122 @@ func _reselect(tab: int, ids: Array[String]) -> void:
 	_update_form(tab)
 
 
+func _sync_episode_title_tag() -> void:
+	if _ep_title_tag == null or _ep_title_edit == null or _project == null:
+		return
+	var src: String = _project.source_language
+	if _create_mode[TAB_EPISODES]:
+		_ep_title_edit.placeholder_text = ""
+		_ep_title_tag.configure(
+			src,
+			_project.get_language_label(src),
+			false,
+			src,
+			_project.get_language_label(src),
+		)
+		return
+	var lang: String = _active_language()
+	var ep: EpisodeDef = _project.get_episode(_active_episode_id)
+	var src_text: String = ep.titles.get(src, "") if ep != null else ""
+	var is_missing: bool = (
+		lang != src and _ep_title_edit.text.is_empty() and not src_text.is_empty()
+	)
+	_ep_title_edit.placeholder_text = src_text if is_missing else ""
+	_ep_title_tag.configure(
+		lang,
+		_project.get_language_label(lang),
+		is_missing,
+		src,
+		_project.get_language_label(src),
+	)
+
+
+func _sync_actor_name_tag() -> void:
+	if _actor_name_tag == null or _actor_name_edit == null or _project == null:
+		return
+	var lang: String = _active_language()
+	var src: String = _project.source_language
+	if _create_mode[TAB_ACTORS]:
+		_actor_name_edit.placeholder_text = ""
+		_actor_name_tag.configure(
+			lang,
+			_project.get_language_label(lang),
+			false,
+			src,
+			_project.get_language_label(src),
+		)
+		return
+	var actor: ActorDef = _project.get_actor(_selected_ids[TAB_ACTORS])
+	var src_text: String = actor.display_names.get(src, "") if actor != null else ""
+	var is_missing: bool = (
+		lang != src and _actor_name_edit.text.is_empty() and not src_text.is_empty()
+	)
+	_actor_name_edit.placeholder_text = src_text if is_missing else ""
+	_actor_name_tag.configure(
+		lang,
+		_project.get_language_label(lang),
+		is_missing,
+		src,
+		_project.get_language_label(src),
+	)
+
+
 func _refresh_episodes() -> void:
 	_ep_list.clear_rows()
 	if _project == null:
 		_set_count(TAB_EPISODES, 0)
 		_update_form(TAB_EPISODES)
 		return
+	var lang: String = _active_language()
 	_set_count(TAB_EPISODES, _project.episodes.size())
 	for i: int in range(_project.episodes.size()):
 		var ep: EpisodeDef = _project.episodes[i]
+		var res: Dictionary = _project.resolve(ep.titles, lang)
+		var disp_title: String = EvaJsonUtil.get_str(res, "text", "")
+		var is_fallback: bool = EvaJsonUtil.get_bool(res, "fallback", false)
+		var shown_title: String = disp_title if not disp_title.is_empty() else ep.id
 		var count_str: String = str(ep.nodes.size())
 		var idx: int = _ep_list.add_row(
-			ep.title if not ep.title.is_empty() else ep.id,
+			shown_title,
 			count_str,
-			"%s — %s (%s)" % [ep.id, ep.title, count_str],
+			"%s — %s (%s)" % [ep.id, shown_title, count_str],
 			"%02d" % (i + 1),
 		)
+		if is_fallback:
+			_ep_list.set_item_custom_fg_color(idx, EvaEditorTheme.TEXT_MUTED)
 		if ep.id == _active_episode_id and not _create_mode[TAB_EPISODES]:
 			_ep_list.select(idx)
 			_ep_id_edit.text = ep.id
-			_ep_title_edit.text = ep.title
+			_ep_title_edit.text = ep.titles.get(lang, "")
+	_sync_episode_title_tag()
 	_update_form(TAB_EPISODES)
 
 
 func _refresh_actors() -> void:
 	_actor_list.clear_rows()
 	var ids: Array[String] = []
+	var lang: String = _active_language()
 	if _project != null:
 		for a: ActorDef in _project.actors:
-			var _idx: int = _actor_list.add_row("%s (%s)" % [a.id, a.display_name])
+			var res: Dictionary = _project.resolve(a.display_names, lang)
+			var disp_name: String = EvaJsonUtil.get_str(res, "text", "")
+			var is_fallback: bool = EvaJsonUtil.get_bool(res, "fallback", false)
+			var idx: int = _actor_list.add_row(
+				"%s (%s)" % [a.id, disp_name if not disp_name.is_empty() else a.id]
+			)
+			if is_fallback:
+				_actor_list.set_item_custom_fg_color(idx, EvaEditorTheme.TEXT_MUTED)
 			ids.append(a.id)
 	_set_count(TAB_ACTORS, ids.size())
 	_reselect(TAB_ACTORS, ids)
+	if (
+		not _create_mode[TAB_ACTORS]
+		and not _selected_ids[TAB_ACTORS].is_empty() and _project != null
+	):
+		var sel_actor: ActorDef = _project.get_actor(_selected_ids[TAB_ACTORS])
+		if sel_actor != null:
+			_actor_name_edit.text = sel_actor.display_names.get(lang, "")
+	_sync_actor_name_tag()
 
 
 ## P2-9: `= value` only when the default is not empty.
@@ -1151,11 +1286,13 @@ func _on_ep_list_selected(index: int) -> void:
 	if _project == null or index < 0 or index >= _project.episodes.size():
 		return
 	var ep: EpisodeDef = _project.episodes[index]
+	var lang: String = _active_language()
 	_create_mode[TAB_EPISODES] = false
 	_active_episode_id = ep.id
 	_ep_id_edit.text = ep.id
-	_ep_title_edit.text = ep.title
+	_ep_title_edit.text = ep.titles.get(lang, "")
 	_ep_error_row.visible = false
+	_sync_episode_title_tag()
 	_update_form(TAB_EPISODES)
 	episode_selected.emit(ep.id)
 
@@ -1177,16 +1314,13 @@ func _apply_add_episode() -> String:
 		base_id = _project.generate_episode_id("episode")
 
 	var title: String = _ep_title_edit.text.strip_edges()
-	if (
-		title.is_empty()
-		or (
-			_project.get_episode(_active_episode_id) != null
-			and title == _project.get_episode(_active_episode_id).title
-		)
-	):
+	var cur_ep: EpisodeDef = _project.get_episode(_active_episode_id)
+	var cur_title: String = cur_ep.titles.get(_active_language(), "") if cur_ep != null else ""
+	if title.is_empty() or (cur_ep != null and (title == cur_ep.title or title == cur_title)):
 		title = tr("Episode %d") % (_project.episodes.size() + 1)
 
-	var ep: EpisodeDef = EpisodeDef.create(base_id, title)
+	# §15.18.9: a new episode's title goes to the source language only.
+	var ep: EpisodeDef = EpisodeDef.create(base_id, title, _project.source_language)
 	var n_start: NodeDef = NodeDef.create("start", NodeDef.TYPE_START, Vector2(60.0, 160.0))
 	var n_end: NodeDef = NodeDef.create("end_01", NodeDef.TYPE_END, Vector2(400.0, 160.0))
 	ep.nodes.append(n_start)
@@ -1211,6 +1345,7 @@ func _apply_save_episode() -> bool:
 	var old_id: String = ep.id
 	var new_id: String = _ep_id_edit.text.strip_edges()
 	var new_title: String = _ep_title_edit.text.strip_edges()
+	var lang: String = _active_language()
 	var renamed: bool = false
 
 	if new_id != old_id:
@@ -1228,8 +1363,8 @@ func _apply_save_episode() -> bool:
 			_active_episode_id = new_id
 			renamed = true
 
-	if not new_title.is_empty():
-		ep.title = new_title
+	if lang != _project.source_language or not new_title.is_empty():
+		ep.set_title(lang, new_title)
 
 	_refresh_episodes()
 	if renamed:
@@ -1269,12 +1404,14 @@ func _on_actor_selected(index: int) -> void:
 	if _project == null or index < 0 or index >= _project.actors.size():
 		return
 	var a: ActorDef = _project.actors[index]
+	var lang: String = _active_language()
 	_create_mode[TAB_ACTORS] = false
 	_selected_ids[TAB_ACTORS] = a.id
 	_actor_id_edit.text = a.id
-	_actor_name_edit.text = a.display_name
+	_actor_name_edit.text = a.display_names.get(lang, "")
 	_actor_emos_edit.text = ", ".join(PackedStringArray(a.emotions))
 	_actor_color_edit.text = a.color
+	_sync_actor_name_tag()
 	_update_form(TAB_ACTORS)
 
 
@@ -1284,9 +1421,8 @@ func _on_save_actor() -> void:
 	var aid: String = _actor_id_edit.text.strip_edges()
 	if aid.is_empty():
 		return
+	var lang: String = _active_language()
 	var dname: String = _actor_name_edit.text.strip_edges()
-	if dname.is_empty():
-		dname = aid
 	var emos: Array[String] = []
 	for raw: String in _actor_emos_edit.text.split(","):
 		var clean: String = raw.strip_edges()
@@ -1298,11 +1434,17 @@ func _on_save_actor() -> void:
 
 	var existing: ActorDef = _project.get_actor(aid)
 	if existing != null:
-		existing.display_name = dname
+		if lang == _project.source_language and dname.is_empty():
+			dname = aid
+		existing.set_display_name(lang, dname)
 		existing.emotions = emos
 		existing.color = col
 	else:
-		_project.actors.append(ActorDef.create(aid, dname, emos, col))
+		var src_name: String = dname if not dname.is_empty() else aid
+		var created: ActorDef = ActorDef.create(aid, src_name, emos, col, _project.source_language)
+		if lang != _project.source_language and not dname.is_empty():
+			created.set_display_name(lang, dname)
+		_project.actors.append(created)
 	_create_mode[TAB_ACTORS] = false
 	_selected_ids[TAB_ACTORS] = aid
 	_refresh_actors()
