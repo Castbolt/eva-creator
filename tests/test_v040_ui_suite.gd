@@ -1499,10 +1499,38 @@ func _test_addendum_scenario_language(packed: PackedScene) -> void:
 		% str(items),
 	)
 	_expect(
-		opt.tooltip_text.begins_with("Язык сценария: English (en)\n"),
-		"§15.3: RU tooltip names the scenario language (got '%s')" % opt.tooltip_text.left(40),
+		opt.tooltip_text.begins_with("Язык сценария: English (EN)\n"),
+		"§15.3 / F-P2-05: RU tooltip uses uppercase code (EN) (got '%s')"
+		% opt.tooltip_text.left(40),
+	)
+	# F-P1-01: popup items are never radio_checkable or checkable; only active item has check icon.
+	var popup: PopupMenu = opt.get_popup()
+	popup.about_to_popup.emit()
+	await process_frame
+	var check_bytes: PackedByteArray = EvaEditorTheme \
+			.icon_sized("check", EvaEditorTheme.ICON_SIZE_SMALL) \
+			.get_image() \
+			.get_data()
+	var any_checkable: bool = false
+	var check_indices: Array[int] = []
+	for i: int in range(popup.item_count):
+		if popup.is_item_radio_checkable(i) or popup.is_item_checkable(i):
+			any_checkable = true
+		if not popup.is_item_separator(i):
+			var ic: Texture2D = popup.get_item_icon(i)
+			if ic != null and ic.get_image() != null and ic.get_image().get_data() == check_bytes:
+				check_indices.append(i)
+	_expect(
+		not any_checkable and check_indices == ([opt.selected] as Array[int]),
+		"F-P1-01: ScenarioLanguageOption popup has no checkable/radio items and check icon only on active item (selected=%d, checks=%s)"
+		% [opt.selected, str(check_indices)],
 	)
 	ed.set_ui_language("en")
+	await process_frame
+	_expect(
+		opt.tooltip_text.begins_with("Scenario language: English (EN)\n"),
+		"F-P2-05: EN tooltip uses uppercase code (EN) (got '%s')" % opt.tooltip_text.left(40),
+	)
 	ed.queue_free()
 	await process_frame
 
@@ -1816,6 +1844,13 @@ func _test_addendum_file_dialog(packed: PackedScene) -> void:
 		file_row_sep >= EvaEditorTheme.SP_12,
 		"R-P1-02: FileDialog File: row separation >= 12 px (got %d)" % file_row_sep,
 	)
+	# F-P1-02: measure actual layout gap between File:/Файл: label and LineEdit in RU and EN.
+	var ru_file_gap: float = _measure_file_dialog_label_gap(open_fd)
+	_expect(
+		ru_file_gap >= 12.0,
+		"F-P1-02: RU FileDialog 'Файл:' -> LineEdit actual layout gap >= 12 px (got %.1f)"
+		% ru_file_gap,
+	)
 	var filter_opt: OptionButton = null
 	for fc: Node in EvaDialogChrome.of(open_fd).get_footer_meta().get_children():
 		if fc is OptionButton:
@@ -1829,8 +1864,33 @@ func _test_addendum_file_dialog(packed: PackedScene) -> void:
 	)
 	open_fd.hide()
 	ed.set_ui_language("en")
+	await process_frame
+	open_fd.popup_centered()
+	await process_frame
+	await process_frame
+	var en_file_gap: float = _measure_file_dialog_label_gap(open_fd)
+	_expect(
+		en_file_gap >= 12.0,
+		"F-P1-02: EN FileDialog 'File:' -> LineEdit actual layout gap >= 12 px (got %.1f)"
+		% en_file_gap,
+	)
+	open_fd.hide()
 	ed.queue_free()
 	await process_frame
+
+
+static func _measure_file_dialog_label_gap(dlg: FileDialog) -> float:
+	var file_edit: LineEdit = dlg.get_line_edit()
+	if file_edit == null or not file_edit.is_visible_in_tree():
+		return -1.0
+	for n: Node in EvaFileDialogStyle._internal_descendants(dlg):
+		var lbl: Label = n as Label
+		if lbl == null or not lbl.is_visible_in_tree():
+			continue
+		var shown: String = lbl.atr(lbl.text) if lbl.can_auto_translate() else lbl.text
+		if lbl.text == "File:" or shown == "File:" or shown == "Файл:":
+			return file_edit.global_position.x - (lbl.global_position.x + lbl.size.x)
+	return -1.0
 
 
 ## §15.8 (P1-11): Shortcuts at 640 with groups and key chips; tab tooltips with Ctrl+1…5.

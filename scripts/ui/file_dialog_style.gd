@@ -88,18 +88,19 @@ static func _style_internals(dlg: FileDialog, chrome: EvaDialogChrome) -> void:
 			_style_list(node as ItemList)
 		elif node is VSeparator:
 			(node as VSeparator).modulate.a = 0.0
-		elif node is Label and node.get_parent() is HBoxContainer:
+		elif (
+			node is Label
+			and (node.get_parent() is HBoxContainer or node.get_parent() is GridContainer)
+		):
 			# Field labels: Path:, Directories & Files:, Filter:, File:.
 			var lbl: Label = node as Label
 			lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
 			lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
-			var row: HBoxContainer = node.get_parent() as HBoxContainer
-			if _is_label_input_row(row):
-				row.add_theme_constant_override("separation", EvaEditorTheme.SP_12)
 	# Mockup 06: the hidden-files eye sits in the path row after Refresh.
 	if nav_row != null and hidden_btn != null and reload_btn != null:
 		hidden_btn.get_parent().remove_child(hidden_btn)
 		reload_btn.add_sibling(hidden_btn)
+	_apply_file_input_gap(dlg, nav_row)
 	for node: Node in _internal_descendants(dlg):
 		if node is LineEdit and node.get_parent() == nav_row:
 			var path_edit: LineEdit = node as LineEdit
@@ -160,21 +161,68 @@ static func _collapse_sidebar_split(split: HSplitContainer) -> void:
 			(child as VSplitContainer).visible = false
 
 
+## Ensures at least SP_12 (12 px) between field labels (File:, Filter:) and their LineEdit
+## so the 2 px focus ring never touches the colon (F-P1-02 / R-P1-02).
+static func _apply_file_input_gap(dlg: FileDialog, nav_row: HBoxContainer) -> void:
+	for node: Node in _internal_descendants(dlg):
+		if node == nav_row:
+			continue
+		if node is HBoxContainer and _is_label_input_row(node as HBoxContainer):
+			(node as HBoxContainer).add_theme_constant_override("separation", EvaEditorTheme.SP_12)
+		elif node is GridContainer and _has_label_and_edit(node as GridContainer):
+			(
+				node as GridContainer
+			).add_theme_constant_override("h_separation", EvaEditorTheme.SP_12)
+	var file_edit: LineEdit = dlg.get_line_edit()
+	if file_edit == null:
+		return
+	var cur: Node = file_edit.get_parent()
+	while cur != null and cur != dlg:
+		if cur is GridContainer:
+			(cur as GridContainer).add_theme_constant_override("h_separation", EvaEditorTheme.SP_12)
+			break
+		if cur is HBoxContainer and cur != nav_row:
+			(cur as HBoxContainer).add_theme_constant_override("separation", EvaEditorTheme.SP_12)
+			if _has_label_descendant(cur):
+				break
+		cur = cur.get_parent()
+
+
 ## True for compact "Label: [LineEdit]" rows (File:, Filter:) that need >= 12 px clearance so
 ## the 2 px LineEdit focus ring never touches the label colon (R-P1-02).
 static func _is_label_input_row(row: HBoxContainer) -> bool:
 	var has_label: bool = false
 	var has_edit: bool = false
-	var count: int = 0
+	var visible_count: int = 0
 	for child: Node in row.get_children(true):
 		if not (child is Control):
 			continue
-		count += 1
+		var ctrl: Control = child as Control
+		if ctrl is Label:
+			has_label = true
+		elif ctrl is LineEdit:
+			has_edit = true
+		if ctrl.visible:
+			visible_count += 1
+	return has_label and has_edit and visible_count <= 2
+
+
+static func _has_label_and_edit(container: Container) -> bool:
+	var has_label: bool = false
+	var has_edit: bool = false
+	for child: Node in container.get_children(true):
 		if child is Label:
 			has_label = true
 		elif child is LineEdit:
 			has_edit = true
-	return count == 2 and has_label and has_edit
+	return has_label and has_edit
+
+
+static func _has_label_descendant(root: Node) -> bool:
+	for child: Node in root.get_children(true):
+		if child is Label:
+			return true
+	return false
 
 
 static func _move_filter_to_footer(

@@ -1996,6 +1996,7 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_lang_opt.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
 	_lang_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var _cl: int = _lang_opt.item_selected.connect(_on_scenario_language_selected)
+	var _clp: int = _lang_opt.get_popup().about_to_popup.connect(_clear_lang_popup_checkables)
 	row.add_child(_lang_opt)
 	row.add_child(_make_top_separator())
 
@@ -2545,15 +2546,30 @@ func _sync_language_picker() -> void:
 		popup.set_item_auto_translate_mode(manage_idx, Node.AUTO_TRANSLATE_MODE_DISABLED)
 	if selected_idx >= 0:
 		_lang_opt.select(selected_idx)
+	# F-P1-01: OptionButton marks items radio_checkable by default, which draws a second check
+	# icon and dark radio circles next to our own 16 px check / empty icon slot.
+	_clear_lang_popup_checkables()
 	_lang_opt.tooltip_text = (
 		tr(
 			"Scenario language: %s (%s)\nCanvas previews, simulator and Voice Job export.\nCtrl+L opens this menu · Alt+L switches to the source and back."
 		)
-		% [selected_label, lang]
+		% [selected_label, lang.to_upper()]
 	)
 	_lang_opt.text = lang.to_upper()
 	# select() copies the item icon (check) to the button; the select keeps scroll-text (D-05).
 	_lang_opt.icon = EvaEditorTheme.icon_sized("scroll-text", EvaEditorTheme.ICON_SIZE_SMALL)
+
+
+func _clear_lang_popup_checkables() -> void:
+	if _lang_opt == null:
+		return
+	var popup: PopupMenu = _lang_opt.get_popup()
+	if popup == null:
+		return
+	for i: int in range(popup.item_count):
+		popup.set_item_as_radio_checkable(i, false)
+		popup.set_item_as_checkable(i, false)
+		popup.set_item_checked(i, false)
 
 
 func _on_scenario_language_selected(index: int) -> void:
