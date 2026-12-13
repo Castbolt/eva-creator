@@ -6,6 +6,7 @@ signal episode_selected(episode_id: String)
 signal episode_renamed(old_id: String, new_id: String)
 signal project_mutated()
 signal issue_selected(episode_id: String, node_id: String)
+signal issue_language_selected(language_code: String)
 signal status_message(msg: String)
 
 const TAB_EPISODES: int = 0
@@ -948,10 +949,16 @@ func _build_issues_tab() -> void:
 func _make_issue_row(index: int, item: Dictionary) -> PanelContainer:
 	var sev: String = EvaJsonUtil.get_str(item, "severity", EvaGraphValidator.SEVERITY_ERROR)
 	var is_err: bool = sev == EvaGraphValidator.SEVERITY_ERROR
+	var is_trans: bool = EvaGraphValidator.is_translation_issue(item)
+	var code: String = EvaJsonUtil.get_str(item, "code", "")
+	var lang_code: String = EvaJsonUtil.get_str(item, "language", "")
 	var msg: String = EvaJsonUtil.get_str(item, "message", "")
 	var row: PanelContainer = PanelContainer.new()
 	row.name = "IssueRow%d" % index
-	row.tooltip_text = msg
+	if code == "TRANSLATION_INCOMPLETE" and not lang_code.is_empty():
+		row.tooltip_text = tr("Switch to %s to see the missing texts") % lang_code.to_upper()
+	else:
+		row.tooltip_text = msg
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.custom_minimum_size = Vector2(0.0, float(ISSUE_ROW_H))
@@ -985,12 +992,13 @@ func _make_issue_row(index: int, item: Dictionary) -> PanelContainer:
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(hbox)
+	var icon_name: String = (
+		"circle-x" if is_err else ("languages" if is_trans else "triangle-alert")
+	)
 	var icon_rect: TextureRect = TextureRect.new()
 	icon_rect.name = "SeverityIcon"
-	icon_rect.texture = EvaEditorTheme.icon_sized(
-		"circle-x" if is_err else "triangle-alert",
-		EvaEditorTheme.ICON_SIZE_SMALL,
-	)
+	icon_rect.texture = EvaEditorTheme.icon_sized(icon_name, EvaEditorTheme.ICON_SIZE_SMALL)
+	icon_rect.set_meta("icon_name", icon_name)
 	icon_rect.modulate = EvaEditorTheme.TEXT_ERROR if is_err else EvaEditorTheme.TEXT_WARN
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	icon_rect.custom_minimum_size = Vector2(
@@ -1625,10 +1633,50 @@ func _on_delete_cmd() -> void:
 	status_message.emit(tr("Deleted %s — Ctrl+Z to undo") % cid)
 
 
+func select_actor_by_id(actor_id: String) -> bool:
+	if _project == null or actor_id.is_empty():
+		return false
+	for i: int in range(_project.actors.size()):
+		if _project.actors[i].id == actor_id:
+			current_tab = TAB_ACTORS
+			_actor_list.select(i)
+			_on_actor_selected(i)
+			return true
+	return false
+
+
+func select_episode_by_id(episode_id: String) -> bool:
+	if _project == null or episode_id.is_empty():
+		return false
+	for i: int in range(_project.episodes.size()):
+		if _project.episodes[i].id == episode_id:
+			current_tab = TAB_EPISODES
+			_ep_list.select(i)
+			_on_ep_list_selected(i)
+			return true
+	return false
+
+
+func activate_issue(index: int) -> void:
+	_on_issue_clicked(index)
+
+
 func _on_issue_clicked(index: int) -> void:
 	if index < 0 or index >= _issues.size():
 		return
 	var item: Dictionary = _issues[index]
+	var code: String = EvaJsonUtil.get_str(item, "code", "")
+	var lang_code: String = EvaJsonUtil.get_str(item, "language", "")
+	if code == "TRANSLATION_INCOMPLETE" and not lang_code.is_empty():
+		issue_language_selected.emit(lang_code)
+		return
+	var actor_id: String = EvaJsonUtil.get_str(item, "actor_id", "")
 	var ep_id: String = EvaJsonUtil.get_str(item, "episode_id", "")
 	var node_id: String = EvaJsonUtil.get_str(item, "node_id", "")
+	if not actor_id.is_empty() and node_id.is_empty():
+		var _sa: bool = select_actor_by_id(actor_id)
+		return
+	if not ep_id.is_empty() and node_id.is_empty():
+		var _se: bool = select_episode_by_id(ep_id)
+		return
 	issue_selected.emit(ep_id, node_id)

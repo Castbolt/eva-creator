@@ -121,6 +121,11 @@ var _settings_dialog: EvaSettingsDialog = null
 var _about_dialog: EvaAboutDialog = null
 var _shortcuts_dialog: EvaShortcutsDialog = null
 var _project_languages_dialog: ProjectLanguagesDialog = null
+var _voice_job_confirm: ConfirmationDialog = null
+var _voice_job_confirm_body: Label = null
+var _pending_voice_job_path: String = ""
+var _pending_voice_job_options: Dictionary = { }
+var _last_non_source_language: String = ""
 var _missing_counts_cache: Dictionary[String, Vector2i] = { }
 var _lang_menu_empty_icon: ImageTexture = null
 var _ui_scale_pending: bool = false
@@ -180,12 +185,21 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event as InputEventKey
-	if not key_ev.pressed or key_ev.echo or key_ev.keycode != KEY_Y:
+	if not key_ev.pressed or key_ev.echo:
 		return
-	if (
-		not (key_ev.ctrl_pressed or key_ev.meta_pressed)
-		or key_ev.shift_pressed or key_ev.alt_pressed
-	):
+	var ctrl: bool = key_ev.ctrl_pressed or key_ev.meta_pressed
+	if key_ev.keycode == KEY_L and not key_ev.shift_pressed and not _has_visible_modal_dialog():
+		if ctrl and not key_ev.alt_pressed:
+			open_language_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if key_ev.alt_pressed and not ctrl:
+			toggle_source_language()
+			get_viewport().set_input_as_handled()
+			return
+	if key_ev.keycode != KEY_Y:
+		return
+	if not ctrl or key_ev.shift_pressed or key_ev.alt_pressed:
 		return
 	if _text_input_focused():
 		return
@@ -389,9 +403,68 @@ func get_project_languages_dialog() -> ProjectLanguagesDialog:
 	return _project_languages_dialog
 
 
+func get_voice_job_confirm_dialog() -> ConfirmationDialog:
+	return _voice_job_confirm
+
+
 func open_project_languages_dialog() -> void:
 	if _project != null and _project_languages_dialog != null:
 		_project_languages_dialog.open_for_project(_project)
+
+
+func open_language_menu() -> void:
+	if _lang_opt == null:
+		return
+	_lang_opt.show_popup()
+	var popup: PopupMenu = _lang_opt.get_popup()
+	if popup != null and _lang_opt.selected >= 0 and _lang_opt.selected < popup.item_count:
+		popup.set_focused_item(_lang_opt.selected)
+
+
+func toggle_source_language() -> void:
+	if _project == null:
+		return
+	if _project.languages.size() <= 1:
+		_set_status(tr("The project has one language. Add languages in Project languages…"))
+		return
+	var active: String = get_scenario_language()
+	var src: String = _project.source_language
+	if active != src:
+		_last_non_source_language = active
+		set_scenario_language(src)
+		return
+	var target: String = ""
+	if (
+		not _last_non_source_language.is_empty() and _last_non_source_language != src
+		and _project.has_language(_last_non_source_language)
+	):
+		target = _last_non_source_language
+	else:
+		for entry: EvaLanguage in _project.languages:
+			if entry.code != src:
+				target = entry.code
+				break
+	if not target.is_empty():
+		set_scenario_language(target)
+
+
+func _has_visible_modal_dialog() -> bool:
+	for dlg: Window in [
+		_open_dialog,
+		_save_dialog,
+		_import_csv_dialog,
+		_export_dir_dialog,
+		_export_voice_job_dialog,
+		_import_voice_pack_dialog,
+		_settings_dialog,
+		_about_dialog,
+		_shortcuts_dialog,
+		_project_languages_dialog,
+		_voice_job_confirm,
+	]:
+		if dlg != null and dlg.visible:
+			return true
+	return false
 
 
 func get_file_dialogs() -> Dictionary[String, FileDialog]:
@@ -456,6 +529,8 @@ func set_scenario_language(code: String) -> void:
 	if _project == null:
 		return
 	var lang: String = _project.resolve_active_language(code)
+	if lang != _project.source_language:
+		_last_non_source_language = lang
 	if lang == _project.editor_scenario_language:
 		_sync_language_picker()
 		return
@@ -651,6 +726,7 @@ func save_project_to(path: String) -> Error:
 func load_project(project: StoryProject, file_path: String) -> void:
 	_project = project
 	_missing_counts_cache.clear()
+	_last_non_source_language = ""
 	_current_file_path = file_path
 	_selected_node_id = ""
 	_sim_active_episode_id = ""
@@ -728,16 +804,52 @@ func export_scenario_to(target_dir: String) -> Dictionary:
 	return res
 
 
+func request_export_voice_job(output_path: String, options: Dictionary = { }) -> bool:
+	if _project == null:
+		return false
+	var opts: Dictionary = (
+		options.duplicate()
+		if not options.is_empty()
+		else { "language": get_scenario_language(), "locale": get_voice_job_locale() }
+	)
+	var fb: Vector2i = EvaVoiceJobExporter.count_fallback_lines(_project, opts)
+	if fb.x > 0 and _voice_job_confirm != null and _voice_job_confirm_body != null:
+		var lang_code: String = EvaJsonUtil.get_str(opts, "language", get_scenario_language())
+		_pending_voice_job_path = output_path
+		_pending_voice_job_options = opts
+		_voice_job_confirm_body.text = (
+			tr("%d of %d lines have no %s text. They will be exported with the %s source text.")
+			% [fb.x, fb.y, lang_code.to_upper(), _project.source_language.to_upper()]
+		)
+		_voice_job_confirm.popup_centered()
+		return false
+	var _res: Dictionary = export_voice_job_to(output_path, opts)
+	return EvaJsonUtil.get_bool(_res, "ok", false)
+
+
 func export_voice_job_to(output_path: String, options: Dictionary = { }) -> Dictionary:
+	var fb: Vector2i = (
+		EvaVoiceJobExporter.count_fallback_lines(_project, options)
+		if _project != null
+		else Vector2i.ZERO
+	)
 	var res: Dictionary = EvaVoiceJobExporter.export_to_file(_project, output_path, options)
 	if EvaJsonUtil.get_bool(res, "ok", false):
-		var job_tpl: String = tr("Voice Job exported (%d assets): %s")
 		var assets: int = EvaJsonUtil.get_int(res, "asset_count", 0)
 		var job_path: String = EvaJsonUtil.get_str(res, "path", output_path)
-		_set_status(
-			job_tpl % [assets, _path_name(job_path)],
-			job_tpl % [assets, EvaSettingsDialog.tidy_path(job_path)],
-		)
+		if fb.x > 0 and _project != null:
+			var src_up: String = _project.source_language.to_upper()
+			var fb_tpl: String = tr("Voice Job exported (%d assets, %d with %s source text): %s")
+			_set_status(
+				fb_tpl % [assets, fb.x, src_up, _path_name(job_path)],
+				fb_tpl % [assets, fb.x, src_up, EvaSettingsDialog.tidy_path(job_path)],
+			)
+		else:
+			var job_tpl: String = tr("Voice Job exported (%d assets): %s")
+			_set_status(
+				job_tpl % [assets, _path_name(job_path)],
+				job_tpl % [assets, EvaSettingsDialog.tidy_path(job_path)],
+			)
 	else:
 		_set_status(
 			tr("Voice Job export failed: %s") % EvaJsonUtil.get_str(res, "error", tr("unknown"))
@@ -1427,7 +1539,7 @@ func _on_export_dir_selected(dir_path: String) -> void:
 func _on_export_voice_job_selected(path: String) -> void:
 	_remember_dir(EvaEditorSettings.DIR_VOICE_JOB, path, false)
 	var target: String = path if path.ends_with(".json") else "%s.json" % path
-	var _res: Dictionary = export_voice_job_to(
+	var _exported: bool = request_export_voice_job(
 		target,
 		{ "language": get_scenario_language(), "locale": get_voice_job_locale() },
 	)
@@ -1645,6 +1757,7 @@ func _build_layout() -> void:
 	var _cren: int = _left_panel.episode_renamed.connect(_on_episode_renamed)
 	var _cmut: int = _left_panel.project_mutated.connect(_on_project_mutated)
 	var _ciss: int = _left_panel.issue_selected.connect(focus_node)
+	var _cisl: int = _left_panel.issue_language_selected.connect(set_scenario_language)
 	var _cmsg: int = _left_panel.status_message.connect(_set_status)
 	var _ctab: int = _left_panel.tab_changed.connect(
 		func(tab: int) -> void:
@@ -2115,6 +2228,43 @@ func _build_dialogs() -> void:
 	var _cpl: int = _project_languages_dialog.languages_applied.connect(
 		_on_project_languages_applied
 	)
+	_build_voice_job_confirm_dialog()
+
+
+func _build_voice_job_confirm_dialog() -> void:
+	_voice_job_confirm = ConfirmationDialog.new()
+	_voice_job_confirm.name = "VoiceJobFallbackConfirmDialog"
+	_voice_job_confirm.title = "Export Voice Job"
+	_voice_job_confirm.ok_button_text = "Export anyway"
+	_voice_job_confirm.cancel_button_text = "Cancel"
+	_voice_job_confirm.exclusive = true
+	_voice_job_confirm.transient = true
+	_voice_job_confirm_body = Label.new()
+	_voice_job_confirm_body.name = "VoiceJobFallbackText"
+	_voice_job_confirm_body.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_voice_job_confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_voice_job_confirm_body.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_BODY)
+	_voice_job_confirm_body.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	_voice_job_confirm.add_child(_voice_job_confirm_body)
+	add_child(_voice_job_confirm)
+	var vj_chrome: EvaDialogChrome = EvaDialogChrome.attach(_voice_job_confirm)
+	vj_chrome.initial_focus = _voice_job_confirm.get_cancel_button()
+	vj_chrome.enter_activates_primary = false
+	var _vj_fit: EvaDialogFit = EvaDialogFit.attach(
+		_voice_job_confirm,
+		ProjectLanguagesDialog.CONFIRM_WIDTH,
+	)
+	var _cvj: int = _voice_job_confirm.confirmed.connect(_on_voice_job_fallback_confirmed)
+
+
+func _on_voice_job_fallback_confirmed() -> void:
+	if _pending_voice_job_path.is_empty():
+		return
+	var target_path: String = _pending_voice_job_path
+	var opts: Dictionary = _pending_voice_job_options.duplicate()
+	_pending_voice_job_path = ""
+	_pending_voice_job_options.clear()
+	var _res: Dictionary = export_voice_job_to(target_path, opts)
 
 
 func _make_file_dialog(
@@ -2272,11 +2422,57 @@ func _refresh_doc_title() -> void:
 
 func _apply_scenario_language() -> void:
 	var lang: String = get_scenario_language()
+	var restore_owner: String = ""
+	var restore_name: String = ""
+	var vp: Viewport = get_viewport()
+	var focused: Control = vp.gui_get_focus_owner() if vp != null else null
+	if focused != null:
+		if _inspector_panel != null and _inspector_panel.is_ancestor_of(focused):
+			if (
+				focused.name == "SpeechTextEdit"
+				or (focused.name.begins_with("Option") and focused.name.ends_with("TextEdit"))
+			):
+				restore_owner = "inspector"
+				restore_name = focused.name
+		elif _left_panel != null and _left_panel.is_ancestor_of(focused):
+			if focused.name == "ActorNameEdit" or focused.name == "EpisodeTitleEdit":
+				restore_owner = "left"
+				restore_name = focused.name
+
 	_simulator_panel.set_language(lang)
 	_inspector_panel.set_scenario_language(lang)
 	_left_panel.set_scenario_language(lang)
 	_rebuild_graph_keep_selection()
+	if _project != null:
+		var issues: Array[Dictionary] = EvaGraphValidator.validate_project(_project, lang)
+		_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
+		_left_panel.set_issues(issues)
+		var errs: int = EvaGraphValidator.count_by_severity(
+			issues,
+			EvaGraphValidator.SEVERITY_ERROR,
+		)
+		var warns: int = EvaGraphValidator.count_by_severity(
+			issues,
+			EvaGraphValidator.SEVERITY_WARNING,
+		)
+		_status_bar.set_counts(errs, warns)
 	_sync_language_picker()
+
+	if not restore_name.is_empty():
+		var container: Node = _inspector_panel if restore_owner == "inspector" else _left_panel
+		var target: Control = (
+			container.find_child(restore_name, true, false) as Control if container != null else null
+		)
+		if target != null and target.is_visible_in_tree():
+			target.grab_focus()
+			if target is TextEdit:
+				var te: TextEdit = target as TextEdit
+				var last_line: int = maxi(0, te.get_line_count() - 1)
+				te.set_caret_line(last_line)
+				te.set_caret_column(te.get_line(last_line).length())
+			elif target is LineEdit:
+				var le: LineEdit = target as LineEdit
+				le.caret_column = le.text.length()
 
 
 func _rebuild_graph_keep_selection() -> void:

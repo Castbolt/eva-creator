@@ -57,6 +57,10 @@ const GROUPS: Array[Array] = [
 		],
 	],
 	[
+		"Languages",
+		[["Ctrl+L", "Scenario language menu"], ["Alt+L", "Switch to the source language and back"]],
+	],
+	[
 		"Simulator",
 		[
 			["F5", "Run from start in simulator"],

@@ -40,6 +40,7 @@ func _run() -> void:
 		await _test_addendum_canvas_camera(packed)
 		await _test_addendum_port_tooltip(packed)
 		await _test_addendum_p2_polish(packed)
+		await _test_l10n_ui_suite(packed)
 	_test_ru_po_coverage()
 	_test_user_dir_migration()
 	_finished = true
@@ -1792,9 +1793,13 @@ func _test_addendum_shortcuts(packed: PackedScene) -> void:
 	_expect(
 		dlg.size.x == 640 and accent_keys.is_empty() and close_btn.get_parent().name == "FooterRow"
 		and dlg.get_key_rows().has("Shift+2") and dlg.get_key_rows().has("M")
+		and dlg.get_key_rows().has("Ctrl+L") and dlg.get_key_rows().has("Alt+L")
 		and groups
-		== (["File", "Edit", "Canvas", "Panels", "Simulator", "Touchpad"] as Array[String]),
-		"§15.8: width %d, no ACCENT keys (%d), Close in %s, Shift+2 row, six groups"
+		== (
+			["File", "Edit", "Canvas", "Panels", "Languages", "Simulator", "Touchpad"]
+			as Array[String]
+		),
+		"§15.8 / §15.18.10: width %d, no ACCENT keys (%d), Close in %s, Shift+2/Ctrl+L/Alt+L rows, seven groups"
 		% [dlg.size.x, accent_keys.size(), close_btn.get_parent().name],
 	)
 	var chip: PanelContainer = dlg.find_child("KeyChip", true, false) as PanelContainer
@@ -2413,5 +2418,359 @@ func _test_addendum_p2_polish(packed: PackedScene) -> void:
 		and menu_sb.border_width_top == 1,
 		"gap 6: canvas toolbar border is 1 px BORDER_SUBTLE",
 	)
+	ed.queue_free()
+	await process_frame
+
+
+func _field_has_translatable_tag(ctrl: Control) -> bool:
+	if ctrl == null or ctrl.get_parent() == null:
+		return false
+	var parent: Node = ctrl.get_parent()
+	for sib: Node in parent.get_children():
+		if sib is EvaTranslatableTag:
+			return true
+	var idx: int = ctrl.get_index()
+	if idx > 0:
+		var prev: Node = parent.get_child(idx - 1)
+		if prev is HBoxContainer:
+			for sub: Node in prev.get_children():
+				if sub is EvaTranslatableTag:
+					return true
+	return false
+
+
+## §15.18.14 UI tests 12–20 + Voice Job fallback confirmation modal.
+func _test_l10n_ui_suite(packed: PackedScene) -> void:
+	var ed: EditorMain = await _spawn_editor(packed, _tmp_root.path_join("l10n_ui.cfg"))
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
+	ed.set_ui_language("en")
+	var _loaded: bool = ed.load_sample_project()
+	await process_frame
+
+	# --- Test 12: ScenarioLanguageOption menu + Manage languages… ---
+	var opt: OptionButton = ed.get_scenario_language_option()
+	var proj: StoryProject = ed.get_project()
+	_expect(
+		opt.item_count == proj.languages.size() + 2,
+		"L10n #12: ScenarioLanguageOption has project-count + 2 items (got %d)" % opt.item_count,
+	)
+	_expect(
+		opt.get_item_text(0) == "RU — Русский · source",
+		"L10n #12: item 0 is 'RU — Русский · source' in EN UI (got '%s')" % opt.get_item_text(0),
+	)
+	var before_lang: String = ed.get_scenario_language()
+	var manage_idx: int = opt.get_item_index(EditorMain.LANG_MENU_MANAGE)
+	opt.item_selected.emit(manage_idx)
+	await process_frame
+	await process_frame
+	var dlg: ProjectLanguagesDialog = ed.get_project_languages_dialog()
+	_expect(
+		ed.get_scenario_language() == before_lang and dlg != null and dlg.visible,
+		"L10n #12: Manage languages… keeps active language and opens ProjectLanguagesDialog",
+	)
+
+	# --- Test 17: ProjectLanguagesDialog §15.1 chrome checks ---
+	var chrome: EvaDialogChrome = EvaDialogChrome.of(dlg)
+	var tb_bar: Control = chrome.get_title_bar() if chrome != null else null
+	var footer: Control = chrome.get_footer() if chrome != null else null
+	var close_btn: Button = chrome.get_close_button() if chrome != null else null
+	_expect(
+		chrome != null and tb_bar != null and roundi(tb_bar.size.y) == 40
+		and footer != null and roundi(footer.size.y) >= 56 and close_btn != null
+		and close_btn.size == Vector2(28.0, 28.0) and dlg.size.x == 640,
+		"L10n #17: ProjectLanguagesDialog chrome (title %.0f, footer %.0f, close %s, w %d)"
+		% [
+			tb_bar.size.y if tb_bar != null else -1.0,
+			footer.size.y if footer != null else -1.0,
+			str(close_btn.size) if close_btn != null else "null",
+			dlg.size.x,
+		],
+	)
+
+	# --- Test 16: ProjectLanguagesDialog validation, add, delete + confirm, Apply, Ctrl+Z ---
+	var ru_row: Node = dlg.find_child("LanguageRow_ru", true, false)
+	var ru_del: Button = ru_row.find_child("DeleteButton", true, false) as Button if ru_row != null else null
+	_expect(ru_del != null and ru_del.disabled, "L10n #16: source row DeleteButton is disabled")
+	var add_code: LineEdit = dlg.find_child("AddLanguageCodeEdit", true, false) as LineEdit
+	var add_btn: Button = dlg.find_child("AddLanguageButton", true, false) as Button
+	var add_err: Label = dlg.find_child("AddLanguageError", true, false) as Label
+	var count_before_bad: int = dlg.get_working_codes().size()
+	add_code.text = "german"
+	add_code.text_changed.emit("german")
+	add_btn.pressed.emit()
+	await process_frame
+	_expect(
+		add_err != null and add_err.visible and not add_err.text.is_empty()
+		and dlg.get_working_codes().size() == count_before_bad,
+		"L10n #16: adding 'german' shows error and adds no row ('%s')"
+		% (add_err.text if add_err != null else ""),
+	)
+	add_code.text = "pt_br"
+	add_code.text_changed.emit("pt_br")
+	add_btn.pressed.emit()
+	await process_frame
+	var pt_row: Node = dlg.find_child("LanguageRow_pt-BR", true, false)
+	_expect(
+		pt_row != null and dlg.get_working_codes().has("pt-BR"),
+		"L10n #16: adding 'pt_br' adds LanguageRow_pt-BR",
+	)
+	# Also add 'de' now for subsequent tests after we test deleting 'en' & undoing
+	var en_row: Node = dlg.find_child("LanguageRow_en", true, false)
+	var en_del: Button = en_row.find_child("DeleteButton", true, false) as Button if en_row != null else null
+	en_del.pressed.emit()
+	await process_frame
+	var del_confirm: ConfirmationDialog = dlg.get_delete_confirmation()
+	_expect(
+		del_confirm != null and del_confirm.visible,
+		"L10n #16: clicking DeleteButton opens confirmation dialog",
+	)
+	del_confirm.confirmed.emit()
+	del_confirm.hide()
+	await process_frame
+	dlg.confirmed.emit()
+	dlg.hide()
+	await process_frame
+	var ep0: EpisodeDef = ed.get_project().episodes[0]
+	var sp0: NodeDef = ep0.get_node_by_id("s1_open_01")
+	_expect(
+		not ed.get_project().has_language("en") and sp0 != null
+		and sp0.get_own_text("en").is_empty(),
+		"L10n #16: Apply removes 'en' from project and every text map",
+	)
+	var undone: bool = ed.undo_last_action()
+	await process_frame
+	var sp0_after: NodeDef = ed.get_project().episodes[0].get_node_by_id("s1_open_01")
+	_expect(
+		undone and ed.get_project().has_language("en") and sp0_after != null
+		and not sp0_after.get_own_text("en").is_empty(),
+		"L10n #16: one Ctrl+Z restores 'en' and its texts",
+	)
+
+	# Add DE language to the project for tests 13, 14, 15, 18, 19, 20 and Voice Job modal
+	ed.open_project_languages_dialog()
+	await process_frame
+	add_code.text = "de"
+	add_code.text_changed.emit("de")
+	add_btn.pressed.emit()
+	await process_frame
+	dlg.confirmed.emit()
+	dlg.hide()
+	await process_frame
+	ed.mark_saved(_tmp_root.path_join("l10n_clean.story.json"))
+
+	# --- Test 13: SPEECH inspector single SpeechTextEdit, no legacy nodes ---
+	ed.set_scenario_language("en")
+	ed.focus_node("episode_01", "s1_open_01")
+	await process_frame
+	var insp: NodeInspectorPanel = ed.get_inspector_panel()
+	var speech_edit: TextEdit = insp.find_child("SpeechTextEdit", true, false) as TextEdit
+	_expect(
+		speech_edit != null and insp.find_child("TextRUEdit", true, false) == null
+		and insp.find_child("TextENEdit", true, false) == null
+		and insp.find_child("PreviewPill", true, false) == null,
+		"L10n #13: SPEECH inspector has SpeechTextEdit and no TextRUEdit/TextENEdit/PreviewPill",
+	)
+
+	# --- Test 14: SpeechTextTag EN -> DE · MISSING (TEXT_WARN + source placeholder) -> typing -> DE ---
+	var speech_tag: EvaTranslatableTag = (
+		insp.find_child("SpeechTextTag", true, false) as EvaTranslatableTag
+	)
+	_expect(
+		speech_tag != null and speech_tag.get_label().text == "EN",
+		"L10n #14: SpeechTextTag text is 'EN' when EN is active (got '%s')"
+		% (speech_tag.get_label().text if speech_tag != null else "null"),
+	)
+	var src_text: String = ed.get_project().episodes[0].get_node_by_id("s1_open_01").get_own_text(
+		"ru"
+	)
+	ed.set_scenario_language("de")
+	await process_frame
+	speech_edit = insp.find_child("SpeechTextEdit", true, false) as TextEdit
+	speech_tag = insp.find_child("SpeechTextTag", true, false) as EvaTranslatableTag
+	_expect(
+		speech_tag != null and speech_tag.get_label().text == "DE · MISSING"
+		and speech_tag.get_border_color() == EvaEditorTheme.TEXT_WARN and speech_edit != null
+		and speech_edit.text.is_empty() and speech_edit.placeholder_text == src_text,
+		"L10n #14: DE missing shows 'DE · MISSING', TEXT_WARN border, source placeholder",
+	)
+	speech_edit.text = "A"
+	speech_edit.text_changed.emit()
+	await process_frame
+	_expect(
+		speech_tag.get_label().text == "DE"
+		and speech_tag.get_border_color() == EvaEditorTheme.BORDER_SUBTLE,
+		"L10n #14: typing 1 char switches tag to 'DE' with BORDER_SUBTLE",
+	)
+	speech_edit.text = ""
+	speech_edit.text_changed.emit()
+	await process_frame
+	_expect(
+		speech_tag.get_label().text == "DE · MISSING",
+		"L10n #14: clearing text returns tag to 'DE · MISSING'",
+	)
+
+	# --- Test 15: ActorNameTag, EpisodeTitleTag exist; technical fields have NO tag sibling ---
+	var left: LeftBrowserPanel = ed.get_left_panel()
+	var actor_tag: EvaTranslatableTag = (
+		left.find_child("ActorNameTag", true, false) as EvaTranslatableTag
+	)
+	var ep_tag: EvaTranslatableTag = (
+		left.find_child("EpisodeTitleTag", true, false) as EvaTranslatableTag
+	)
+	var actor_emos: Control = left.find_child("ActorEmotionsEdit", true, false) as Control
+	var ep_id_edit: Control = left.find_child("EpisodeIdEdit", true, false) as Control
+	var notes_edit: Control = insp.find_child("NotesEdit", true, false) as Control
+	var notes_ok: bool = notes_edit != null and not _field_has_translatable_tag(notes_edit)
+	var speech_has_tag: bool = _field_has_translatable_tag(speech_edit)
+	ed.focus_node("episode_01", "s1_reply")
+	await process_frame
+	var opt1_id: Control = insp.find_child("Option1IdEdit", true, false) as Control
+	var opt1_cond: Control = insp.find_child("Option1ConditionEdit", true, false) as Control
+	var opt1_text: Control = insp.find_child("Option1TextEdit", true, false) as Control
+	var actor_name_edit: Control = left.find_child("ActorNameEdit", true, false) as Control
+	var ep_title_edit: Control = left.find_child("EpisodeTitleEdit", true, false) as Control
+	_expect(
+		actor_tag != null and ep_tag != null and notes_ok and speech_has_tag
+		and _field_has_translatable_tag(opt1_text)
+		and _field_has_translatable_tag(actor_name_edit)
+		and _field_has_translatable_tag(ep_title_edit)
+		and not _field_has_translatable_tag(actor_emos)
+		and not _field_has_translatable_tag(ep_id_edit) and not _field_has_translatable_tag(opt1_id) and not _field_has_translatable_tag(
+			opt1_cond
+		),
+		"L10n #15: ActorNameTag/EpisodeTitleTag exist; technical fields have no EvaTranslatableTag",
+	)
+
+	# --- Test 18: Canvas MissingTranslationMarker visible on DE, hidden on source ---
+	var ge: EvaGraphEdit = ed.get_graph_edit()
+	var gnode_sp: EvaGraphNode = null
+	for child: Node in ge.get_children():
+		if child is EvaGraphNode and (child as EvaGraphNode).node_def_id == "s1_open_01":
+			gnode_sp = child as EvaGraphNode
+			break
+	var marker_de: Control = (
+		gnode_sp.get_missing_translation_marker() if gnode_sp != null else null
+	)
+	_expect(
+		marker_de != null and marker_de.visible and marker_de.tooltip_text.contains("DE"),
+		"L10n #18: MissingTranslationMarker visible when DE has missing text",
+	)
+	ed.set_scenario_language("ru")
+	await process_frame
+	gnode_sp = null
+	for child: Node in ge.get_children():
+		if child is EvaGraphNode and (child as EvaGraphNode).node_def_id == "s1_open_01":
+			gnode_sp = child as EvaGraphNode
+			break
+	var marker_src: Control = (
+		gnode_sp.get_missing_translation_marker() if gnode_sp != null else null
+	)
+	_expect(
+		marker_src != null and not marker_src.visible,
+		"L10n #18: MissingTranslationMarker hidden when source language is active",
+	)
+
+	# --- Test 19: Issues tab with DE active (MISSING_TRANSLATION + TRANSLATION_INCOMPLETE click) ---
+	# Create a missing EN text so EN produces a TRANSLATION_INCOMPLETE summary while DE is active
+	ed.get_project().episodes[0].get_node_by_id("s1_open_01").set_text("en", "")
+	ed.set_scenario_language("de")
+	await process_frame
+	var issues: Array[Dictionary] = EvaGraphValidator.validate_project(ed.get_project(), "de")
+	var has_missing_node: bool = false
+	var incomplete_en_idx: int = -1
+	for i: int in range(issues.size()):
+		var item: Dictionary = issues[i]
+		var ic: String = EvaJsonUtil.get_str(item, "code", "")
+		if ic == "MISSING_TRANSLATION" and EvaJsonUtil.get_str(item, "node_id", "") == "s1_open_01":
+			has_missing_node = true
+		if ic == "TRANSLATION_INCOMPLETE" and EvaJsonUtil.get_str(item, "language", "") == "en":
+			incomplete_en_idx = i
+	var issue_rows: Array[Control] = left.get_issue_rows()
+	var incomplete_row: Control = (
+		issue_rows[incomplete_en_idx]
+		if incomplete_en_idx >= 0 and incomplete_en_idx < issue_rows.size()
+		else null
+	)
+	var sev_ic: TextureRect = (
+		incomplete_row.find_child("SeverityIcon", true, false) as TextureRect
+		if incomplete_row != null
+		else null
+	)
+	_expect(
+		has_missing_node and incomplete_en_idx >= 0 and sev_ic != null
+		and str(sev_ic.get_meta("icon_name", "")) == "languages"
+		and incomplete_row.tooltip_text == "Switch to EN to see the missing texts",
+		"L10n #19: DE issues contain MISSING_TRANSLATION and EN TRANSLATION_INCOMPLETE with languages icon",
+	)
+	left.activate_issue(incomplete_en_idx)
+	await process_frame
+	_expect(
+		ed.get_scenario_language() == "en",
+		"L10n #19: clicking TRANSLATION_INCOMPLETE switches active language to EN (got '%s')"
+		% ed.get_scenario_language(),
+	)
+
+	# --- Voice Job fallback confirmation modal (§15.18.3) ---
+	ed.set_scenario_language("de")
+	await process_frame
+	var vj_path: String = _tmp_root.path_join("fallback_voice_job.json")
+	var immediate: bool = ed.request_export_voice_job(vj_path)
+	await process_frame
+	var vj_dlg: ConfirmationDialog = ed.get_voice_job_confirm_dialog()
+	_expect(
+		not immediate and vj_dlg != null and vj_dlg.visible and not FileAccess.file_exists(vj_path),
+		"L10n #10 UI: Voice Job export with missing DE lines opens confirmation modal before writing",
+	)
+	vj_dlg.confirmed.emit()
+	vj_dlg.hide()
+	await process_frame
+	_expect(
+		FileAccess.file_exists(vj_path) and ed.get_status_text().contains("source text"),
+		"L10n #10 UI: confirming modal writes voice_job.json and repeats fallback count in status",
+	)
+
+	# --- Test 20: Ctrl+L with SpeechTextEdit focused opens popup; Alt+L toggles source <-> DE, keeps focus, _dirty unchanged ---
+	ed.mark_saved(_tmp_root.path_join("l10n_shortcuts.story.json"))
+	ed.focus_node("episode_01", "s1_open_01")
+	await process_frame
+	speech_edit = insp.find_child("SpeechTextEdit", true, false) as TextEdit
+	speech_edit.grab_focus()
+	await process_frame
+	var ctrl_l: InputEventKey = InputEventKey.new()
+	ctrl_l.keycode = KEY_L
+	ctrl_l.ctrl_pressed = true
+	ctrl_l.pressed = true
+	ed.get_viewport().push_input(ctrl_l)
+	await process_frame
+	_expect(
+		opt.get_popup().visible,
+		"L10n #20: Ctrl+L with SpeechTextEdit focused opens language menu popup",
+	)
+	opt.get_popup().hide()
+	await process_frame
+	speech_edit.grab_focus()
+	await process_frame
+	var dirty_before: bool = ed.is_dirty()
+	var alt_l: InputEventKey = InputEventKey.new()
+	alt_l.keycode = KEY_L
+	alt_l.alt_pressed = true
+	alt_l.pressed = true
+	ed.get_viewport().push_input(alt_l)
+	await process_frame
+	var focus_after_1: Control = ed.get_viewport().gui_get_focus_owner()
+	_expect(
+		ed.get_scenario_language() == "ru" and focus_after_1 != null
+		and focus_after_1.name == "SpeechTextEdit" and ed.is_dirty() == dirty_before,
+		"L10n #20: Alt+L switches DE -> RU, preserves SpeechTextEdit focus, does not change _dirty",
+	)
+	ed.get_viewport().push_input(alt_l)
+	await process_frame
+	var focus_after_2: Control = ed.get_viewport().gui_get_focus_owner()
+	_expect(
+		ed.get_scenario_language() == "de" and focus_after_2 != null
+		and focus_after_2.name == "SpeechTextEdit" and ed.is_dirty() == dirty_before,
+		"L10n #20: second Alt+L switches RU -> DE, preserves SpeechTextEdit focus, _dirty unchanged",
+	)
+
 	ed.queue_free()
 	await process_frame
