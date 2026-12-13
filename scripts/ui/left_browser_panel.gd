@@ -58,6 +58,8 @@ const LIST_PAD_X: int = 8
 ## Episode index slot: Mono 12 "01" is ~14 px; 16 + 6 keeps an 8 px gap before the name.
 const INDEX_SLOT_PX: int = 16
 const INDEX_GAP_PX: int = 6
+## Minimum clearance between truncated row text and the right-aligned Mono 12 counter (F-P2-04).
+const COUNTER_GAP_PX: float = 8.0
 const FORM_PAD: int = 12
 const FORM_LABEL_GAP: int = 4
 const FORM_GROUP_GAP: int = 12
@@ -127,6 +129,8 @@ var _cmd_error_lbl: Label = null
 var _issues_count_lbl: Label = null
 var _issues_summary: Label = null
 var _issues_rows: VBoxContainer = null
+var _issue_messages: Dictionary[int, String] = { }
+var _issue_fit_widths: Dictionary[int, float] = { }
 
 
 ## Issues status dot (§15.10): 6 × 6 square in TEXT_ERROR / TEXT_WARN on an 8 × 8
@@ -154,7 +158,16 @@ class _BrowserItemList:
 
 	var _counters: Array[String] = []
 	var _prefixes: Array[String] = []
+	var _full_labels: Array[String] = []
 	var _hovered_index: int = -1
+	var _fit_queued: bool = false
+
+
+	func _ready() -> void:
+		var _cr: int = resized.connect(_queue_fit_row_labels)
+		var vbar: VScrollBar = get_v_scroll_bar()
+		if vbar != null:
+			var _cv: int = vbar.visibility_changed.connect(_queue_fit_row_labels)
 
 
 	static func _index_slot_texture() -> ImageTexture:
@@ -174,6 +187,7 @@ class _BrowserItemList:
 		clear()
 		_counters.clear()
 		_prefixes.clear()
+		_full_labels.clear()
 		_hovered_index = -1
 
 
@@ -187,8 +201,117 @@ class _BrowserItemList:
 		var idx: int = add_item(label_text, slot)
 		_counters.append(counter_text)
 		_prefixes.append(prefix_text)
+		_full_labels.append(label_text)
 		set_item_tooltip(idx, tooltip_str if not tooltip_str.is_empty() else label_text)
+		_queue_fit_row_labels()
 		return idx
+
+
+	func get_full_label(index: int) -> String:
+		if index < 0 or index >= _full_labels.size():
+			return ""
+		return _full_labels[index]
+
+
+	func _queue_fit_row_labels() -> void:
+		if _fit_queued or not is_inside_tree():
+			return
+		_fit_queued = true
+		call_deferred("fit_row_labels_now")
+
+
+	## Elides row labels before right-aligned counters with >= COUNTER_GAP_PX clearance (F-P2-04).
+	func fit_row_labels_now() -> void:
+		_fit_queued = false
+		if size.x <= 0.0 or item_count == 0:
+			return
+		var body_font: Font = get_theme_font("font")
+		var body_size: int = get_theme_font_size("font_size")
+		if body_font == null or body_size <= 0:
+			return
+		var mono_font: Font = EvaEditorTheme.mono_font()
+		var mono_size: int = EvaEditorTheme.FONT_DATA
+		var vbar: VScrollBar = get_v_scroll_bar()
+		var vbar_w: float = vbar.size.x if vbar != null and vbar.visible else 0.0
+		var right_edge: float = size.x - vbar_w - 8.0
+		var half_sep: float = floorf(float(maxi(get_theme_constant("h_separation"), 0)) * 0.5)
+		var icon_margin: int = maxi(get_theme_constant("icon_margin"), 0)
+		var icon_adv: float = float(fixed_icon_size.x) + float(icon_margin)
+		for i: int in range(mini(item_count, _full_labels.size())):
+			var full: String = _full_labels[i]
+			var cnt: String = _counters[i] if i < _counters.size() else ""
+			if cnt.is_empty():
+				if get_item_text(i) != full:
+					set_item_text(i, full)
+				continue
+			var rect: Rect2 = get_item_rect(i, true)
+			var text_left: float = rect.position.x + half_sep
+			if get_item_icon(i) != null:
+				text_left += icon_adv
+			var cnt_sz: Vector2 = mono_font.get_string_size(
+				cnt,
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1.0,
+				mono_size,
+			)
+			var limit_right: float = right_edge - cnt_sz.x - LeftBrowserPanel.COUNTER_GAP_PX
+			var max_w: float = maxf(0.0, limit_right - text_left)
+			var elided: String = _elide_to_width(body_font, body_size, full, max_w)
+			if get_item_text(i) != elided:
+				set_item_text(i, elided)
+
+
+	func get_counter_clearance(index: int) -> float:
+		if index < 0 or index >= item_count or index >= _counters.size():
+			return -1.0
+		var cnt: String = _counters[index]
+		if cnt.is_empty():
+			return -1.0
+		var body_font: Font = get_theme_font("font")
+		var body_size: int = get_theme_font_size("font_size")
+		if body_font == null or body_size <= 0:
+			return -1.0
+		var mono_font: Font = EvaEditorTheme.mono_font()
+		var mono_size: int = EvaEditorTheme.FONT_DATA
+		var vbar: VScrollBar = get_v_scroll_bar()
+		var vbar_w: float = vbar.size.x if vbar != null and vbar.visible else 0.0
+		var right_edge: float = size.x - vbar_w - 8.0
+		var half_sep: float = floorf(float(maxi(get_theme_constant("h_separation"), 0)) * 0.5)
+		var icon_margin: int = maxi(get_theme_constant("icon_margin"), 0)
+		var rect: Rect2 = get_item_rect(index, true)
+		var text_left: float = rect.position.x + half_sep
+		if get_item_icon(index) != null:
+			text_left += float(fixed_icon_size.x) + float(icon_margin)
+		var text_sz: Vector2 = body_font.get_string_size(
+			get_item_text(index),
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1.0,
+			body_size,
+		)
+		var cnt_sz: Vector2 = mono_font.get_string_size(
+			cnt,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1.0,
+			mono_size,
+		)
+		return (right_edge - cnt_sz.x) - (text_left + text_sz.x)
+
+
+	static func _elide_to_width(font: Font, font_size: int, full: String, max_w: float) -> String:
+		if font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= max_w:
+			return full
+		var lo: int = 0
+		var hi: int = full.length() - 1
+		var best: String = "…"
+		while lo <= hi:
+			var mid: int = (lo + hi) / 2
+			var cand: String = full.left(mid).strip_edges(false, true) + "…"
+			if font.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= max_w:
+				best = cand
+				lo = mid + 1
+			else:
+				hi = mid - 1
+		return best
 
 
 	func get_counter_text(index: int) -> String:
@@ -271,9 +394,9 @@ class _BrowserItemList:
 			var is_hi: bool = is_selected(i) or i == _hovered_index
 			var bg_col: Color = EvaEditorTheme.SURFACE_SELECTED if is_hi else EvaEditorTheme.SURFACE
 			var pad_rect: Rect2 = Rect2(
-				right_edge - text_sz.x - 6.0,
+				right_edge - text_sz.x - 4.0,
 				y_top + 1.0,
-				text_sz.x + 10.0,
+				text_sz.x + 8.0,
 				maxf(rect.size.y - 2.0, 0.0),
 			)
 			draw_rect(pad_rect, bg_col, true)
@@ -372,6 +495,20 @@ func set_issues(issues: Array[Dictionary]) -> void:
 	_issues = issues
 	_has_validated = true
 	_refresh_issues()
+
+
+func has_validated() -> bool:
+	return _has_validated
+
+
+func get_issues() -> Array[Dictionary]:
+	return _issues
+
+
+func get_episode_counter_clearance(index: int) -> float:
+	if _ep_list == null:
+		return -1.0
+	return _ep_list.get_counter_clearance(index)
 
 
 func show_issues_tab() -> void:
@@ -1020,14 +1157,16 @@ func _make_issue_row(index: int, item: Dictionary) -> PanelContainer:
 	text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	text.add_theme_font_size_override("normal_font_size", EvaEditorTheme.FONT_BODY)
 	text.add_theme_constant_override("line_separation", maxi(0, ISSUE_LINE_PITCH - _issue_font_h()))
-	text.add_theme_color_override(
-		"default_color",
-		EvaEditorTheme.TEXT_PRIMARY if is_err else EvaEditorTheme.TEXT_WARN,
-	)
+	# F-P2-03: warning and error rows both use TEXT_PRIMARY; severity color lives on the icon.
+	text.add_theme_color_override("default_color", EvaEditorTheme.TEXT_PRIMARY)
+	var text_id: int = text.get_instance_id()
+	_issue_messages[text_id] = msg
+	_issue_fit_widths[text_id] = -1.0
 	text.text = issue_bbcode(msg)
 	text.custom_minimum_size = Vector2(0.0, float(_issue_font_h()))
 	var _cr: int = text.resized.connect(_fit_issue_text.bind(text), CONNECT_DEFERRED)
 	hbox.add_child(text)
+	call_deferred("_fit_issue_text", text)
 	return row
 
 
@@ -1043,15 +1182,53 @@ static func issue_bbcode(msg: String) -> String:
 	)
 
 
+static func _truncated_issue_message(full_msg: String, keep_len: int) -> String:
+	if keep_len <= 0:
+		return "…"
+	var sub: String = full_msg.left(keep_len).strip_edges(false, true)
+	if sub.is_empty():
+		return "…"
+	if sub.count("'") % 2 == 1:
+		if sub.ends_with("'"):
+			sub = sub.left(sub.length() - 1).strip_edges(false, true)
+		else:
+			sub += "'"
+	if sub.is_empty():
+		return "…"
+	return sub + "…"
+
+
 func _issue_font_h() -> int:
 	return ceili(EvaEditorTheme.base_font().get_height(EvaEditorTheme.FONT_BODY))
 
 
-## Text = min(lines, 2) lines at a 20 px pitch, row = 28 / 48; overflow is clipped and the
-## tooltip carries the full text.
+## Text = min(lines, 2) lines at a 20 px pitch, row = 28 / 48; overflow truncates with '…' and
+## the tooltip carries the full text (F-P2-02).
 func _fit_issue_text(text: RichTextLabel) -> void:
-	if text.size.x <= 0.0:
+	if text == null or not is_instance_valid(text) or text.size.x <= 0.0:
 		return
+	var text_id: int = text.get_instance_id()
+	var last_w: float = _issue_fit_widths.get(text_id, -1.0)
+	if is_equal_approx(last_w, text.size.x):
+		return
+	_issue_fit_widths[text_id] = text.size.x
+	var full_msg: String = _issue_messages.get(text_id, "")
+	if not full_msg.is_empty():
+		text.text = issue_bbcode(full_msg)
+		if text.get_line_count() > ISSUE_MAX_LINES:
+			var lo: int = 0
+			var hi: int = full_msg.length() - 1
+			var best: String = "…"
+			while lo <= hi:
+				var mid: int = (lo + hi) / 2
+				var cand: String = _truncated_issue_message(full_msg, mid)
+				text.text = issue_bbcode(cand)
+				if text.get_line_count() <= ISSUE_MAX_LINES:
+					best = cand
+					lo = mid + 1
+				else:
+					hi = mid - 1
+			text.text = issue_bbcode(best)
 	var lines: int = clampi(text.get_line_count(), 1, ISSUE_MAX_LINES)
 	var target: float = float(_issue_font_h() + (lines - 1) * ISSUE_LINE_PITCH)
 	if not is_equal_approx(text.custom_minimum_size.y, target):
@@ -1260,6 +1437,8 @@ func _refresh_commands() -> void:
 func _refresh_issues() -> void:
 	if _issues_rows == null:
 		return
+	_issue_messages.clear()
+	_issue_fit_widths.clear()
 	for child: Node in _issues_rows.get_children():
 		_issues_rows.remove_child(child)
 		child.queue_free()

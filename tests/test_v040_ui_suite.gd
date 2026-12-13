@@ -2155,6 +2155,12 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 	await process_frame
 	var rows: Array[Control] = left.get_issue_rows()
 	var issue_count: Label = left.get_header_count_label(LeftBrowserPanel.TAB_ISSUES)
+	var warn_rt: RichTextLabel = (
+		rows[1].find_child("IssueText", true, false) as RichTextLabel if rows.size() > 1 else null
+	)
+	var warn_ic: TextureRect = (
+		rows[1].find_child("SeverityIcon", true, false) as TextureRect if rows.size() > 1 else null
+	)
 	_expect(
 		rows.size() == 2 and rows[0].size.y == 28.0 and rows[1].size.y == 48.0
 		and rows[1].tooltip_text == str(issues[1]["message"]) and issue_count.text == "2 issues",
@@ -2170,6 +2176,21 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 		],
 	)
 	_expect(
+		warn_rt != null and warn_rt.get_line_count() <= 2
+		and warn_rt.get_parsed_text().ends_with("…"),
+		"F-P2-02: overflowing 2-line issue row truncates with ellipsis ('%s', lines=%d)"
+		% [
+			warn_rt.get_parsed_text() if warn_rt != null else "",
+			warn_rt.get_line_count() if warn_rt != null else -1,
+		],
+	)
+	_expect(
+		warn_rt != null and warn_ic != null
+		and warn_rt.get_theme_color("default_color") == EvaEditorTheme.TEXT_PRIMARY
+		and warn_ic.modulate == EvaEditorTheme.TEXT_WARN,
+		"F-P2-03: warning issue row text is TEXT_PRIMARY (ivory) and icon carries TEXT_WARN",
+	)
+	_expect(
 		LeftBrowserPanel.issue_bbcode("Node 'ab_1' [x]").contains("[font=")
 		and not LeftBrowserPanel.issue_bbcode("Node 'ab_1'").contains("'"),
 		"§15.9: quoted ids render in Mono without quotes, [ escaped",
@@ -2180,7 +2201,35 @@ func _test_addendum_left_panel(packed: PackedScene) -> void:
 		issue_count.text == "2 проблемы" and add_btn.tooltip_text == "New episode" and tr_n_ru_ok(),
 		"§15.9: RU plural header ('%s')" % issue_count.text,
 	)
+	# F-P2-04: at 1280x800 and 1056x720, long episode title truncates with ellipsis >= 8 px from counter.
 	ed.set_ui_language("en")
+	var _demo_ok: bool = ed.load_sample_project()
+	ed.set_scenario_language("en")
+	left.current_tab = LeftBrowserPanel.TAB_EPISODES
+	ed.apply_layout_for_size(Vector2(1280.0, 800.0))
+	await process_frame
+	await process_frame
+	var ep_list_1280: ItemList = left.get_list(LeftBrowserPanel.TAB_EPISODES)
+	var ep0_text_1280: String = ep_list_1280.get_item_text(0)
+	var ep0_tip_1280: String = ep_list_1280.get_item_tooltip(0)
+	var ep0_gap_1280: float = left.get_episode_counter_clearance(0)
+	_expect(
+		ep0_text_1280.ends_with("…") and ep0_gap_1280 >= 8.0
+		and ep0_tip_1280.contains("Episode 1: Cape Lighthouse"),
+		"F-P2-04: 1280x800 Episodes row elides with '…' and >= 8 px gap before counter (text='%s', gap=%.1f)"
+		% [ep0_text_1280, ep0_gap_1280],
+	)
+	ed.apply_layout_for_size(Vector2(1056.0, 720.0))
+	await process_frame
+	await process_frame
+	var ep0_text_1056: String = ep_list_1280.get_item_text(0)
+	var ep0_gap_1056: float = left.get_episode_counter_clearance(0)
+	_expect(
+		ep0_text_1056.ends_with("…") and ep0_gap_1056 >= 8.0
+		and ep_list_1280.get_item_tooltip(0).contains("Episode 1: Cape Lighthouse"),
+		"F-P2-04: 1056x720 Episodes row elides with '…' and >= 8 px gap before counter (text='%s', gap=%.1f)"
+		% [ep0_text_1056, ep0_gap_1056],
+	)
 	ed.queue_free()
 	await process_frame
 
@@ -2919,6 +2968,49 @@ func _test_l10n_ui_suite(packed: PackedScene) -> void:
 		and incomplete_row.tooltip_text == "Switch to EN to see the missing texts",
 		"L10n #19: DE issues contain MISSING_TRANSLATION and EN TRANSLATION_INCOMPLETE with languages icon",
 	)
+	# F-P2-03: warning rows use TEXT_PRIMARY for text and TEXT_WARN on icon.
+	var inc_rt: RichTextLabel = (
+		incomplete_row.find_child("IssueText", true, false) as RichTextLabel
+		if incomplete_row != null
+		else null
+	)
+	_expect(
+		inc_rt != null and inc_rt.get_theme_color("default_color") == EvaEditorTheme.TEXT_PRIMARY
+		and sev_ic != null and sev_ic.modulate == EvaEditorTheme.TEXT_WARN,
+		"F-P2-03: TRANSLATION_INCOMPLETE row text is TEXT_PRIMARY and languages icon is TEXT_WARN",
+	)
+	# F-P2-01 + F-P2-02: switching UI language EN -> RU live retranslates Issues rows without
+	# manual revalidation, and long RU CHOICE missing-translation rows elide with '…' within 2 lines.
+	left.current_tab = LeftBrowserPanel.TAB_ISSUES
+	ed.set_ui_language("ru")
+	await process_frame
+	await process_frame
+	await process_frame
+	var ru_issue_rows: Array[Control] = left.get_issue_rows()
+	var ru_translated_ok: bool = not ru_issue_rows.is_empty()
+	var long_choice_ok: bool = true
+	for r: Control in ru_issue_rows:
+		var rt: RichTextLabel = r.find_child("IssueText", true, false) as RichTextLabel
+		if rt == null:
+			ru_translated_ok = false
+			continue
+		var txt: String = rt.get_parsed_text()
+		if txt.contains("has no DE") or txt.contains("not translated to DE"):
+			ru_translated_ok = false
+		if r.tooltip_text.contains("s2_log_choice"):
+			long_choice_ok = (
+				rt.get_line_count() <= 2 and (txt.ends_with("…") or txt.ends_with("DE."))
+			)
+	_expect(
+		ru_translated_ok,
+		"F-P2-01: switching UI language EN -> RU retranslates validated Issues rows immediately",
+	)
+	_expect(
+		long_choice_ok,
+		"F-P2-02: long RU CHOICE missing-translation row fits in <= 2 lines with ellipsis if clipped",
+	)
+	ed.set_ui_language("en")
+	await process_frame
 	left.activate_issue(incomplete_en_idx)
 	await process_frame
 	_expect(

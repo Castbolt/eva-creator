@@ -127,6 +127,7 @@ var _pending_voice_job_path: String = ""
 var _pending_voice_job_options: Dictionary = { }
 var _last_non_source_language: String = ""
 var _missing_counts_cache: Dictionary[String, Vector2i] = { }
+var _last_validated_issues: Array[Dictionary] = []
 var _lang_menu_empty_icon: ImageTexture = null
 var _ui_scale_pending: bool = false
 var _file_dialog_filters: Dictionary[String, Array] = { }
@@ -568,6 +569,9 @@ func refresh_texts() -> void:
 	if _project != null:
 		_inspector_panel.refresh()
 		_left_panel.refresh_all()
+		# F-P2-01: rebuild validated Issues in the new UI locale immediately on language switch.
+		if _left_panel.has_validated() and _left_panel.get_issues() == _last_validated_issues:
+			_revalidate_silent()
 		_refresh_graph_node_texts()
 
 
@@ -726,6 +730,7 @@ func save_project_to(path: String) -> Error:
 func load_project(project: StoryProject, file_path: String) -> void:
 	_project = project
 	_missing_counts_cache.clear()
+	_last_validated_issues = []
 	_last_non_source_language = ""
 	_current_file_path = file_path
 	_selected_node_id = ""
@@ -770,6 +775,7 @@ func run_validation(switch_tab: bool = true) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = EvaGraphValidator.validate_project(_project)
 	_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
 	_sync_language_picker()
+	_last_validated_issues = issues
 	_left_panel.set_issues(issues)
 	var errs: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_ERROR)
 	var warns: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_WARNING)
@@ -778,6 +784,21 @@ func run_validation(switch_tab: bool = true) -> Array[Dictionary]:
 	if switch_tab:
 		_left_panel.show_issues_tab()
 	return issues
+
+
+func _revalidate_silent() -> void:
+	if _project == null:
+		return
+	var issues: Array[Dictionary] = EvaGraphValidator.validate_project(
+		_project,
+		get_scenario_language(),
+	)
+	_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
+	_last_validated_issues = issues
+	_left_panel.set_issues(issues)
+	var errs: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_ERROR)
+	var warns: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_WARNING)
+	_status_bar.set_counts(errs, warns)
 
 
 ## Pluralized validation summary for the status bar (EN/RU, R-P2-02).
@@ -2454,18 +2475,7 @@ func _apply_scenario_language() -> void:
 	_left_panel.set_scenario_language(lang)
 	_rebuild_graph_keep_selection()
 	if _project != null:
-		var issues: Array[Dictionary] = EvaGraphValidator.validate_project(_project, lang)
-		_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
-		_left_panel.set_issues(issues)
-		var errs: int = EvaGraphValidator.count_by_severity(
-			issues,
-			EvaGraphValidator.SEVERITY_ERROR,
-		)
-		var warns: int = EvaGraphValidator.count_by_severity(
-			issues,
-			EvaGraphValidator.SEVERITY_WARNING,
-		)
-		_status_bar.set_counts(errs, warns)
+		_revalidate_silent()
 	_sync_language_picker()
 
 	if not restore_name.is_empty():
