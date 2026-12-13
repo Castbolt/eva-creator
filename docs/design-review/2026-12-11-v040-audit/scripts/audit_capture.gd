@@ -142,7 +142,9 @@ func _g_matrix() -> void:
 				ed.get_shortcuts_dialog().hide()
 				await _frames(3)
 				ed.get_right_tabs().current_tab = 1
-				var _ok: bool = ed.get_simulator_panel().start_simulation(ed.get_active_episode_id())
+				var _ok: bool = ed.get_simulator_panel().start_simulation(
+					ed.get_active_episode_id()
+				)
 				await _frames(8)
 				var _h: Image = await _shot("m_%s_06_simulator" % tag)
 				await _close(ed)
