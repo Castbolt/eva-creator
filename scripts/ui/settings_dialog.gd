@@ -25,8 +25,6 @@ const SECTION_MCP: String = "mcp"
 const WIDTH: int = 640
 const CONTROL_COL_W: int = 240
 const ROW_MIN_H: int = 56
-## Spec §10: the window grows with its content up to 760 px, then the body scrolls.
-const MAX_H: int = 760
 const CONFIG_PATH: String = "user://settings.cfg"
 const SCALE_HINT: String = "Auto follows the display scale."
 
@@ -78,8 +76,8 @@ func _ready() -> void:
 	_build_footer()
 	_wire_focus_order()
 	_refresh_dynamic_texts()
-	# 640 fixed; the height is the laid-out content, capped to 760 and the window (the body scrolls).
-	_fit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, _body_scroll, MAX_H)
+	# 640 fixed; height is 40 + body_h + 56, capped only by host_h - 32 (spec §15.1, R-P1-01).
+	_fit = EvaDialogFit.attach(self, WIDTH, EvaDialogFit.Mode.FIT_CONTENT, _body_scroll)
 
 
 func _exit_tree() -> void:

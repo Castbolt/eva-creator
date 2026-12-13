@@ -152,10 +152,11 @@ func _test_main_editor(packed: PackedScene) -> void:
 	var ok_btn: Button = settings_dlg.get_ok_button()
 	var dlg_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(settings_dlg.size))
 	var ok_rect: Rect2 = ok_btn.get_global_rect()
+	var avail_h: int = EvaDialogFit.available_size(settings_dlg).y
 	_expect(
-		settings_dlg.size.y <= 760 and dlg_rect.encloses(ok_rect),
-		"D-01: SettingsDialog first open compact & Close inside dialog (size=%s, ok=%s)"
-		% [settings_dlg.size, ok_rect],
+		settings_dlg.size.y <= avail_h and dlg_rect.encloses(ok_rect),
+		"D-01/R-P1-01: SettingsDialog fits host (%d <= %d) & Close inside dialog (ok=%s)"
+		% [settings_dlg.size.y, avail_h, ok_rect],
 	)
 	settings_dlg.hide()
 	await process_frame
@@ -1248,8 +1249,13 @@ func _test_addendum_dialog_chrome(packed: PackedScene) -> void:
 	ed.set_ui_language("en")
 	await process_frame
 
-	# Settings: H = 40 + body + 56 (+ 2 px frame), the same on two window sizes when not capped.
+	# Settings: H = 40 + body + 56 (+ 2 px frame), capped ONLY by host_h - 32 (R-P1-01).
 	var settings: EvaSettingsDialog = ed.get_settings_dialog()
+	_expect(
+		settings.get_fit().max_height == 0,
+		"R-P1-01: SettingsDialog has no artificial height cap (max_height=%d)"
+		% settings.get_fit().max_height,
+	)
 	var heights: Array[int] = []
 	var orig_scale: float = root.content_scale_factor
 	for factor: float in [1.0, 900.0 / 1080.0]:
@@ -1262,6 +1268,20 @@ func _test_addendum_dialog_chrome(packed: PackedScene) -> void:
 		var inner: Control = settings.get_body_scroll().get_child(0) as Control
 		var inner_h: int = ceili(inner.get_combined_minimum_size().y)
 		var capped: bool = settings.get_body_scroll().size.y + 0.5 < float(inner_h)
+		var host_h: int = EvaDialogFit.host_rect(settings).size.y
+		var full_h: int = 2 + EvaEditorTheme.DIALOG_TITLE_H + inner_h + EvaEditorTheme.DIALOG_FOOTER_H
+		if full_h <= host_h - 32:
+			_expect(
+				not capped and settings.size.y == full_h,
+				"R-P1-01: Settings fits without scrollbar on tall host (size=%d, full=%d, host_h=%d, scale=%.2f)"
+				% [settings.size.y, full_h, host_h, factor],
+			)
+		else:
+			_expect(
+				settings.size.y <= host_h - 32,
+				"R-P1-01: Settings capped to host_h - 32 on short host (size=%d, host_h=%d, scale=%.2f)"
+				% [settings.size.y, host_h, factor],
+			)
 		_expect(
 			capped
 			or settings.size.y
@@ -1719,8 +1739,10 @@ func _test_addendum_file_dialog(packed: PackedScene) -> void:
 		var meta: HBoxContainer = EvaDialogChrome.of(fd).get_footer_meta()
 		var has_filter: bool = false
 		for c: Node in meta.get_children():
-			if c is OptionButton and (c as OptionButton).custom_minimum_size.x == 200.0:
-				has_filter = true
+			if c is OptionButton:
+				var fw: float = (c as OptionButton).custom_minimum_size.x
+				if (fw >= EvaFileDialogStyle.FILTER_MIN_W and fw <= EvaFileDialogStyle.FILTER_MAX_W):
+					has_filter = true
 		if not has_filter and not fd.filters.is_empty():
 			bad.append("%s filter not in footer" % fd.name)
 	_expect(bad.is_empty(), "§15.7: six FileDialogs (%s)" % ", ".join(PackedStringArray(bad)))
@@ -1763,6 +1785,46 @@ func _test_addendum_file_dialog(packed: PackedScene) -> void:
 	_expect(
 		list != null and absf(row_h - float(EvaEditorTheme.LIST_ROW_H)) <= 1.0,
 		"§15.7: file list rows are %d high (%.1f)" % [EvaEditorTheme.LIST_ROW_H, row_h],
+	)
+	# R-P1-02 & R-P2-06: File: row separation >= 12, sidebar split collapsed, ACCENT bar + gap,
+	# and footer filter expands up to 340 px to fit RU Story Project filter without clipping.
+	var sel_sb: StyleBoxFlat = list.get_theme_stylebox("selected") as StyleBoxFlat
+	_expect(
+		sel_sb != null and sel_sb.border_width_left == 2
+		and sel_sb.border_color == EvaEditorTheme.ACCENT
+		and list.get_theme_constant("h_separation") >= EvaFileDialogStyle.LIST_H_SEPARATION,
+		"R-P1-02: FileDialog list selected row has 2 px ACCENT bar and >= 16 px h_separation",
+	)
+	var file_row_sep: int = 0
+	var sidebar_collapsed: bool = true
+	for n: Node in EvaFileDialogStyle._internal_descendants(open_fd):
+		if n is HSplitContainer:
+			var hs: HSplitContainer = n as HSplitContainer
+			if hs.dragger_visibility != SplitContainer.DRAGGER_HIDDEN_COLLAPSED:
+				sidebar_collapsed = false
+			for sc: Node in hs.get_children(true):
+				if sc is VSplitContainer and (sc as VSplitContainer).visible:
+					sidebar_collapsed = false
+		elif n is HBoxContainer and EvaFileDialogStyle._is_label_input_row(n as HBoxContainer):
+			file_row_sep = maxi(file_row_sep, (n as HBoxContainer).get_theme_constant("separation"))
+	_expect(
+		sidebar_collapsed,
+		"R-P1-02: FileDialog sidebar VSplitContainer hidden and dragger collapsed (no 1 px line)",
+	)
+	_expect(
+		file_row_sep >= EvaEditorTheme.SP_12,
+		"R-P1-02: FileDialog File: row separation >= 12 px (got %d)" % file_row_sep,
+	)
+	var filter_opt: OptionButton = null
+	for fc: Node in EvaDialogChrome.of(open_fd).get_footer_meta().get_children():
+		if fc is OptionButton:
+			filter_opt = fc as OptionButton
+			break
+	_expect(
+		filter_opt != null and filter_opt.custom_minimum_size.x > 240.0
+		and filter_opt.custom_minimum_size.x <= EvaFileDialogStyle.FILTER_MAX_W,
+		"R-P2-06: RU Story Project filter width in (240, 340] (got %.1f)"
+		% (filter_opt.custom_minimum_size.x if filter_opt != null else 0.0),
 	)
 	open_fd.hide()
 	ed.set_ui_language("en")
