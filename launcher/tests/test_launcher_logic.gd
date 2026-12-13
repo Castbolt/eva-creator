@@ -1201,7 +1201,17 @@ func _test_markdown() -> void:
 	var bb: String = LauncherLogic.markdown_to_bbcode(md)
 	var lines: PackedStringArray = bb.split("\n")
 	_expect(lines.size() == 4, "md: 4 lines (%d)" % lines.size())
-	_expect(lines[0] == "[font_size=26][b]Fixed[/b][/font_size]", "md: heading (%s)" % lines[0])
+	_expect(
+		lines[0] == "[font_size=14][b]Fixed[/b][/font_size]",
+		"md: H2 heading uses 14 px SemiBold (%s)" % lines[0],
+	)
+	var sub_bb: String = LauncherLogic.markdown_to_bbcode("## Editor\n- item\n\n### Details\n- sub")
+	_expect(
+		sub_bb.contains("[font_size=14][b]Editor[/b][/font_size]")
+		and sub_bb.contains("[font_size=13][color=#99978e][b]Details[/b][/color][/font_size]")
+		and not sub_bb.contains("font_size=26") and not sub_bb.contains("font_size=22"),
+		"R-P1-05: H2=14px primary, H3=13px muted, no 26/22px headings (%s)" % sub_bb,
+	)
 	_expect(
 		lines[1] == "[ul bullet=•][b]CSV[/b] import of [code][lb]x[rb][/code] keys",
 		"md: bold, code (%s)" % lines[1],

@@ -6,7 +6,7 @@ extends SceneTree
 ## Never touches the network: release data is injected and the download stalls on a local socket.
 
 const SCENE_PATH: String = "res://scenes/launcher_main.tscn"
-const NOTES_BODY: String = "# What's new in v0.4.0\n\n- Castbolt Product UI System v2 (warm graphite, Oxidized Copper / Deep Patina)\n- Bundled SIL OFL 1.1 fonts: IBM Plex Sans, IBM Plex Mono Medium, Archivo Black\n- 7 node cards with a 3 px category stripe and a 16×16 square marker\n- Separate interface language (EN/RU) and per-project scenario language"
+const NOTES_BODY: String = "# What's new in v0.4.0\n\n## Editor\n- Castbolt Product UI System v2 (warm graphite, Oxidized Copper / Deep Patina)\n- 7 node cards with a 3 px category stripe and a 16×16 square marker\n- Separate interface language (EN/RU) and per-project scenario language\n\n## Launcher\n- Bundled SIL OFL 1.1 fonts: IBM Plex Sans, IBM Plex Mono Medium, Archivo Black"
 
 var _out: String = ""
 var _tmp: String = ""
@@ -184,9 +184,17 @@ func _shot_long_changelog() -> void:
 	var main: LauncherMain = _new_main("long")
 	await process_frame
 	var _r: PackedStringArray = main.state.record_install(_entry("v0.3.1", LauncherConfig.KIND_PCK))
-	var lines: PackedStringArray = PackedStringArray(["## What's new in v0.4.0", ""])
-	for i: int in range(24):
+	var lines: PackedStringArray = PackedStringArray(
+		["## What's new in v0.4.0", "", "## Editor", "### Canvas"],
+	)
+	for i: int in range(12):
 		var _a: bool = lines.append(
+			"- Change %02d: a long release note line to check wrapping and scrolling" % (i + 1)
+		)
+	var _h2: bool = lines.append("")
+	var _h2b: bool = lines.append("## Launcher")
+	for i: int in range(12, 24):
+		var _a2: bool = lines.append(
 			"- Change %02d: a long release note line to check wrapping and scrolling" % (i + 1)
 		)
 	var list: Array[ReleaseInfo] = [_release("v0.4.0", false, "\n".join(lines))]

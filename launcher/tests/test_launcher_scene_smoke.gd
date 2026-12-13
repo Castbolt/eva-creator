@@ -213,6 +213,7 @@ func _test_scene(packed: PackedScene) -> void:
 
 	_test_castbolt_theme(main)
 	_test_release_link(main)
+	_test_notes_heading_typography(main)
 
 	main.queue_free()
 	await process_frame
@@ -985,3 +986,20 @@ func _test_release_link(main: LauncherMain) -> void:
 			and link.mouse_entered.get_connections().size() > 0,
 			"§15.14 #6: Release page redraws an underline on hover",
 		)
+
+
+## R-P1-05: WHAT'S NEW RichTextLabel uses IBM Plex Sans SemiBold for bold and 14/13 px H2/H3.
+func _test_notes_heading_typography(main: LauncherMain) -> void:
+	var rtl: RichTextLabel = main.notes_view
+	_expect(
+		rtl != null and rtl.get_theme_font("bold_font") == LauncherTheme.bold_font()
+		and rtl.get_theme_font("normal_font") == LauncherTheme.base_font()
+		and rtl.get_theme_font_size("normal_font_size") == LauncherTheme.FONT_SIZE,
+		"R-P1-05: NotesView uses bundled IBM Plex Sans Regular & SemiBold at 14 px",
+	)
+	var sample: String = LauncherLogic.markdown_to_bbcode("## Editor\n- A\n\n### Canvas\n- B")
+	_expect(
+		sample.contains("[font_size=14][b]Editor[/b][/font_size]")
+		and sample.contains("[font_size=13][color=#99978e][b]Canvas[/b][/color][/font_size]"),
+		"R-P1-05: NotesView H2=14px SemiBold primary, H3=13px SemiBold muted",
+	)

@@ -333,6 +333,12 @@ static func strip_leading_heading(markdown: String) -> String:
 	return "\n".join(rest).strip_edges()
 
 
+const NOTES_H2_SIZE: int = 14
+const NOTES_H3_SIZE: int = 13
+## Matches LauncherTheme.TEXT_MUTED (#99978E) without coupling logic to theme resources.
+const NOTES_H3_COLOR: String = "#99978e"
+
+
 ## Minimal Markdown -> BBCode for release notes: headings, bold, italics, inline code, lists,
 ## links (text kept). Any BBCode in the source is escaped first.
 static func markdown_to_bbcode(markdown: String) -> String:
@@ -382,8 +388,22 @@ static func markdown_to_bbcode(markdown: String) -> String:
 				lines[lines.size() - 1] += "[/ul]".repeat(open_lists)
 			open_lists = 0
 			if heading_match != null:
-				var size: int = 26 if heading_match.get_string(1).length() <= 2 else 22
-				line = "[font_size=%d][b]%s[/b][/font_size]" % [size, heading_match.get_string(2)]
+				# R-P1-05: H2 = 14 px SemiBold TEXT_PRIMARY (8 px above, 4 px below),
+				# H3 = 13 px SemiBold TEXT_MUTED (6 px above, 2 px below).
+				var level: int = heading_match.get_string(1).length()
+				var text: String = heading_match.get_string(2)
+				while not lines.is_empty() and lines[lines.size() - 1].strip_edges().is_empty():
+					lines.remove_at(lines.size() - 1)
+				if not lines.is_empty():
+					var spacer_px: int = 4 if level <= 2 else 2
+					var _sp: bool = lines.append("[font_size=%d] [/font_size]" % spacer_px)
+				if level <= 2:
+					line = "[font_size=%d][b]%s[/b][/font_size]" % [NOTES_H2_SIZE, text]
+				else:
+					line = (
+						"[font_size=%d][color=%s][b]%s[/b][/color][/font_size]"
+						% [NOTES_H3_SIZE, NOTES_H3_COLOR, text]
+					)
 		var _added: bool = lines.append(line)
 	if open_lists > 0 and not lines.is_empty():
 		lines[lines.size() - 1] += "[/ul]".repeat(open_lists)

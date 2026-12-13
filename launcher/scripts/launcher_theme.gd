@@ -673,6 +673,13 @@ static func build_theme(ui_scale: float = 1.0) -> Theme:
 	apply_toggle_icons(built, ui_scale)
 	built.set_color("font_color", "Label", TEXT_PRIMARY)
 	built.set_color("default_color", "RichTextLabel", TEXT_PRIMARY)
+	built.set_font("normal_font", "RichTextLabel", base_font())
+	built.set_font("bold_font", "RichTextLabel", bold_font())
+	built.set_font("mono_font", "RichTextLabel", mono_font())
+	built.set_font_size("normal_font_size", "RichTextLabel", FONT_SIZE)
+	built.set_font_size("bold_font_size", "RichTextLabel", FONT_SIZE)
+	built.set_font_size("mono_font_size", "RichTextLabel", FONT_DATA)
+	built.set_constant("paragraph_separation", "RichTextLabel", SP_4)
 	built.set_stylebox("normal", "RichTextLabel", make_empty_box(0, 0))
 	built.set_stylebox(
 		"background",
