@@ -1575,7 +1575,7 @@ Everything else in §15.1–§15.17 stands. The Project languages dialog and the
 | `code` | BCP 47, the subset `language[-Script][-REGION]`: `^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$` after normalisation. Normalise on input: language lower case, script title case, region upper case, `_` becomes `-` (`pt_br` → `pt-BR`, `zh-hans` → `zh-Hans`). Unique case-insensitively. Read-only after the language is added (renaming a code is 0.5) |
 | `label` | Free text, 1–40 characters, project data, never translated by the UI. When empty, the built-in autonym for the code is used (table below), otherwise the upper-case code |
 | `source_language` | A top-level key, not a per-entry flag, so the file cannot have two sources. It must be a code from `languages`; otherwise the first entry becomes the source on load |
-| `editor.scenario_language` | The **active** language (existing key, kept for compatibility). Not in the list → source. View state: changing it **does not** mark the project unsaved (a change from 0.3.x); it is written on the next save |
+| `editor.scenario_language` | The **active** language (existing key, kept for compatibility). Not in the list → source. View state: changing it **does not** mark the project unsaved (a change from 0.3.x); it is written on the next save. **Built-in demo (G-02):** `samples/demo_story.story.json` stores `"editor": { "scenario_language": "en" }`; loading the built-in demo (`load_sample_project`) selects the active UI language (`en`/`ru`) when present in `project.languages`, while ordinary user files opened via `open_project_file` keep their stored `editor.scenario_language` (or fall back to `source_language`). |
 
 **Autonyms** for an empty label (`EvaLanguages.AUTONYMS`, data, not translated): `en` English · `ru` Русский · `de` Deutsch · `fr` Français · `es` Español · `es-419` Español (Latinoamérica) · `it` Italiano · `pt` Português · `pt-BR` Português (Brasil) · `pl` Polski · `uk` Українська · `tr` Türkçe · `ja` 日本語 · `ko` 한국어 · `zh-Hans` 简体中文 · `zh-Hant` 繁體中文.
 
@@ -1739,7 +1739,7 @@ DialogBody (pad 24)
 │  ├─ AddLanguageCodeEdit   LineEdit W 120, Mono 12, placeholder "de, pt-BR"
 │  ├─ AddLanguageLabelEdit  LineEdit expand, placeholder "Label"; once the code is valid, the placeholder shows its autonym
 │  └─ AddLanguageButton     Secondary, icon plus 16, "Add"; disabled while the code field is empty
-└─ AddLanguageError      Label 12 TEXT_ERROR, 4 above; hidden when empty; the code field gets the error border
+└─ AddLanguageError      HBox sep 4, 4 above (hidden when empty): circle-x 12 TEXT_ERROR + Label 12 TEXT_PRIMARY (§0.1 C2, G-01); the code field gets the error border
 DialogFooter: FooterMeta Mono 12 TEXT_MUTED "%d of 16 languages" · Ghost "Cancel" · Primary "Apply" (disabled until the copy differs)
 ```
 
@@ -1890,7 +1890,7 @@ If the source is empty too, there is no Missing state: the field is empty with i
 | SPEECH | `voice_clips{locale: path}` | Tech (localised asset) | inspector Voice rows | Already keyed by voice locale; no UI change |
 | CHOICE option | `id` | Tech | `Option ID` | Key (`strings.csv` key suffix) |
 | CHOICE option | `texts` (was `text_ru` / `text_en`) | **T** | inspector, canvas ports, simulator, exports | Players pick it |
-| CHOICE option | `condition` | Tech | `Show condition` | Expression |
+| CHOICE option | `condition` | Tech | Placeholder `Show condition (optional)` in 0.4.0; external `Show condition` label (mockup 14C) deferred to 0.4.1 (G-03) | Expression |
 | BRANCH | `branches[].condition` | Tech | inspector | Expression |
 | BRANCH | `branches[].label` | Note | canvas port label, exported for debugging | Never shown to players by the runtime |
 | SET_VAR | `var_id`, `op`, `value` | Tech | inspector | Logic |
@@ -1973,7 +1973,7 @@ If the source is empty too, there is no Missing state: the field is empty with i
 | Phase | Items |
 |---|---|
 | **0.4.0 (required)** | §15.18.1 model and API; §15.18.2 migration with backup; CSV import of N language columns; `strings.csv` / runtime / manifest compatibility; Voice Job language and confirmation; MCP `texts` with legacy aliases; §15.18.4 menu; §15.18.5 dialog with ↑/↓ reorder; §15.18.6 one field, tag and missing state; §15.18.7 marker; §15.18.8 validation; Ctrl+L, Alt+L |
-| 0.4.0 if time, otherwise 0.4.1 | Drag reorder by the grip (↑/↓ and Alt+Up/Down already cover the function) |
+| 0.4.0 if time, otherwise 0.4.1 | Drag reorder by the grip (↑/↓ and Alt+Up/Down already cover the function); external `Show condition` label above CHOICE option condition field (mockup 14C; 0.4.0 keeps placeholder `Show condition (optional)`, G-03) |
 | 0.5 | Renaming a language code; language management over MCP; CSV **export** in the import format; per-language Voice Pack status in the inspector; removal of the legacy mirror keys and the MCP aliases |
 
 **Estimate.** About 3–4 developer days on top of §15.1–§15.17. The model, migration and export work (§15.18.1–§15.18.3) is the critical path and should go first, with round-trip tests, before any UI.

@@ -806,8 +806,8 @@ func _test_demo_v2_en_no_cyrillic() -> void:
 	var demo: StoryProject = StoryProject.load_from_file(DEMO_JSON_PATH)
 	_expect(
 		demo != null and demo.schema_version == StoryProject.SCHEMA_VERSION
-		and not demo.migrated_from_v1,
-		"R-P2-01: demo_story.story.json is native schema_version=2",
+		and not demo.migrated_from_v1 and demo.editor_scenario_language == "en",
+		"R-P2-01 / G-02: demo_story.story.json is native schema_version=2 with editor.scenario_language=en",
 	)
 	if demo == null:
 		return

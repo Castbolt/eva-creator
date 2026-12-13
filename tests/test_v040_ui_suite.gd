@@ -319,14 +319,14 @@ func _test_main_editor(packed: PackedScene) -> void:
 		fd.hide()
 		await process_frame
 
-	# --- AC 11: Fresh settings -> EN UI, demo opens in its migrated source (ru), no scenario key in settings.cfg ---
+	# --- AC 11: Fresh settings -> EN UI, built-in demo opens in UI language (en), no scenario key in settings.cfg ---
 	_expect(
 		ed.get_ui_language() == "en" and TranslationServer.get_locale().begins_with("en"),
 		"AC 11: fresh UI language is en",
 	)
 	_expect(
-		ed.get_scenario_language() == "ru",
-		"AC 11: demo without editor block defaults to migrated source (ru)",
+		ed.get_scenario_language() == "en",
+		"AC 11 / G-02: fresh EN UI opens built-in demo in en",
 	)
 	_expect(
 		not ed.get_settings().has_key("general", "scenario_language")
@@ -456,9 +456,26 @@ func _test_main_editor(packed: PackedScene) -> void:
 	_expect(ed.undo_last_action(), "AC 14a: undo after content + language change succeeds")
 	_expect(ed.get_scenario_language() == "ru", "AC 14a: undo preserves current scenario language")
 
+	# G-02: user files ignore UI locale, while load_sample_project() matches the active UI language.
+	ed.set_ui_language("ru")
+	await process_frame
+	_expect(
+		ed.open_project_file(path_b) and ed.get_scenario_language() == "en",
+		"G-02: user file B keeps stored scenario_language=en even in RU UI",
+	)
+	_expect(
+		ed.load_sample_project() and ed.get_scenario_language() == "ru",
+		"G-02: load_sample_project() in RU UI opens built-in demo in ru",
+	)
+	ed.set_ui_language("en")
+	await process_frame
 	# Reload demo for canvas & panel checks
 	var _demo_ok: bool = ed.load_sample_project()
 	await process_frame
+	_expect(
+		_demo_ok and ed.get_scenario_language() == "en",
+		"G-02: load_sample_project() in EN UI opens built-in demo in en",
+	)
 
 	# --- AC 20: Hand & Fit buttons ---
 	var hand_btn: Button = graph.get_hand_button()
@@ -2759,16 +2776,34 @@ func _test_l10n_ui_suite(packed: PackedScene) -> void:
 	_expect(ru_del != null and ru_del.disabled, "L10n #16: source row DeleteButton is disabled")
 	var add_code: LineEdit = dlg.find_child("AddLanguageCodeEdit", true, false) as LineEdit
 	var add_btn: Button = dlg.find_child("AddLanguageButton", true, false) as Button
-	var add_err: Label = dlg.find_child("AddLanguageError", true, false) as Label
+	var add_err_row: HBoxContainer = (
+		dlg.find_child("AddLanguageError", true, false) as HBoxContainer
+	)
+	var add_err_icon: TextureRect = (
+		add_err_row.find_child("AddLanguageErrorIcon", true, false) as TextureRect
+		if add_err_row != null
+		else null
+	)
+	var add_err: Label = (
+		add_err_row.find_child("AddLanguageErrorText", true, false) as Label
+		if add_err_row != null
+		else null
+	)
 	var count_before_bad: int = dlg.get_working_codes().size()
 	add_code.text = "german"
 	add_code.text_changed.emit("german")
 	add_btn.pressed.emit()
 	await process_frame
 	_expect(
-		add_err != null and add_err.visible and not add_err.text.is_empty()
+		add_err_row != null and add_err_row.visible and add_err != null
+		and not add_err.text.is_empty()
+		and add_err.get_theme_color("font_color") == EvaEditorTheme.TEXT_PRIMARY
+		and add_err.get_theme_font_size("font_size") == EvaEditorTheme.FONT_LABEL
+		and add_err_icon != null and str(add_err_icon.get_meta("icon_name", "")) == "circle-x"
+		and add_err_icon.custom_minimum_size == Vector2(12.0, 12.0)
+		and add_err_icon.modulate == EvaEditorTheme.TEXT_ERROR
 		and dlg.get_working_codes().size() == count_before_bad,
-		"L10n #16: adding 'german' shows error and adds no row ('%s')"
+		"L10n #16 / G-01: adding 'german' shows C2 HBox error (circle-x 12 TEXT_ERROR + ivory 12 Label) and adds no row ('%s')"
 		% (add_err.text if add_err != null else ""),
 	)
 	add_code.text = "pt_br"
@@ -2777,8 +2812,9 @@ func _test_l10n_ui_suite(packed: PackedScene) -> void:
 	await process_frame
 	var pt_row: Node = dlg.find_child("LanguageRow_pt-BR", true, false)
 	_expect(
-		pt_row != null and dlg.get_working_codes().has("pt-BR"),
-		"L10n #16: adding 'pt_br' adds LanguageRow_pt-BR",
+		pt_row != null and dlg.get_working_codes().has("pt-BR")
+		and add_err_row != null and not add_err_row.visible,
+		"L10n #16 / G-01: adding 'pt_br' adds LanguageRow_pt-BR and hides AddLanguageError",
 	)
 	# Also add 'de' now for subsequent tests after we test deleting 'en' & undoing
 	var en_row: Node = dlg.find_child("LanguageRow_en", true, false)
@@ -2979,15 +3015,18 @@ func _test_l10n_ui_suite(packed: PackedScene) -> void:
 		and sev_ic != null and sev_ic.modulate == EvaEditorTheme.TEXT_WARN,
 		"F-P2-03: TRANSLATION_INCOMPLETE row text is TEXT_PRIMARY and languages icon is TEXT_WARN",
 	)
-	# F-P2-01 + F-P2-02: switching UI language EN -> RU live retranslates Issues rows without
-	# manual revalidation, and long RU CHOICE missing-translation rows elide with '…' within 2 lines.
+	# F-P2-01 + F-P2-02: switching UI language EN <-> RU live retranslates Issues rows without
+	# manual revalidation, and long RU CHOICE missing-translation rows elide with '…' within 2 lines
+	# (including at narrow 1.35x/1.5x effective viewport width).
 	left.current_tab = LeftBrowserPanel.TAB_ISSUES
 	ed.set_ui_language("ru")
+	ed.apply_layout_for_size(Vector2(960.0, 640.0))
 	await process_frame
 	await process_frame
 	await process_frame
 	var ru_issue_rows: Array[Control] = left.get_issue_rows()
 	var ru_translated_ok: bool = not ru_issue_rows.is_empty()
+	var long_choice_found: bool = false
 	var long_choice_ok: bool = true
 	for r: Control in ru_issue_rows:
 		var rt: RichTextLabel = r.find_child("IssueText", true, false) as RichTextLabel
@@ -2998,19 +3037,35 @@ func _test_l10n_ui_suite(packed: PackedScene) -> void:
 		if txt.contains("has no DE") or txt.contains("not translated to DE"):
 			ru_translated_ok = false
 		if r.tooltip_text.contains("s2_log_choice"):
-			long_choice_ok = (
-				rt.get_line_count() <= 2 and (txt.ends_with("…") or txt.ends_with("DE."))
-			)
+			long_choice_found = true
+			if rt.get_line_count() > 2 or not txt.ends_with("…"):
+				long_choice_ok = false
 	_expect(
 		ru_translated_ok,
 		"F-P2-01: switching UI language EN -> RU retranslates validated Issues rows immediately",
 	)
 	_expect(
-		long_choice_ok,
-		"F-P2-02: long RU CHOICE missing-translation row fits in <= 2 lines with ellipsis if clipped",
+		long_choice_found and long_choice_ok,
+		"F-P2-02: long RU CHOICE missing-translation row at narrow 1.35x/1.5x width fits in <= 2 lines with ellipsis",
 	)
+	ed.apply_layout_for_size(Vector2(1440.0, 960.0))
 	ed.set_ui_language("en")
 	await process_frame
+	await process_frame
+	var en_back_rows: Array[Control] = left.get_issue_rows()
+	var en_back_ok: bool = not en_back_rows.is_empty()
+	for r: Control in en_back_rows:
+		var rt: RichTextLabel = r.find_child("IssueText", true, false) as RichTextLabel
+		if rt == null:
+			en_back_ok = false
+			continue
+		var txt: String = rt.get_parsed_text()
+		if txt.contains("нет перевода") or txt.contains("не переведён"):
+			en_back_ok = false
+	_expect(
+		en_back_ok,
+		"F-P2-01: switching UI language RU -> EN retranslates validated Issues rows back to EN immediately",
+	)
 	left.activate_issue(incomplete_en_idx)
 	await process_frame
 	_expect(

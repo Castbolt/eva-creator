@@ -1126,12 +1126,12 @@ func _test_step6_node_anatomy(packed: PackedScene) -> void:
 	var ge: EvaGraphEdit = ed.get_graph_edit()
 	_expect(ge != null, "step6: graph edit exists")
 
-	# 1. Fixture summary text regressions check on demo project (migrated source is ru)
+	# 1. Fixture summary text regressions check on demo project (EN UI opens demo in en per G-02)
 	var demo_start: EvaGraphNode = _find_graph_node(ge, "start")
 	var demo_sp: EvaGraphNode = _find_graph_node(ge, "s1_open_01")
 	_expect(
 		demo_start != null and demo_start.get_summary_text() == "Episode entry point"
-		and demo_sp != null and demo_sp.get_summary_text().contains("Вечерний туман")
+		and demo_sp != null and demo_sp.get_summary_text().contains("Evening mist")
 		and demo_sp.get_summary_text().contains(":\n"),
 		"step6: get_summary_text() preserved without regressions on demo nodes",
 	)

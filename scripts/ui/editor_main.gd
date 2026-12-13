@@ -669,6 +669,11 @@ func load_sample_project() -> bool:
 	if proj == null:
 		_set_status_path(tr("Could not load the demo: %s"), SAMPLE_PROJECT_PATH)
 		return false
+	# G-02: built-in demo opens in the active UI language when available in project.languages;
+	# normal user files opened via open_project_file() preserve their stored scenario_language.
+	var ui_lang: String = get_ui_language()
+	if proj.has_language(ui_lang):
+		proj.editor_scenario_language = ui_lang
 	load_project(proj, SAMPLE_PROJECT_PATH)
 	_settings.set_last_project("")
 	_set_status(tr("Opened demo: %s") % proj.project_name)

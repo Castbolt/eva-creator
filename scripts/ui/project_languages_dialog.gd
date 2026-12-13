@@ -32,6 +32,7 @@ var _rows_vbox: VBoxContainer = null
 var _add_code_edit: LineEdit = null
 var _add_label_edit: LineEdit = null
 var _add_btn: Button = null
+var _add_error_row: HBoxContainer = null
 var _add_error: Label = null
 var _footer_meta_lbl: Label = null
 
@@ -235,14 +236,29 @@ func _build_ui() -> void:
 	col.add_child(add_row)
 
 	col.add_child(_make_gap(EvaEditorTheme.SP_4))
+	# §0.1 C2 (G-01): error message = circle-x 12 px TEXT_ERROR + ivory Label 12 px.
+	_add_error_row = HBoxContainer.new()
+	_add_error_row.name = "AddLanguageError"
+	_add_error_row.add_theme_constant_override("separation", EvaEditorTheme.SP_4)
+	_add_error_row.visible = false
+	var err_icon: TextureRect = TextureRect.new()
+	err_icon.name = "AddLanguageErrorIcon"
+	err_icon.texture = EvaEditorTheme.icon_sized("circle-x", 12)
+	err_icon.set_meta("icon_name", "circle-x")
+	err_icon.custom_minimum_size = Vector2(12.0, 12.0)
+	err_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	err_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	err_icon.modulate = EvaEditorTheme.TEXT_ERROR
+	_add_error_row.add_child(err_icon)
 	_add_error = Label.new()
-	_add_error.name = "AddLanguageError"
+	_add_error.name = "AddLanguageErrorText"
+	_add_error.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_error.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_add_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_add_error.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_LABEL)
-	_add_error.add_theme_color_override("font_color", EvaEditorTheme.TEXT_ERROR)
-	_add_error.visible = false
-	col.add_child(_add_error)
+	_add_error.add_theme_color_override("font_color", EvaEditorTheme.TEXT_PRIMARY)
+	_add_error_row.add_child(_add_error)
+	col.add_child(_add_error_row)
 
 
 func _build_footer_meta() -> void:
@@ -590,10 +606,10 @@ func _sync_add_placeholder() -> void:
 
 
 func _set_add_error(msg: String) -> void:
-	if _add_error == null or _add_code_edit == null:
+	if _add_error == null or _add_error_row == null or _add_code_edit == null:
 		return
 	_add_error.text = msg
-	_add_error.visible = not msg.is_empty()
+	_add_error_row.visible = not msg.is_empty()
 	if msg.is_empty():
 		_add_code_edit.remove_theme_stylebox_override("normal")
 	else:
