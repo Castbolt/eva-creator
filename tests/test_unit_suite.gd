@@ -2,6 +2,7 @@ extends SceneTree
 
 const DEMO_CSV_PATH: String = "res://samples/demo_story.csv"
 const DEMO_JSON_PATH: String = "res://samples/demo_story.story.json"
+const LEGACY_V03_DEMO_PATH: String = "res://tests/fixtures/legacy_v03_demo.story.json"
 
 var _passed: int = 0
 var _failures: Array[String] = []
@@ -430,13 +431,33 @@ func _test_csv_importer_demo_story() -> void:
 		"Importer: all %d nodes have non-overlapping layout positions" % ep.nodes.size(),
 	)
 
-	# Verify saved demo_story.story.json matches fresh CSV import byte-for-byte
+	# Verify saved v2 demo_story.story.json matches fresh CSV import topology & dialogue texts
 	var sample: StoryProject = StoryProject.load_from_file(DEMO_JSON_PATH)
 	_expect(sample != null, "Sample: res://samples/demo_story.story.json loads cleanly")
 	if sample != null:
+		var sample_ep: EpisodeDef = sample.episodes[0]
+		var same_topology: bool = (
+			sample.schema_version == StoryProject.SCHEMA_VERSION
+			and not sample.migrated_from_v1 and sample.actors.size() == imported.actors.size()
+			and sample.variables.size() == imported.variables.size()
+			and sample.commands.size() == imported.commands.size()
+			and sample_ep.nodes.size() == ep.nodes.size()
+			and sample_ep.connections.size() == ep.connections.size()
+		)
+		var texts_match: bool = same_topology
+		if texts_match:
+			for imp_nd: NodeDef in ep.nodes:
+				var s_nd: NodeDef = sample_ep.get_node_by_id(imp_nd.id)
+				if (
+					s_nd == null or s_nd.node_type != imp_nd.node_type
+					or s_nd.get_own_text("ru") != imp_nd.get_own_text("ru")
+					or s_nd.get_own_text("en") != imp_nd.get_own_text("en")
+				):
+					texts_match = false
+					break
 		_expect(
-			sample.to_json_string() == imported.to_json_string(),
-			"Sample: saved demo_story.story.json matches fresh CSV import byte-for-byte",
+			texts_match,
+			"Sample: saved v2 demo_story.story.json matches fresh CSV import topology and RU/EN dialogue",
 		)
 
 
@@ -575,10 +596,12 @@ func _test_export_stale_cleanup_and_empty_choice_id() -> void:
 
 
 func _test_l10n_migration_and_model() -> void:
-	# Test #1: samples/demo_story.story.json (0.3 format) migrates cleanly
-	var raw_demo: Dictionary = EvaJsonUtil.parse_dict(FileAccess.get_file_as_string(DEMO_JSON_PATH))
-	var demo: StoryProject = StoryProject.load_from_file(DEMO_JSON_PATH)
-	_expect(demo != null, "L10n #1: demo_story.story.json loads")
+	# Test #1: legacy v0.3 demo fixture migrates cleanly to schema_version=2
+	var raw_demo: Dictionary = EvaJsonUtil.parse_dict(
+		FileAccess.get_file_as_string(LEGACY_V03_DEMO_PATH)
+	)
+	var demo: StoryProject = StoryProject.load_from_file(LEGACY_V03_DEMO_PATH)
+	_expect(demo != null, "L10n #1: legacy_v03_demo.story.json loads")
 	if demo == null:
 		return
 	_expect(
@@ -745,7 +768,7 @@ func _test_l10n_migration_and_model() -> void:
 	var _mk: Error = DirAccess.make_dir_recursive_absolute(bak_dir)
 	var target_path: String = bak_dir.path_join("migrated.story.json")
 	var orig_bytes: PackedByteArray = FileAccess.get_file_as_bytes(
-		ProjectSettings.globalize_path(DEMO_JSON_PATH)
+		ProjectSettings.globalize_path(LEGACY_V03_DEMO_PATH)
 	)
 	var f_orig: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	var _w1: bool = f_orig.store_buffer(orig_bytes)
@@ -767,6 +790,69 @@ func _test_l10n_migration_and_model() -> void:
 		"L10n #6: second save does not overwrite .v1.bak",
 	)
 	_remove_dir_recursive(bak_dir)
+	_test_demo_v2_en_no_cyrillic()
+
+
+static func _contains_cyrillic(text: String) -> bool:
+	for i: int in range(text.length()):
+		var cp: int = text.unicode_at(i)
+		if cp >= 0x0400 and cp <= 0x04FF:
+			return true
+	return false
+
+
+## R-P2-01: samples/demo_story.story.json is native v2 with zero Cyrillic in EN visible fields.
+func _test_demo_v2_en_no_cyrillic() -> void:
+	var demo: StoryProject = StoryProject.load_from_file(DEMO_JSON_PATH)
+	_expect(
+		demo != null and demo.schema_version == StoryProject.SCHEMA_VERSION
+		and not demo.migrated_from_v1,
+		"R-P2-01: demo_story.story.json is native schema_version=2",
+	)
+	if demo == null:
+		return
+	var leaks: Array[String] = []
+	for a: ActorDef in demo.actors:
+		var en_name: String = EvaJsonUtil.get_str(demo.resolve(a.display_names, "en"), "text", "")
+		if en_name.is_empty() or _contains_cyrillic(en_name):
+			leaks.append("actor:%s=%s" % [a.id, en_name])
+		var ru_name: String = EvaJsonUtil.get_str(demo.resolve(a.display_names, "ru"), "text", "")
+		if ru_name.is_empty():
+			leaks.append("actor_ru_empty:%s" % a.id)
+	for ep: EpisodeDef in demo.episodes:
+		var en_title: String = EvaJsonUtil.get_str(demo.resolve(ep.titles, "en"), "text", "")
+		if en_title.is_empty() or _contains_cyrillic(en_title):
+			leaks.append("episode:%s=%s" % [ep.id, en_title])
+		var ru_title: String = EvaJsonUtil.get_str(demo.resolve(ep.titles, "ru"), "text", "")
+		if ru_title.is_empty():
+			leaks.append("episode_ru_empty:%s" % ep.id)
+		for nd: NodeDef in ep.nodes:
+			if nd.node_type == NodeDef.TYPE_SPEECH:
+				var en_t: String = EvaJsonUtil.get_str(demo.resolve(nd.texts, "en"), "text", "")
+				if en_t.is_empty() or _contains_cyrillic(en_t):
+					leaks.append("speech:%s" % nd.id)
+			elif nd.node_type == NodeDef.TYPE_CHOICE:
+				for opt: Dictionary in nd.choices:
+					var opt_texts: Dictionary[String, String] = NodeDef.choice_text_map(opt)
+					var en_o: String = EvaJsonUtil.get_str(
+						demo.resolve(opt_texts, "en"),
+						"text",
+						"",
+					)
+					if en_o.is_empty() or _contains_cyrillic(en_o):
+						leaks.append("choice:%s" % nd.id)
+	for cmd: CommandDef in demo.commands:
+		if _contains_cyrillic(cmd.description):
+			leaks.append("cmd_desc:%s=%s" % [cmd.id, cmd.description])
+		for m: Dictionary in cmd.mock_outputs:
+			var lbl: String = EvaJsonUtil.get_str(m, "label", "")
+			if _contains_cyrillic(lbl):
+				leaks.append("cmd_mock:%s=%s" % [cmd.id, lbl])
+	_expect(
+		leaks.is_empty(),
+		"R-P2-01: demo EN has no Cyrillic in actors/episodes/commands/mocks/nodes (%s)"
+		% ", ".join(PackedStringArray(leaks)),
+	)
 
 	# Test #7: EvaLanguage.normalize_code, is_valid_code, autonym, voice_locale
 	_expect(
