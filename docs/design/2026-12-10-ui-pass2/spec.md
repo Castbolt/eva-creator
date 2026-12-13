@@ -679,7 +679,7 @@ Footer 64, raised, pad 0/24, 1 px deep seam above
   ································ Checkboxes: Close after launch · App menu shortcut
 ```
 
-- **Duplicate What's New.** The release body begins with its own `# What's new in v0.4.0` H1, so the title appeared twice. `LauncherLogic.markdown_to_bbcode()` (line ~188) gets a pre-step `strip_leading_heading(md: String) -> String` that removes the first line when it is an H1/H2 starting with "What's new" (case-insensitive). Unit test in `test_launcher_logic.gd`.
+- **Duplicate What's New & Markdown headings (R-P1-05).** The release body begins with its own `# What's new in v0.4.0` H1, so the title appeared twice. `LauncherLogic.markdown_to_bbcode()` gets a pre-step `strip_leading_heading(md: String) -> String` that removes the first line when it is an H1/H2 starting with "What's new" (case-insensitive). Remaining `##` (H2) headings render as 14 px IBM Plex Sans SemiBold (`TEXT_PRIMARY`, 8 px top / 4 px bottom), `###` (H3) as 13 px IBM Plex Sans SemiBold (`TEXT_MUTED`, 6 px top / 2 px bottom). Unit test in `test_launcher_logic.gd`.
 - **Empty block.** The notes card was `SIZE_EXPAND_FILL`, which left an empty dark area. Now the card is content-sized and the free space stays as body surface. The window is not resized.
 - **Action priority.**
   - New `LauncherLogic.launch_button_text(state) -> String` returns `"Launch %s" % state.current.display_name()`, or "Launch" when nothing is installed.
@@ -1194,7 +1194,7 @@ Coloured card borders are removed; the `accent` argument becomes a boolean `is_c
 
 **Footer.**
 - Cancel: Ghost. The action button (Open / Save / Select This Folder): Primary, rightmost.
-- The current filter (`OptionButton`) moves to the footer's meta zone on the left, 200 wide.
+- The current filter (`OptionButton`) moves to the footer's meta zone on the left, auto-sized to its longest label with `min 200, max 340` width (R-P2-06).
 
 **Localisation.** Godot translates the dialog's internal strings through the project translation, so add these msgids to `locale/ru.po`:
 
@@ -1306,7 +1306,7 @@ The joiners `+`, `/` and `…` sit between chips as Mono 12 `TEXT_MUTED` with ga
 - add button `+`: InlineToolButton 28 × 28 at the right, right margin 4, tooltip `New episode` / `New actor` / `New variable` / `New command`.
 
 **Form** (edit the selected item):
-- Shown only when an item is selected, or in create mode. When nothing is selected the form is hidden; the list fills the space.
+- Shown only when an item is explicitly selected for editing, or in create mode. On programmatic project load (`load_project` / `open_demo` / `new_project`), the active episode stays highlighted in `Episodes` while `EpisodeForm` stays hidden until the user clicks a row or `+` (R-P2-04). When nothing is selected the form is hidden; the list fills the space.
 - Band: full panel width, bg `BG_BASE`, 1 px `BG_DEEP` seam on top, padding 12.
 - Every field has a visible label above it: 12 `TEXT_MUTED`, 4 to the field, 12 between groups. A placeholder is never the only label.
 - Buttons row (gap 8): Primary `Apply` (min 88) on the left, then the spacer, then `Delete`. Delete is a DestructiveButton, icon-only, 32 × 32, icon `trash-2` 16 in `TEXT_ERROR`, tooltip `Delete episode` (etc.).
