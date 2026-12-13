@@ -495,14 +495,15 @@ func _test_main_editor(packed: PackedScene) -> void:
 			% [zi, expected_zoom_tips[zi], zb.tooltip_text, String(zb.theme_type_variation)],
 		)
 	if zoom_btns.size() == 3:
+		var want_pct: String = "%d%%" % roundi(graph.zoom * 100.0)
 		_expect(
 			zoom_btns[0].icon
 			== EvaEditorTheme.icon_sized("zoom-out", EvaEditorTheme.ICON_SIZE_SMALL)
 			and zoom_btns[2].icon
 			== EvaEditorTheme.icon_sized("zoom-in", EvaEditorTheme.ICON_SIZE_SMALL)
-			and zoom_btns[1].icon == null and zoom_btns[1].text == "100%",
-			"D-03: zoom out/in use Lucide icons, reset shows '100%%' without stock icon (text='%s')"
-			% zoom_btns[1].text,
+			and zoom_btns[1].icon == null and zoom_btns[1].text == want_pct,
+			"D-03: zoom out/in use Lucide icons, reset shows '%s' without stock icon (text='%s')"
+			% [want_pct, zoom_btns[1].text],
 		)
 	var snap_btn: Button = graph.get_snap_button()
 	var minimap_btn: Button = graph.get_minimap_button()
@@ -2204,11 +2205,31 @@ func _test_addendum_first_view(packed: PackedScene) -> void:
 		Rect2(0.0, 55.0, 1298.0, 953.0),
 	)
 	var start_x: float = rects["start"].position.x * v1440.zoom - v1440.scroll_offset.x
+	var max_r1440: float = 0.0
+	for fid: String in v1440.framed_ids:
+		max_r1440 = maxf(max_r1440, rects[fid].end.x * v1440.zoom - v1440.scroll_offset.x)
 	_expect(
-		v1440.zoom >= 0.8 and v1440.zoom <= 0.86
-		and absf(start_x - 32.0) <= 2.0 and v1440.framed_ids.size() == 3,
-		"§15.11: 1440 canvas → zoom %.2f, START at %.0f, %d whole cards"
-		% [v1440.zoom, start_x, v1440.framed_ids.size()],
+		v1440.zoom >= EvaFirstView.BRANCH_MIN_ZOOM and v1440.zoom <= 0.86
+		and absf(start_x - 32.0) <= 2.0 and v1440.framed_ids.has("s1_reply")
+		and v1440.framed_ids.has("set_greeting_tone_calm")
+		and v1440.framed_ids.has("set_greeting_tone_curious")
+		and v1440.framed_ids.has("set_greeting_tone_wary") and 818.0 - max_r1440 >= 47.5,
+		"R-P1-03 / R-P2-05: 1440 canvas → zoom %.2f, START at %.0f, %d cards incl. 3 CHOICE branches, right clearance %.1f"
+		% [v1440.zoom, start_x, v1440.framed_ids.size(), 818.0 - max_r1440],
+	)
+	var v1280: EvaFirstView = EvaFirstView.compute(
+		rects,
+		"start",
+		targets,
+		Rect2(0.0, 55.0, 726.0, 673.0),
+	)
+	var max_r1280: float = 0.0
+	for fid: String in v1280.framed_ids:
+		max_r1280 = maxf(max_r1280, rects[fid].end.x * v1280.zoom - v1280.scroll_offset.x)
+	_expect(
+		v1280.zoom >= 0.75 and v1280.framed_ids.has("s1_reply") and 726.0 - max_r1280 >= 47.5,
+		"R-P1-03 / R-P2-05: 1280 canvas → zoom %.2f >= 0.75, CHOICE framed with %.1f px right clearance"
+		% [v1280.zoom, 726.0 - max_r1280],
 	)
 	_expect(
 		v1920.zoom >= 0.75 and v1920.framed_ids.has("s1_reply_c_01")
@@ -2248,10 +2269,12 @@ func _test_addendum_first_view(packed: PackedScene) -> void:
 		var r: Rect2 = Rect2(gn.position_offset * ge.zoom - ge.scroll_offset, gn.size * ge.zoom)
 		if r.intersects(Rect2(Vector2.ZERO, ge.size)) and not safe.grow(0.5).encloses(r):
 			cut.append(str(gn.name))
+	var bars: Array[ScrollBar] = ge.get_scrollbars()
+	var v_hidden_1440: bool = bars.size() >= 2 and bars[1].modulate.a == 0.0
 	_expect(
-		ed.get_last_first_view() != null and ge.zoom >= 0.75
-		and cut.is_empty() and safe.position.y > 0.0,
-		"§15.11: opened demo at zoom %.2f, no card cut or under the toolbar (%s)"
+		ed.get_last_first_view() != null and ge.zoom >= EvaFirstView.BRANCH_MIN_ZOOM
+		and cut.is_empty() and safe.position.y > 0.0 and v_hidden_1440,
+		"§15.11 / R-P1-03 / R-P2-05: opened demo at zoom %.2f, no card cut, vertical scrollbar hidden (%s)"
 		% [ge.zoom, ", ".join(cut)],
 	)
 	ed.queue_free()

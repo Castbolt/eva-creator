@@ -8,9 +8,15 @@ extends RefCounted
 ## the zoom is the largest value >= MIN_ZOOM that shows only whole cards from START.
 
 const MIN_ZOOM: float = 0.75
+## Slightly lower zoom floor used only when MIN_ZOOM shows a single row and the first branch
+## column fits cleanly with >= 2 rows (R-P1-03: 1440x960 shows START -> SPEECH -> CHOICE + branches).
+const BRANCH_MIN_ZOOM: float = 0.64
 const MAX_ZOOM: float = 1.0
 const FIT_MARGIN_PX: float = 48.0
 const EDGE_PX: float = 32.0
+## Extra right clearance so output port hotzones stay clear of the right canvas edge / scrollbar (R-P2-05).
+const EDGE_RIGHT_PX: float = 48.0
+const ROW_BAND_PX: float = 40.0
 
 var zoom: float = 1.0
 var scroll_offset: Vector2 = Vector2.ZERO
@@ -72,22 +78,36 @@ static func compute(
 		view.framed_ids = targets.duplicate()
 		return view
 
-	# Read from START: whole cards only, zoom >= MIN_ZOOM.
+	# Read from START: whole cards only, zoom >= MIN_ZOOM (or BRANCH_MIN_ZOOM to include the
+	# first branching column when targets span 2+ rows, R-P1-03), with >= 48 px right clearance.
 	var start_left: float = rects[start_id].position.x
-	var width_px: float = maxf(safe.size.x - EDGE_PX * 2.0, 1.0)
-	var budget: float = width_px / MIN_ZOOM
-	var reach: float = rects[start_id].size.x
-	for nid: String in rects.keys():
-		var r: Rect2 = rects[nid]
-		var right_rel: float = r.end.x - start_left
-		if r.position.x >= start_left - 0.5 and right_rel <= budget:
-			reach = maxf(reach, right_rel)
-	view.zoom = clampf(width_px / reach, MIN_ZOOM, MAX_ZOOM)
-	var visible: Array[String] = []
-	for nid: String in rects.keys():
-		var r: Rect2 = rects[nid]
-		if r.position.x >= start_left - 0.5 and r.end.x - start_left <= reach + 0.5:
-			visible.append(nid)
+	var width_px: float = maxf(safe.size.x - EDGE_PX - EDGE_RIGHT_PX, 1.0)
+	var eff_min_zoom: float = MIN_ZOOM
+	var reach: float = _reach_for_budget(rects, start_id, start_left, width_px / MIN_ZOOM)
+	var visible: Array[String] = _visible_in_reach(rects, start_left, reach)
+	if _distinct_rows(rects, targets) >= 2 and _distinct_rows(rects, visible) < 2:
+		var branch_reach: float = _reach_for_budget(
+			rects,
+			start_id,
+			start_left,
+			width_px / BRANCH_MIN_ZOOM,
+		)
+		var branch_visible: Array[String] = _visible_in_reach(rects, start_left, branch_reach)
+		if _distinct_rows(rects, branch_visible) >= 2:
+			eff_min_zoom = BRANCH_MIN_ZOOM
+			reach = branch_reach
+			visible = branch_visible
+	view.zoom = clampf(width_px / reach, eff_min_zoom, MAX_ZOOM)
+	# Ensure the first card past `reach` never peeks into the right edge of `safe`.
+	var next_rel_x: float = _next_column_rel_x(rects, start_left, reach)
+	if next_rel_x > 0.0 and EDGE_PX + next_rel_x * view.zoom < safe.size.x + 1.0:
+		var push_zoom: float = clampf(
+			(safe.size.x + 1.0 - EDGE_PX) / next_rel_x,
+			view.zoom,
+			MAX_ZOOM,
+		)
+		if EDGE_PX + reach * push_zoom <= safe.size.x - 16.0:
+			view.zoom = push_zoom
 	var vis_rect: Rect2 = _bounds(rects, visible)
 	view.framed_ids = visible
 	var scroll_x: float = start_left * view.zoom - (safe.position.x + EDGE_PX)
@@ -98,6 +118,65 @@ static func compute(
 		scroll_y = vis_rect.position.y * view.zoom - (safe.position.y + EDGE_PX)
 	view.scroll_offset = Vector2(scroll_x, scroll_y)
 	return view
+
+
+static func _reach_for_budget(
+	rects: Dictionary[String, Rect2],
+	start_id: String,
+	start_left: float,
+	budget: float,
+) -> float:
+	var reach: float = rects[start_id].size.x
+	for nid: String in rects.keys():
+		var r: Rect2 = rects[nid]
+		var right_rel: float = r.end.x - start_left
+		if r.position.x >= start_left - 0.5 and right_rel <= budget:
+			reach = maxf(reach, right_rel)
+	return reach
+
+
+static func _visible_in_reach(
+	rects: Dictionary[String, Rect2],
+	start_left: float,
+	reach: float,
+) -> Array[String]:
+	var visible: Array[String] = []
+	for nid: String in rects.keys():
+		var r: Rect2 = rects[nid]
+		if r.position.x >= start_left - 0.5 and r.end.x - start_left <= reach + 0.5:
+			visible.append(nid)
+	return visible
+
+
+static func _next_column_rel_x(
+	rects: Dictionary[String, Rect2],
+	start_left: float,
+	reach: float,
+) -> float:
+	var best: float = -1.0
+	for nid: String in rects.keys():
+		var r: Rect2 = rects[nid]
+		if r.end.x - start_left > reach + 0.5:
+			var rel_x: float = r.position.x - start_left
+			if rel_x > 0.0 and (best < 0.0 or rel_x < best):
+				best = rel_x
+	return best
+
+
+static func _distinct_rows(rects: Dictionary[String, Rect2], ids: Array[String]) -> int:
+	var rows: Array[float] = []
+	for nid: String in ids:
+		if not rects.has(nid):
+			continue
+		var y: float = rects[nid].position.y
+		var seen: bool = false
+		for ry: float in rows:
+			if absf(ry - y) < ROW_BAND_PX:
+				seen = true
+				break
+		if not seen:
+			rows.append(y)
+	return rows.size()
 
 
 static func _bounds(rects: Dictionary[String, Rect2], ids: Array[String]) -> Rect2:

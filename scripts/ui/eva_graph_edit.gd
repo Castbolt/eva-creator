@@ -99,7 +99,10 @@ var _hover_left: bool = false
 var _hover_port: int = -1
 var _empty_state: EvaEmptyState = null
 var _scrollbars: Array[ScrollBar] = []
-var _scrollbars_hidden: bool = false
+var _h_scroll: ScrollBar = null
+var _v_scroll: ScrollBar = null
+var _h_scroll_hidden: bool = false
+var _v_scroll_hidden: bool = false
 ## §15.12 UX-4: canvas px per touchpad gesture px (Settings → Touchpad speed; Auto = 1.0).
 var touchpad_speed: float = 1.0
 var _camera_tween: Tween = null
@@ -137,8 +140,9 @@ func _ready() -> void:
 	var menu: HBoxContainer = get_menu_hbox()
 	menu.add_theme_constant_override("separation", 2)
 	var top_layer: Control = menu.get_parent_control().get_parent_control()
-	for bar_name: String in ["_h_scroll", "_v_scroll"]:
-		var bar: ScrollBar = top_layer.get_node_or_null(bar_name) as ScrollBar
+	_h_scroll = top_layer.get_node_or_null("_h_scroll") as ScrollBar
+	_v_scroll = top_layer.get_node_or_null("_v_scroll") as ScrollBar
+	for bar: ScrollBar in [_h_scroll, _v_scroll]:
 		if bar != null:
 			_scrollbars.append(bar)
 	for internal: Node in get_children(true):
@@ -349,25 +353,40 @@ func _process(_delta: float) -> void:
 	_refresh_canvas_chrome()
 
 
-## §15.5 empty state and P2-7 scrollbars: both follow the node count and the content fit.
+## §15.5 empty state and P2-7 / R-P2-05 scrollbars: hide each scrollbar independently when
+## the graph is empty or fits along that axis, so an unused vertical scrollbar never sits near
+## rightmost CHOICE output port hotzones.
 func _refresh_canvas_chrome() -> void:
 	var empty: bool = get_graph_node_count() == 0
 	if _empty_state != null and _empty_state.visible != empty:
 		_empty_state.visible = empty
-	var hide_bars: bool = empty or _content_fits_view()
-	if hide_bars == _scrollbars_hidden:
-		return
-	_scrollbars_hidden = hide_bars
-	for bar: ScrollBar in _scrollbars:
-		bar.modulate.a = 0.0 if hide_bars else 1.0
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide_bars else Control.MOUSE_FILTER_STOP
+	var content: Rect2 = get_content_rect() if not empty else Rect2()
+	var view: Rect2 = Rect2(scroll_offset / maxf(zoom, 0.01), size / maxf(zoom, 0.01))
+	var hide_h: bool = (
+		empty
+		or (
+			view.position.x <= content.position.x - FIT_MARGIN_PX
+			and view.end.x >= content.end.x + FIT_MARGIN_PX
+		)
+	)
+	var hide_v: bool = (
+		empty
+		or (
+			view.position.y <= content.position.y - FIT_MARGIN_PX
+			and view.end.y >= content.end.y + FIT_MARGIN_PX
+		)
+	)
+	if _h_scroll != null and hide_h != _h_scroll_hidden:
+		_h_scroll_hidden = hide_h
+		_set_scrollbar_hidden(_h_scroll, hide_h)
+	if _v_scroll != null and hide_v != _v_scroll_hidden:
+		_v_scroll_hidden = hide_v
+		_set_scrollbar_hidden(_v_scroll, hide_v)
 
 
-func _content_fits_view() -> bool:
-	var content: Rect2 = get_content_rect()
-	var margin: Vector2 = Vector2(FIT_MARGIN_PX, FIT_MARGIN_PX)
-	var view: Rect2 = Rect2(scroll_offset / zoom, size / zoom)
-	return view.encloses(content.grow_individual(margin.x, margin.y, margin.x, margin.y))
+static func _set_scrollbar_hidden(bar: ScrollBar, hidden: bool) -> void:
+	bar.modulate.a = 0.0 if hidden else 1.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if hidden else Control.MOUSE_FILTER_STOP
 
 
 func get_minimap_button() -> Button:

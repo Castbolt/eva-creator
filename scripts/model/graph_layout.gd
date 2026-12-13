@@ -1,7 +1,7 @@
 class_name EvaGraphLayout
 extends RefCounted
 
-const COLUMN_SPACING: float = 340.0
+const COLUMN_SPACING: float = 304.0
 const ROW_SPACING: float = 230.0
 const ORIGIN_X: float = 60.0
 const ORIGIN_Y: float = 60.0
