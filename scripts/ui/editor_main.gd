@@ -1406,7 +1406,10 @@ func _on_export_dir_selected(dir_path: String) -> void:
 func _on_export_voice_job_selected(path: String) -> void:
 	_remember_dir(EvaEditorSettings.DIR_VOICE_JOB, path, false)
 	var target: String = path if path.ends_with(".json") else "%s.json" % path
-	var _res: Dictionary = export_voice_job_to(target, { "locale": get_voice_job_locale() })
+	var _res: Dictionary = export_voice_job_to(
+		target,
+		{ "language": get_scenario_language(), "locale": get_voice_job_locale() },
+	)
 
 
 func _on_import_voice_pack_selected(path: String) -> void:

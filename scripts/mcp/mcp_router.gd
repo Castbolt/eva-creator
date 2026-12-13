@@ -130,9 +130,14 @@ func call_tool(tool_name: String, args: Dictionary) -> Dictionary:
 
 
 func _tool_get_project_summary(proj: StoryProject) -> Dictionary:
+	var codes: PackedStringArray = proj.get_language_codes()
+	var langs_out: Array[Dictionary] = []
+	for lang: EvaLanguage in proj.languages:
+		langs_out.append(lang.to_dict())
+
 	var actors_out: Array[Dictionary] = []
 	for a: ActorDef in proj.actors:
-		actors_out.append(a.to_dict())
+		actors_out.append(a.to_dict(codes))
 
 	var vars_out: Array[Dictionary] = []
 	for v: VarDef in proj.variables:
@@ -148,6 +153,7 @@ func _tool_get_project_summary(proj: StoryProject) -> Dictionary:
 			{
 				"id": ep.id,
 				"title": ep.title,
+				"titles": EvaLanguage.ordered_text_map(ep.titles, codes),
 				"node_count": ep.nodes.size(),
 				"connection_count": ep.connections.size(),
 			}
@@ -156,6 +162,8 @@ func _tool_get_project_summary(proj: StoryProject) -> Dictionary:
 	return _tool_ok(
 		{
 			"project_name": proj.project_name,
+			"languages": langs_out,
+			"source_language": proj.source_language,
 			"current_file_path": _editor.get_current_file_path(),
 			"active_episode_id": _editor.get_active_episode_id(),
 			"actors": actors_out,
@@ -170,11 +178,12 @@ func _tool_get_graph(proj: StoryProject, args: Dictionary) -> Dictionary:
 	var ep: EpisodeDef = _resolve_episode(proj, args)
 	if ep == null:
 		return _tool_error("Episode not found.")
-	var ep_dict: Dictionary = ep.to_dict()
+	var ep_dict: Dictionary = ep.to_dict(proj.get_language_codes())
 	return _tool_ok(
 		{
 			"episode_id": ep.id,
 			"title": ep.title,
+			"titles": ep_dict["titles"],
 			"nodes": ep_dict["nodes"],
 			"connections": ep_dict["connections"],
 		}
@@ -213,24 +222,36 @@ func _tool_upsert_actor(proj: StoryProject, args: Dictionary) -> Dictionary:
 	if not EpisodeDef.is_valid_id(aid):
 		return _tool_error("Invalid actor id '%s' (use A-Z, a-z, 0-9, _, -)." % aid)
 
+	if args.has("display_names") and typeof(args["display_names"]) == TYPE_DICTIONARY:
+		var dn_err: String = _validate_lang_map_keys(proj, args["display_names"])
+		if not dn_err.is_empty():
+			return _tool_error(dn_err)
+
 	var actor: ActorDef = proj.get_actor(aid)
 	var created: bool = false
 	if actor == null:
-		var disp: String = EvaJsonUtil.get_str(args, "display_name", aid).strip_edges()
-		if disp.is_empty():
-			disp = aid
+		var disp: String = EvaJsonUtil.get_str(args, "display_name", "").strip_edges()
 		var emos: Array[String] = EvaJsonUtil.get_str_array(args, "emotions")
 		var col: String = EvaJsonUtil.get_str(args, "color", "#7aa2c4").strip_edges()
 		if not Color.html_is_valid(col):
 			col = "#7aa2c4"
-		actor = ActorDef.create(aid, disp, emos, col)
+		actor = ActorDef.create(aid, "", emos, col, proj.source_language)
+		if args.has("display_names") and typeof(args["display_names"]) == TYPE_DICTIONARY:
+			_apply_lang_map_to_actor(actor, args["display_names"])
+		if not disp.is_empty():
+			actor.set_display_name(proj.source_language, disp)
+		elif actor.display_names.is_empty():
+			actor.set_display_name(proj.source_language, aid)
 		proj.actors.append(actor)
 		created = true
 	else:
+		actor.source_language = proj.source_language
+		if args.has("display_names") and typeof(args["display_names"]) == TYPE_DICTIONARY:
+			_apply_lang_map_to_actor(actor, args["display_names"])
 		if args.has("display_name"):
 			var disp: String = EvaJsonUtil.get_str(args, "display_name", "").strip_edges()
 			if not disp.is_empty():
-				actor.display_name = disp
+				actor.set_display_name(proj.source_language, disp)
 		if args.has("emotions"):
 			actor.emotions = EvaJsonUtil.get_str_array(args, "emotions")
 		if args.has("color"):
@@ -243,7 +264,7 @@ func _tool_upsert_actor(proj: StoryProject, args: Dictionary) -> Dictionary:
 		"MCP: upsert_actor %s" % aid,
 		true,
 	)
-	return _tool_ok({ "created": created, "actor": actor.to_dict() })
+	return _tool_ok({ "created": created, "actor": actor.to_dict(proj.get_language_codes()) })
 
 
 func _tool_upsert_variable(proj: StoryProject, args: Dictionary) -> Dictionary:
@@ -320,13 +341,23 @@ func _tool_create_episode(proj: StoryProject, args: Dictionary) -> Dictionary:
 	if proj.has_episode(eid):
 		return _tool_error("Episode '%s' already exists." % eid)
 
-	var title: String = EvaJsonUtil.get_str(args, "title", eid).strip_edges()
-	if title.is_empty():
-		title = eid
+	if args.has("titles") and typeof(args["titles"]) == TYPE_DICTIONARY:
+		var t_err: String = _validate_lang_map_keys(proj, args["titles"])
+		if not t_err.is_empty():
+			return _tool_error(t_err)
+
+	var title: String = EvaJsonUtil.get_str(args, "title", "").strip_edges()
 	var with_start: bool = EvaJsonUtil.get_bool(args, "with_start", true)
 	var switch_to: bool = EvaJsonUtil.get_bool(args, "switch_to", true)
 
-	var ep: EpisodeDef = EpisodeDef.create(eid, title)
+	var ep: EpisodeDef = EpisodeDef.create(eid, "", proj.source_language)
+	ep.titles.clear()
+	if args.has("titles") and typeof(args["titles"]) == TYPE_DICTIONARY:
+		_apply_lang_map_to_episode(ep, args["titles"])
+	if not title.is_empty():
+		ep.set_title(proj.source_language, title)
+	elif ep.titles.is_empty():
+		ep.set_title(proj.source_language, eid)
 	if with_start:
 		ep.nodes.append(NodeDef.create("start", NodeDef.TYPE_START, Vector2(60.0, 180.0)))
 	proj.episodes.append(ep)
@@ -342,6 +373,7 @@ func _tool_create_episode(proj: StoryProject, args: Dictionary) -> Dictionary:
 		{
 			"episode_id": ep.id,
 			"title": ep.title,
+			"titles": EvaLanguage.ordered_text_map(ep.titles, proj.get_language_codes()),
 			"node_count": ep.nodes.size(),
 			"active_episode_id": _editor.get_active_episode_id(),
 		}
@@ -383,6 +415,10 @@ func _tool_add_node(proj: StoryProject, args: Dictionary) -> Dictionary:
 				% [connect_port, connect_from, from_nd.get_output_port_count()]
 			)
 
+	var lang_err: String = _validate_node_language_args(proj, args)
+	if not lang_err.is_empty():
+		return _tool_error(lang_err)
+
 	var pos: Vector2 = _compute_smart_node_position(ep, args, from_nd, connect_port)
 	var nd: NodeDef = NodeDef.create(nid, raw_type, pos)
 	_apply_node_fields(nd, args)
@@ -399,7 +435,7 @@ func _tool_add_node(proj: StoryProject, args: Dictionary) -> Dictionary:
 	return _tool_ok(
 		{
 			"episode_id": ep.id,
-			"node": nd.to_dict(),
+			"node": nd.to_dict(proj.get_language_codes()),
 			"connected": connected,
 			"connected_from": connect_from if connected else "",
 			"connected_from_port": connect_port if connected else -1,
@@ -416,6 +452,10 @@ func _tool_update_node(proj: StoryProject, args: Dictionary) -> Dictionary:
 	if nd == null:
 		return _tool_error("Node '%s' not found in episode '%s'." % [nid, ep.id])
 
+	var lang_err: String = _validate_node_language_args(proj, args)
+	if not lang_err.is_empty():
+		return _tool_error(lang_err)
+
 	if args.has("pos_x") or args.has("pos_y"):
 		var px: float = EvaJsonUtil.get_float(args, "pos_x", nd.position.x)
 		var py: float = EvaJsonUtil.get_float(args, "pos_y", nd.position.y)
@@ -424,7 +464,7 @@ func _tool_update_node(proj: StoryProject, args: Dictionary) -> Dictionary:
 	_apply_node_fields(nd, args)
 	ep.prune_invalid_port_connections(nd.id)
 	_editor.mcp_on_node_updated(ep.id, nd.id)
-	return _tool_ok({ "episode_id": ep.id, "node": nd.to_dict() })
+	return _tool_ok({ "episode_id": ep.id, "node": nd.to_dict(proj.get_language_codes()) })
 
 
 func _tool_delete_node(proj: StoryProject, args: Dictionary) -> Dictionary:
@@ -542,7 +582,15 @@ func _tool_export_voice_job(proj: StoryProject, args: Dictionary) -> Dictionary:
 	if not path_err.is_empty():
 		return _tool_error(path_err)
 	var opts: Dictionary = { }
-	for key: String in ["episode_id", "locale", "character", "project_id", "job_id", "title"]:
+	for key: String in [
+		"episode_id",
+		"language",
+		"locale",
+		"character",
+		"project_id",
+		"job_id",
+		"title",
+	]:
 		if args.has(key):
 			opts[key] = EvaJsonUtil.get_str(args, key, "")
 	if args.has("revision"):
@@ -676,15 +724,78 @@ func _has_nearby_node(ep: EpisodeDef, pos: Vector2) -> bool:
 	return false
 
 
+func _validate_lang_map_keys(proj: StoryProject, raw_map: Variant) -> String:
+	if typeof(raw_map) != TYPE_DICTIONARY:
+		return ""
+	var dict_map: Dictionary = raw_map
+	for raw_k: Variant in dict_map.keys():
+		var raw_code: String = str(raw_k).strip_edges()
+		var norm: String = EvaLanguage.normalize_code(raw_code)
+		if not proj.has_language(norm):
+			return "Language '%s' is not in the project." % (
+				norm if not norm.is_empty() else raw_code
+			)
+	return ""
+
+
+func _validate_node_language_args(proj: StoryProject, args: Dictionary) -> String:
+	if args.has("texts"):
+		var err: String = _validate_lang_map_keys(proj, args["texts"])
+		if not err.is_empty():
+			return err
+	if args.has("text_ru") and not proj.has_language("ru"):
+		return "Language 'ru' is not in the project."
+	if args.has("text_en") and not proj.has_language("en"):
+		return "Language 'en' is not in the project."
+	if args.has("choices"):
+		var raw_choices: Array[Dictionary] = EvaJsonUtil.get_dict_array(args, "choices")
+		for ch: Dictionary in raw_choices:
+			if ch.has("texts"):
+				var ch_err: String = _validate_lang_map_keys(proj, ch["texts"])
+				if not ch_err.is_empty():
+					return ch_err
+			if ch.has("text_ru") and not proj.has_language("ru"):
+				return "Language 'ru' is not in the project."
+			if ch.has("text_en") and not proj.has_language("en"):
+				return "Language 'en' is not in the project."
+	return ""
+
+
+func _apply_lang_map_to_actor(actor: ActorDef, raw_map: Variant) -> void:
+	if typeof(raw_map) != TYPE_DICTIONARY:
+		return
+	var dict_map: Dictionary = raw_map
+	for raw_k: Variant in dict_map.keys():
+		var code: String = EvaLanguage.normalize_code(str(raw_k))
+		if not code.is_empty():
+			actor.set_display_name(code, str(dict_map[raw_k]))
+
+
+func _apply_lang_map_to_episode(ep: EpisodeDef, raw_map: Variant) -> void:
+	if typeof(raw_map) != TYPE_DICTIONARY:
+		return
+	var dict_map: Dictionary = raw_map
+	for raw_k: Variant in dict_map.keys():
+		var code: String = EvaLanguage.normalize_code(str(raw_k))
+		if not code.is_empty():
+			ep.set_title(code, str(dict_map[raw_k]))
+
+
 func _apply_node_fields(nd: NodeDef, args: Dictionary) -> void:
 	if args.has("actor_id"):
 		nd.actor_id = EvaJsonUtil.get_str(args, "actor_id", "")
 	if args.has("emotion"):
 		nd.emotion = EvaJsonUtil.get_str(args, "emotion", "")
+	if args.has("texts") and typeof(args["texts"]) == TYPE_DICTIONARY:
+		var raw_texts: Dictionary = args["texts"]
+		for raw_k: Variant in raw_texts.keys():
+			var code: String = EvaLanguage.normalize_code(str(raw_k))
+			if not code.is_empty():
+				nd.set_text(code, str(raw_texts[raw_k]))
 	if args.has("text_ru"):
-		nd.text_ru = EvaJsonUtil.get_str(args, "text_ru", "")
+		nd.set_text("ru", EvaJsonUtil.get_str(args, "text_ru", ""))
 	if args.has("text_en"):
-		nd.text_en = EvaJsonUtil.get_str(args, "text_en", "")
+		nd.set_text("en", EvaJsonUtil.get_str(args, "text_en", ""))
 	if args.has("notes"):
 		nd.notes = EvaJsonUtil.get_str(args, "notes", "")
 	if args.has("choices"):
@@ -692,13 +803,32 @@ func _apply_node_fields(nd: NodeDef, args: Dictionary) -> void:
 		var clean_choices: Array[Dictionary] = []
 		for i: int in range(raw_choices.size()):
 			var ch: Dictionary = raw_choices[i]
+			var ch_texts: Dictionary[String, String] = { }
+			if ch.has("texts") and typeof(ch["texts"]) == TYPE_DICTIONARY:
+				var raw_ch_texts: Dictionary = ch["texts"]
+				for raw_k: Variant in raw_ch_texts.keys():
+					var code: String = EvaLanguage.normalize_code(str(raw_k))
+					var val: String = str(raw_ch_texts[raw_k])
+					if not code.is_empty() and not val.is_empty():
+						ch_texts[code] = val
+			if ch.has("text_ru"):
+				var tru: String = EvaJsonUtil.get_str(ch, "text_ru", "")
+				if tru.is_empty():
+					var _er: bool = ch_texts.erase("ru")
+				else:
+					ch_texts["ru"] = tru
+			if ch.has("text_en"):
+				var ten: String = EvaJsonUtil.get_str(ch, "text_en", "")
+				if ten.is_empty():
+					var _ee: bool = ch_texts.erase("en")
+				else:
+					ch_texts["en"] = ten
 			clean_choices.append(
-				{
-					"id": EvaJsonUtil.get_str(ch, "id", "opt_%d" % (i + 1)),
-					"text_ru": EvaJsonUtil.get_str(ch, "text_ru", ""),
-					"text_en": EvaJsonUtil.get_str(ch, "text_en", ""),
-					"condition": EvaJsonUtil.get_str(ch, "condition", ""),
-				}
+				NodeDef.make_choice(
+					EvaJsonUtil.get_str(ch, "id", "opt_%d" % (i + 1)),
+					ch_texts,
+					EvaJsonUtil.get_str(ch, "condition", ""),
+				)
 			)
 		nd.choices = clean_choices
 	if args.has("branches"):
@@ -802,13 +932,13 @@ static func get_tool_definitions() -> Array[Dictionary]:
 	return [
 		_tool_schema(
 			"get_project_summary",
-			"Return project metadata, actors, variables, commands, and episodes summary.",
+			"Return project metadata, languages, source_language, actors, variables, commands, and episodes summary.",
 			{ },
 			[],
 		),
 		_tool_schema(
 			"get_graph",
-			"Return full node and connection lists for an episode.",
+			"Return full node and connection lists for an episode (nodes include texts plus deprecated text_ru/text_en mirror keys for ru/en; legacy keys planned for removal in 0.5).",
 			{ "episode_id": { "type": "string" } },
 			[],
 		),
@@ -823,7 +953,11 @@ static func get_tool_definitions() -> Array[Dictionary]:
 			"Create or update an actor definition.",
 			{
 				"id": { "type": "string" },
-				"display_name": { "type": "string" },
+				"display_names": { "type": "object", "additionalProperties": { "type": "string" } },
+				"display_name": {
+					"type": "string",
+					"description": "Sets the source-language display name.",
+				},
 				"emotions": { "type": "array", "items": { "type": "string" } },
 				"color": { "type": "string" },
 			},
@@ -854,7 +988,8 @@ static func get_tool_definitions() -> Array[Dictionary]:
 			"Create a new episode, optionally with a START node and switching to it.",
 			{
 				"id": { "type": "string" },
-				"title": { "type": "string" },
+				"titles": { "type": "object", "additionalProperties": { "type": "string" } },
+				"title": { "type": "string", "description": "Sets the source-language title." },
 				"with_start": { "type": "boolean" },
 				"switch_to": { "type": "boolean" },
 			},
@@ -874,8 +1009,15 @@ static func get_tool_definitions() -> Array[Dictionary]:
 				"pos_y": { "type": "number" },
 				"actor_id": { "type": "string" },
 				"emotion": { "type": "string" },
-				"text_ru": { "type": "string" },
-				"text_en": { "type": "string" },
+				"texts": { "type": "object", "additionalProperties": { "type": "string" } },
+				"text_ru": {
+					"type": "string",
+					"description": "Deprecated alias for texts.ru (planned for removal in 0.5).",
+				},
+				"text_en": {
+					"type": "string",
+					"description": "Deprecated alias for texts.en (planned for removal in 0.5).",
+				},
 				"notes": { "type": "string" },
 				"choices": { "type": "array", "items": { "type": "object" } },
 				"branches": { "type": "array", "items": { "type": "object" } },
@@ -901,8 +1043,15 @@ static func get_tool_definitions() -> Array[Dictionary]:
 				"pos_y": { "type": "number" },
 				"actor_id": { "type": "string" },
 				"emotion": { "type": "string" },
-				"text_ru": { "type": "string" },
-				"text_en": { "type": "string" },
+				"texts": { "type": "object", "additionalProperties": { "type": "string" } },
+				"text_ru": {
+					"type": "string",
+					"description": "Deprecated alias for texts.ru (planned for removal in 0.5).",
+				},
+				"text_en": {
+					"type": "string",
+					"description": "Deprecated alias for texts.en (planned for removal in 0.5).",
+				},
 				"notes": { "type": "string" },
 				"choices": { "type": "array", "items": { "type": "object" } },
 				"branches": { "type": "array", "items": { "type": "object" } },
@@ -964,6 +1113,7 @@ static func get_tool_definitions() -> Array[Dictionary]:
 			{
 				"output_path": { "type": "string" },
 				"episode_id": { "type": "string" },
+				"language": { "type": "string" },
 				"locale": { "type": "string" },
 				"character": { "type": "string" },
 				"project_id": { "type": "string" },

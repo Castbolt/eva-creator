@@ -85,15 +85,84 @@ static func sanitize_contract_id(raw: String, fallback: String = "eva_item") -> 
 	return clean
 
 
+## Resolves the project language code and TTS locale from `options` (`language` and/or `locale`).
+static func _resolve_language_and_locale(project: StoryProject, options: Dictionary) -> Dictionary:
+	var raw_lang: String = EvaJsonUtil.get_str(options, "language", "").strip_edges()
+	var raw_locale: String = EvaJsonUtil.get_str(options, "locale", "").strip_edges()
+	var lang: String = ""
+	if not raw_lang.is_empty():
+		lang = (
+			project.resolve_active_language(raw_lang)
+			if not project.languages.is_empty()
+			else EvaLanguage.normalize_code(raw_lang)
+		)
+	elif not raw_locale.is_empty():
+		var norm_loc: String = EvaLanguage.normalize_code(raw_locale)
+		if project.has_language(norm_loc):
+			lang = norm_loc
+		else:
+			var prefix: String = norm_loc.split("-")[0]
+			if project.has_language(prefix):
+				lang = prefix
+			elif not project.source_language.is_empty():
+				lang = project.source_language
+			else:
+				lang = prefix if not prefix.is_empty() else "ru"
+	else:
+		lang = (
+			project.resolve_active_language(project.editor_scenario_language)
+			if not project.languages.is_empty()
+			else "ru"
+		)
+
+	var locale: String = raw_locale if not raw_locale.is_empty() else EvaLanguage.voice_locale(lang)
+	if locale.is_empty():
+		locale = "ru-RU"
+	return { "language": lang, "locale": locale }
+
+
+## Counts `Vector2i(fallback_lines, total_lines)` for the given filter and language options.
+static func count_fallback_lines(project: StoryProject, options: Dictionary = { }) -> Vector2i:
+	if project == null:
+		return Vector2i.ZERO
+	var episode_filter: String = EvaJsonUtil.get_str(options, "episode_id", "").strip_edges()
+	var character_filter: String = EvaJsonUtil.get_str(options, "character", "").strip_edges()
+	var resolved_ll: Dictionary = _resolve_language_and_locale(project, options)
+	var lang: String = EvaJsonUtil.get_str(resolved_ll, "language", project.source_language)
+
+	var target_episodes: Array[EpisodeDef] = []
+	if not episode_filter.is_empty():
+		var ep: EpisodeDef = project.get_episode(episode_filter)
+		if ep != null:
+			target_episodes.append(ep)
+	else:
+		for ep: EpisodeDef in project.episodes:
+			target_episodes.append(ep)
+
+	var fallback_count: int = 0
+	var total_count: int = 0
+	for ep: EpisodeDef in target_episodes:
+		for nd: NodeDef in ep.nodes:
+			if nd.node_type != NodeDef.TYPE_SPEECH:
+				continue
+			if not character_filter.is_empty() and nd.actor_id != character_filter:
+				continue
+			total_count += 1
+			var resolved_text: Dictionary = project.resolve(nd.texts, lang)
+			if EvaJsonUtil.get_bool(resolved_text, "fallback", false):
+				fallback_count += 1
+	return Vector2i(fallback_count, total_count)
+
+
 static func build_voice_job(project: StoryProject, options: Dictionary = { }) -> Dictionary:
 	if project == null:
 		return { "ok": false, "error": "Project is null." }
 
 	var episode_filter: String = EvaJsonUtil.get_str(options, "episode_id", "").strip_edges()
 	var character_filter: String = EvaJsonUtil.get_str(options, "character", "").strip_edges()
-	var locale: String = EvaJsonUtil.get_str(options, "locale", "ru-RU").strip_edges()
-	if locale.is_empty():
-		locale = "ru-RU"
+	var resolved_ll: Dictionary = _resolve_language_and_locale(project, options)
+	var lang: String = EvaJsonUtil.get_str(resolved_ll, "language", project.source_language)
+	var locale: String = EvaJsonUtil.get_str(resolved_ll, "locale", "ru-RU")
 	var revision: int = EvaJsonUtil.get_int(options, "revision", 1)
 	if revision < 1:
 		return { "ok": false, "error": "Revision must be a positive integer (>= 1)." }
@@ -135,11 +204,15 @@ static func build_voice_job(project: StoryProject, options: Dictionary = { }) ->
 			target_episodes.append(ep)
 
 	var multi_episode: bool = target_episodes.size() > 1
-	var use_en_primary: bool = locale.to_lower().begins_with("en")
 	var seen_lower_ids: Dictionary[String, bool] = { }
 	var assets: Array[Dictionary] = []
+	var fallback_count: int = 0
 
 	for ep: EpisodeDef in target_episodes:
+		var ep_title_resolved: Dictionary = project.resolve(ep.titles, lang)
+		var ep_title: String = EvaJsonUtil.get_str(ep_title_resolved, "text", "").strip_edges()
+		if ep_title.is_empty():
+			ep_title = ep.title if not ep.title.is_empty() else ep.id
 		for nd: NodeDef in ep.nodes:
 			if nd.node_type != NodeDef.TYPE_SPEECH:
 				continue
@@ -152,19 +225,24 @@ static func build_voice_job(project: StoryProject, options: Dictionary = { }) ->
 
 			var actor_name: String = nd.actor_id
 			var actor_def: ActorDef = project.get_actor(nd.actor_id)
-			if actor_def != null and not actor_def.display_name.is_empty():
-				actor_name = actor_def.display_name
+			if actor_def != null:
+				var actor_resolved: Dictionary = project.resolve(actor_def.display_names, lang)
+				var resolved_name: String = EvaJsonUtil \
+						.get_str(actor_resolved, "text", "") \
+						.strip_edges()
+				if not resolved_name.is_empty():
+					actor_name = resolved_name
+				elif not actor_def.display_name.is_empty():
+					actor_name = actor_def.display_name
 			if actor_name.is_empty():
 				actor_name = "speaker"
 
-			var description: String = "%s / %s (%s)" % [ep.title, actor_name, nd.id]
-			var primary_text: String = nd.text_en if use_en_primary else nd.text_ru
-			var fallback_text: String = nd.text_ru if use_en_primary else nd.text_en
-			var final_text: String = (
-				primary_text.strip_edges()
-				if not primary_text.strip_edges().is_empty()
-				else fallback_text.strip_edges()
-			)
+			var description: String = "%s / %s (%s)" % [ep_title, actor_name, nd.id]
+			var text_resolved: Dictionary = project.resolve(nd.texts, lang)
+			var is_fallback: bool = EvaJsonUtil.get_bool(text_resolved, "fallback", false)
+			var final_text: String = EvaJsonUtil.get_str(text_resolved, "text", "").strip_edges()
+			if is_fallback:
+				fallback_count += 1
 			if final_text.is_empty():
 				final_text = nd.id
 
@@ -241,6 +319,8 @@ static func build_voice_job(project: StoryProject, options: Dictionary = { }) ->
 		"job": job,
 		"json_text": json_text,
 		"asset_count": assets.size(),
+		"fallback_count": fallback_count,
+		"language": lang,
 		"byte_size": byte_size,
 	}
 
@@ -348,6 +428,8 @@ static func export_to_file(
 		"error": "",
 		"path": abs_path,
 		"asset_count": EvaJsonUtil.get_int(built, "asset_count", 0),
+		"fallback_count": EvaJsonUtil.get_int(built, "fallback_count", 0),
+		"language": EvaJsonUtil.get_str(built, "language", ""),
 		"byte_size": EvaJsonUtil.get_int(built, "byte_size", 0),
 		"job": EvaJsonUtil.get_dict(built, "job"),
 	}
