@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_l10n_csv_multi_language()
 	_test_l10n_voice_job()
 	_test_l10n_validator()
+	_test_version_sync_invariants()
 
 	if _failures.is_empty():
 		print("UNIT SUITE PASSED: %d checks OK, 0 failures." % _passed)
@@ -1076,6 +1077,22 @@ func _test_l10n_validator() -> void:
 		counts_map.has("de") and counts_map["de"].x == 0 and counts_map.has("fr")
 		and counts_map["fr"].x > 0 and counts_map.has("en") and counts_map["en"].x > 0,
 		"L10n validator: count_missing_by_language returns counts per language",
+	)
+
+
+func _test_version_sync_invariants() -> void:
+	_expect(
+		ScenarioExporter.GENERATOR_VERSION == EditorMain.APP_VERSION,
+		"Version sync: ScenarioExporter.GENERATOR_VERSION == EditorMain.APP_VERSION",
+	)
+	_expect(
+		EvaMcpRouter.SERVER_VERSION == EditorMain.APP_VERSION,
+		"Version sync: EvaMcpRouter.SERVER_VERSION == EditorMain.APP_VERSION",
+	)
+	var project_version: String = str(ProjectSettings.get_setting("application/config/version", ""))
+	_expect(
+		project_version == EditorMain.APP_VERSION,
+		"Version sync: application/config/version == EditorMain.APP_VERSION",
 	)
 
 

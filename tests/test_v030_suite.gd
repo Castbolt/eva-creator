@@ -758,9 +758,10 @@ func _test_mcp_http_and_choreography() -> void:
 	var h_json: Dictionary = EvaJsonUtil.parse_dict(EvaJsonUtil.get_str(h_resp, "body", ""))
 	_expect(
 		EvaJsonUtil.get_bool(h_json, "ok", false)
-		and EvaJsonUtil.get_str(h_json, "version", "") == "0.3.1"
+		and EvaJsonUtil.get_str(h_json, "version", "") == EditorMain.APP_VERSION
 		and EvaJsonUtil.get_int(h_json, "port", 0) == port,
-		"MCP HTTP: /health payload reports ok=true, version=0.3.1, port=%d" % port,
+		"MCP HTTP: /health payload reports ok=true, version=%s, port=%d"
+		% [EditorMain.APP_VERSION, port],
 	)
 
 	# 3. Security guards: DNS rebinding Host, non-local Origin, oversized body (>1 MiB)
@@ -1060,9 +1061,9 @@ func _test_mcp_http_and_choreography() -> void:
 	)
 	var manifest_json: Dictionary = EvaJsonUtil.parse_dict(manifest_txt)
 	_expect(
-		ScenarioExporter.GENERATOR_VERSION == "0.3.1"
-		and EvaJsonUtil.get_str(manifest_json, "generator_version", "") == "0.3.1",
-		"P2-01: ScenarioExporter.GENERATOR_VERSION and manifest.json == 0.3.1",
+		ScenarioExporter.GENERATOR_VERSION == EditorMain.APP_VERSION
+		and EvaJsonUtil.get_str(manifest_json, "generator_version", "") == EditorMain.APP_VERSION,
+		"P2-01: ScenarioExporter.GENERATOR_VERSION and manifest.json == %s" % EditorMain.APP_VERSION,
 	)
 
 	# P1-03: Block res:// and '..' traversal paths in export_voice_job, export_scenario, save_project
