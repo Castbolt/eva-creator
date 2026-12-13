@@ -774,10 +774,19 @@ func run_validation(switch_tab: bool = true) -> Array[Dictionary]:
 	var errs: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_ERROR)
 	var warns: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_WARNING)
 	_status_bar.set_counts(errs, warns)
-	_set_status(tr("Validation: %d errors, %d warnings") % [errs, warns])
+	_set_status(format_validation_summary(errs, warns))
 	if switch_tab:
 		_left_panel.show_issues_tab()
 	return issues
+
+
+## Pluralized validation summary for the status bar (EN/RU, R-P2-02).
+static func format_validation_summary(errs: int, warns: int) -> String:
+	var err_part: String = TranslationServer.translate_plural("%d error", "%d errors", errs) % errs
+	var warn_part: String = (
+		TranslationServer.translate_plural("%d warning", "%d warnings", warns) % warns
+	)
+	return TranslationServer.translate("Validation: %s, %s") % [err_part, warn_part]
 
 
 func export_scenario_to(target_dir: String) -> Dictionary:
@@ -2158,7 +2167,7 @@ func _build_dialogs() -> void:
 	_export_dir_dialog = _make_file_dialog(
 		"ExportDirDialog",
 		FileDialog.FILE_MODE_OPEN_DIR,
-		"Choose a folder for scenario/ export",
+		"Export scenario folder…",
 		[],
 	)
 	var _c4: int = _export_dir_dialog.dir_selected.connect(_on_export_dir_selected)

@@ -253,7 +253,7 @@ msgid "Import scenario from CSV"
 msgstr "Импорт сценария из CSV"
 
 msgid "Choose a folder for scenario/ export"
-msgstr "Выберите папку для экспорта scenario/"
+msgstr "Выберите папку для экспорта сценария"
 
 msgid "Export Voice Job (voice_job.json)"
 msgstr "Экспорт Voice Job (voice_job.json)"
@@ -373,7 +373,7 @@ msgid "Commands"
 msgstr "Команды"
 
 msgid "Issues"
-msgstr "Ошибки"
+msgstr "Проблемы"
 
 
 
@@ -437,7 +437,7 @@ msgid "Mock outputs error: item #%d must be a JSON object."
 msgstr "Ошибка Mock outputs: элемент #%d должен быть JSON-объектом."
 
 msgid "No issues found."
-msgstr "Ошибок не найдено."
+msgstr "Проблем не найдено."
 
 msgid "Run Validate (F7) to check the scenario."
 msgstr "Запустите проверку (F7)."
@@ -1155,7 +1155,7 @@ msgid "Voice Pack ZIP"
 msgstr "Пакет озвучки (ZIP)"
 
 msgid "Export scenario folder…"
-msgstr "Экспорт папки scenario…"
+msgstr "Экспорт папки сценария…"
 
 msgid "Zoom to selection"
 msgstr "Приблизить к выделенному"
@@ -1417,3 +1417,36 @@ msgstr "Меню языка сценария"
 
 msgid "Switch to the source language and back"
 msgstr "Исходный язык и обратно"
+
+msgid "Double-click node"
+msgstr "Двойной клик по узлу"
+
+msgid "drag"
+msgstr "перетаскивание"
+
+msgid "Two fingers"
+msgstr "Два пальца"
+
+msgid "two fingers"
+msgstr "два пальца"
+
+msgid "pinch"
+msgstr "щипок"
+
+msgid "%d error"
+msgid_plural "%d errors"
+msgstr[0] "%d ошибка"
+msgstr[1] "%d ошибки"
+msgstr[2] "%d ошибок"
+
+msgid "%d warning"
+msgid_plural "%d warnings"
+msgstr[0] "%d предупреждение"
+msgstr[1] "%d предупреждения"
+msgstr[2] "%d предупреждений"
+
+msgid "Validation: %s, %s"
+msgstr "Проверка: %s, %s"
+
+msgid "Issues (Ctrl+5) · %s, %s"
+msgstr "Проблемы (Ctrl+5) · %s, %s"

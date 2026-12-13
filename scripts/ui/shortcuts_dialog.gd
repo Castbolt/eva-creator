@@ -78,6 +78,14 @@ const COL_GAP: int = 24
 const ROW_MIN_H: float = 28.0
 const CHIP_H: float = 20.0
 const JOINERS: String = "+/…"
+## Verbal action/gesture chips translated in UI locales; hardware key names stay Latin (R-P1-04).
+const TRANSLATABLE_CHIPS: Array[String] = [
+	"Double-click node",
+	"drag",
+	"Two fingers",
+	"two fingers",
+	"pinch",
+]
 
 var _key_rows: Array[String] = []
 
@@ -214,7 +222,11 @@ func _make_chip(text: String) -> PanelContainer:
 	)
 	var lbl: Label = Label.new()
 	lbl.text = text
-	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lbl.auto_translate_mode = (
+		Node.AUTO_TRANSLATE_MODE_INHERIT
+		if TRANSLATABLE_CHIPS.has(text)
+		else Node.AUTO_TRANSLATE_MODE_DISABLED
+	)
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", EvaEditorTheme.mono_font())
 	lbl.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_DATA)

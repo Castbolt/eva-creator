@@ -1262,10 +1262,9 @@ func _refresh_issues() -> void:
 	var tb: TabBar = get_tab_bar()
 	if tb != null and TAB_ISSUES < tb.tab_count:
 		if err_count > 0 or warn_count > 0:
-			tb.set_tab_tooltip(
-				TAB_ISSUES,
-				tr("Issues (Ctrl+5) · %d errors, %d warnings") % [err_count, warn_count],
-			)
+			var err_part: String = tr_n("%d error", "%d errors", err_count) % err_count
+			var warn_part: String = tr_n("%d warning", "%d warnings", warn_count) % warn_count
+			tb.set_tab_tooltip(TAB_ISSUES, tr("Issues (Ctrl+5) · %s, %s") % [err_part, warn_part])
 		else:
 			tb.set_tab_tooltip(TAB_ISSUES, tr(TAB_TOOLTIPS[TAB_ISSUES]))
 

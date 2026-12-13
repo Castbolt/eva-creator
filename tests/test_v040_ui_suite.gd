@@ -1884,7 +1884,71 @@ func _test_addendum_shortcuts(packed: PackedScene) -> void:
 		tb.get_tab_tooltip(1) == "Актёры (Ctrl+2)",
 		"§15.8: RU tab tooltip ('%s')" % tb.get_tab_tooltip(1),
 	)
+	# R-P1-04: verbal chips translated in RU, hardware keys stay Latin, Ctrl+E uses "сценария".
+	var chip_shown: Array[String] = []
+	var action_shown: Array[String] = []
+	var sc_stack: Array[Node] = [dlg]
+	while not sc_stack.is_empty():
+		var cur: Node = sc_stack.pop_back()
+		for child: Node in cur.get_children():
+			sc_stack.append(child)
+			var lbl: Label = child as Label
+			if lbl == null:
+				continue
+			var shown: String = lbl.atr(lbl.text) if lbl.can_auto_translate() else lbl.text
+			if (
+				cur is PanelContainer and cur.get_parent() != null
+				and cur.get_parent().name == "Keys"
+			):
+				chip_shown.append(shown)
+			elif lbl.name == "Action":
+				action_shown.append(shown)
+	_expect(
+		chip_shown.has("Двойной клик по узлу") and chip_shown.has("перетаскивание")
+		and chip_shown.has("Ctrl") and chip_shown.has("Space") and chip_shown.has("Shift")
+		and not chip_shown.has("Double-click node") and not chip_shown.has("drag"),
+		"R-P1-04: RU Shortcuts translates verbal chips and keeps Latin key names",
+	)
+	_expect(
+		action_shown.has("Экспорт папки сценария…")
+		and not action_shown.has("Экспорт папки scenario…"),
+		"R-P1-04: RU Ctrl+E translates as 'Экспорт папки сценария…'",
+	)
+	# R-P2-03: RU Issues tab uses "Проблемы" (header) and "Проблем не найдено." (empty state).
+	ed.get_left_panel().set_issues([])
+	ed.get_left_panel().show_issues_tab()
+	await process_frame
+	var issues_page: Node = ed.get_left_panel().find_child("IssuesPage", true, false)
+	var issues_header: Label = (
+		issues_page.find_child("HeaderTitle", true, false) as Label if issues_page != null else null
+	)
+	var issues_summary: Label = ed.get_left_panel().find_child("IssuesSummary", true, false) as Label
+	var issues_hdr_text: String = (
+		issues_header.atr(issues_header.text)
+		if issues_header != null and issues_header.can_auto_translate()
+		else (issues_header.text if issues_header != null else "")
+	)
+	_expect(
+		issues_hdr_text == "Проблемы" and issues_summary != null
+		and issues_summary.text == "Проблем не найдено.",
+		"R-P2-03: RU Issues uses 'Проблемы' and 'Проблем не найдено.' (hdr='%s', sum='%s')"
+		% [issues_hdr_text, issues_summary.text if issues_summary != null else ""],
+	)
+	# R-P2-02: validation status pluralization in RU and EN.
+	_expect(
+		EditorMain.format_validation_summary(1, 0) == "Проверка: 1 ошибка, 0 предупреждений"
+		and EditorMain.format_validation_summary(2, 1) == "Проверка: 2 ошибки, 1 предупреждение"
+		and EditorMain.format_validation_summary(5, 2) == "Проверка: 5 ошибок, 2 предупреждения",
+		"R-P2-02: RU validation pluralization (%s)" % EditorMain.format_validation_summary(1, 0),
+	)
 	ed.set_ui_language("en")
+	await process_frame
+	_expect(
+		EditorMain.format_validation_summary(1, 0) == "Validation: 1 error, 0 warnings"
+		and EditorMain.format_validation_summary(0, 1) == "Validation: 0 errors, 1 warning"
+		and EditorMain.format_validation_summary(2, 3) == "Validation: 2 errors, 3 warnings",
+		"R-P2-02: EN validation pluralization (%s)" % EditorMain.format_validation_summary(1, 0),
+	)
 	ed.queue_free()
 	await process_frame
 
