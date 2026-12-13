@@ -26,12 +26,18 @@ const MENU_NEW: int = 0
 const MENU_OPEN: int = 1
 const MENU_SAVE: int = 3
 const MENU_SAVE_AS: int = 4
+const MENU_PROJECT_LANGUAGES: int = 5
 const MENU_QUIT: int = 9
 const MENU_IMPORT_CSV: int = 20
 const MENU_IMPORT_VOICE_PACK: int = 21
 const MENU_EXPORT_SCENARIO: int = 30
 const MENU_EXPORT_VOICE_JOB: int = 31
 const MENU_RECENT_CLEAR: int = 100
+const LANG_MENU_MANAGE: int = 1000
+const LANG_MENU_MAX_LABEL_LEN: int = 32
+const LANG_MENU_MAX_VISIBLE_ITEMS: int = 12
+const LANG_MENU_ITEM_H: int = 28
+const LANG_MENU_PAD_Y: int = 8
 const HELP_DEMO: int = 0
 const HELP_SHORTCUTS: int = 1
 const HELP_ABOUT: int = 2
@@ -114,6 +120,9 @@ var _import_voice_pack_dialog: FileDialog = null
 var _settings_dialog: EvaSettingsDialog = null
 var _about_dialog: EvaAboutDialog = null
 var _shortcuts_dialog: EvaShortcutsDialog = null
+var _project_languages_dialog: ProjectLanguagesDialog = null
+var _missing_counts_cache: Dictionary[String, Vector2i] = { }
+var _lang_menu_empty_icon: ImageTexture = null
 var _ui_scale_pending: bool = false
 var _file_dialog_filters: Dictionary[String, Array] = { }
 
@@ -376,6 +385,15 @@ func get_shortcuts_dialog() -> EvaShortcutsDialog:
 	return _shortcuts_dialog
 
 
+func get_project_languages_dialog() -> ProjectLanguagesDialog:
+	return _project_languages_dialog
+
+
+func open_project_languages_dialog() -> void:
+	if _project != null and _project_languages_dialog != null:
+		_project_languages_dialog.open_for_project(_project)
+
+
 func get_file_dialogs() -> Dictionary[String, FileDialog]:
 	return {
 		"open": _open_dialog,
@@ -632,6 +650,7 @@ func save_project_to(path: String) -> Error:
 
 func load_project(project: StoryProject, file_path: String) -> void:
 	_project = project
+	_missing_counts_cache.clear()
 	_current_file_path = file_path
 	_selected_node_id = ""
 	_sim_active_episode_id = ""
@@ -673,6 +692,8 @@ func switch_active_episode(episode_id: String) -> bool:
 
 func run_validation(switch_tab: bool = true) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = EvaGraphValidator.validate_project(_project)
+	_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
+	_sync_language_picker()
 	_left_panel.set_issues(issues)
 	var errs: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_ERROR)
 	var warns: int = EvaGraphValidator.count_by_severity(issues, EvaGraphValidator.SEVERITY_WARNING)
@@ -1917,6 +1938,11 @@ func _build_main_menu() -> void:
 	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE), _key(KEY_S, true, false))
 	popup.add_icon_item(EvaEditorTheme.icon("save"), "Save as…", MENU_SAVE_AS)
 	popup.set_item_shortcut(popup.get_item_index(MENU_SAVE_AS), _key(KEY_S, true, true))
+	popup.add_icon_item(
+		EvaEditorTheme.icon("languages"),
+		"Project languages…",
+		MENU_PROJECT_LANGUAGES,
+	)
 	popup.add_separator()
 	_import_menu = PopupMenu.new()
 	_import_menu.name = "ImportMenu"
@@ -2084,6 +2110,11 @@ func _build_dialogs() -> void:
 	)
 	_shortcuts_dialog = EvaShortcutsDialog.new()
 	add_child(_shortcuts_dialog)
+	_project_languages_dialog = ProjectLanguagesDialog.new()
+	add_child(_project_languages_dialog)
+	var _cpl: int = _project_languages_dialog.languages_applied.connect(
+		_on_project_languages_applied
+	)
 
 
 func _make_file_dialog(
@@ -2255,22 +2286,58 @@ func _rebuild_graph_keep_selection() -> void:
 		_graph_nodes[keep].selected = true
 
 
+func _get_lang_menu_empty_icon() -> ImageTexture:
+	if _lang_menu_empty_icon == null:
+		_lang_menu_empty_icon = ImageTexture.create_from_image(
+			Image.create_empty(
+				EvaEditorTheme.ICON_SIZE_SMALL,
+				EvaEditorTheme.ICON_SIZE_SMALL,
+				false,
+				Image.FORMAT_RGBA8,
+			),
+		)
+	return _lang_menu_empty_icon
+
+
 func _sync_language_picker() -> void:
 	if _lang_opt == null:
 		return
 	var lang: String = get_scenario_language()
 	_lang_opt.clear()
+	var popup: PopupMenu = _lang_opt.get_popup()
+	popup.max_size.y = LANG_MENU_MAX_VISIBLE_ITEMS * LANG_MENU_ITEM_H + LANG_MENU_PAD_Y
 	var selected_idx: int = -1
 	var selected_label: String = EvaLanguage.autonym(lang)
 	if _project != null and not _project.languages.is_empty():
+		if _missing_counts_cache.is_empty():
+			_missing_counts_cache = EvaGraphValidator.count_missing_by_language(_project)
+		var check_ic: Texture2D = EvaEditorTheme.icon_sized("check", EvaEditorTheme.ICON_SIZE_SMALL)
+		var empty_ic: Texture2D = _get_lang_menu_empty_icon()
 		for i: int in range(_project.languages.size()):
 			var entry: EvaLanguage = _project.languages[i]
 			var disp: String = entry.get_display_label()
-			_lang_opt.add_item("%s — %s" % [entry.code.to_upper(), disp], i)
+			var menu_label: String = disp
+			if menu_label.length() > LANG_MENU_MAX_LABEL_LEN:
+				menu_label = menu_label.left(LANG_MENU_MAX_LABEL_LEN - 1) + "…"
+			var item_text: String = "%s — %s" % [entry.code.to_upper(), menu_label]
+			if entry.code == _project.source_language:
+				item_text += " · " + tr("source")
+			else:
+				var counts: Vector2i = _missing_counts_cache.get(entry.code, Vector2i.ZERO)
+				if counts.x > 0:
+					item_text += " · " + (tr("%d missing") % counts.x)
+			var is_active: bool = entry.code == lang
+			_lang_opt.add_icon_item(check_ic if is_active else empty_ic, item_text, i)
 			_lang_opt.set_item_metadata(i, entry.code)
-			if entry.code == lang:
+			popup.set_item_auto_translate_mode(i, Node.AUTO_TRANSLATE_MODE_DISABLED)
+			if is_active:
 				selected_idx = i
 				selected_label = disp
+		_lang_opt.add_separator()
+		_lang_opt.add_icon_item(empty_ic, tr("Manage languages…"), LANG_MENU_MANAGE)
+		var manage_idx: int = _lang_opt.get_item_index(LANG_MENU_MANAGE)
+		_lang_opt.set_item_metadata(manage_idx, "")
+		popup.set_item_auto_translate_mode(manage_idx, Node.AUTO_TRANSLATE_MODE_DISABLED)
 	if selected_idx >= 0:
 		_lang_opt.select(selected_idx)
 	_lang_opt.tooltip_text = (
@@ -2280,13 +2347,32 @@ func _sync_language_picker() -> void:
 		% [selected_label, lang]
 	)
 	_lang_opt.text = lang.to_upper()
-	# select() copies the item icon (none) to the button; the select keeps scroll-text (D-05).
+	# select() copies the item icon (check) to the button; the select keeps scroll-text (D-05).
 	_lang_opt.icon = EvaEditorTheme.icon_sized("scroll-text", EvaEditorTheme.ICON_SIZE_SMALL)
 
 
 func _on_scenario_language_selected(index: int) -> void:
+	if _lang_opt.get_item_id(index) == LANG_MENU_MANAGE:
+		_sync_language_picker()
+		open_project_languages_dialog()
+		return
 	set_scenario_language(str(_lang_opt.get_item_metadata(index)))
 	_sync_language_picker()
+
+
+func _on_project_languages_applied(new_languages: Array[EvaLanguage], new_source: String) -> void:
+	if _project == null:
+		return
+	_project.apply_languages(new_languages, new_source)
+	_missing_counts_cache.clear()
+	_reset_live_simulation()
+	_left_panel.bind_project(_project, _active_episode_id)
+	_apply_scenario_language()
+	var ep: EpisodeDef = _get_active_episode()
+	var nd: NodeDef = ep.get_node_by_id(_selected_node_id) if ep != null else null
+	_inspector_panel.inspect_node(_project, ep, nd)
+	var _issues: Array[Dictionary] = run_validation(false)
+	push_history_checkpoint(tr("Change project languages"))
 
 
 func _capture_snapshot(label: String) -> Dictionary:
@@ -2308,6 +2394,7 @@ func _restore_snapshot(snapshot: Dictionary) -> void:
 	# Undo/Redo restores content only; the scenario language is view state.
 	restored.editor_scenario_language = restored.resolve_active_language(keep_language)
 	_project = restored
+	_missing_counts_cache.clear()
 	var snap_ep: String = EvaJsonUtil.get_str(snapshot, "active_episode_id", "")
 	if not snap_ep.is_empty() and _project.has_episode(snap_ep):
 		_active_episode_id = snap_ep
@@ -2334,6 +2421,7 @@ func _restore_snapshot(snapshot: Dictionary) -> void:
 		_inspector_panel.inspect_node(_project, ep, null)
 
 	var _issues: Array[Dictionary] = run_validation(false)
+	_apply_scenario_language()
 	_is_restoring_history = false
 	_update_history_buttons()
 
@@ -2348,6 +2436,8 @@ func _on_main_menu_id(id: int) -> void:
 			_on_save_pressed()
 		MENU_SAVE_AS:
 			_on_save_as_pressed()
+		MENU_PROJECT_LANGUAGES:
+			open_project_languages_dialog()
 		MENU_IMPORT_CSV:
 			_popup_file_dialog(_import_csv_dialog, EvaEditorSettings.DIR_CSV)
 		MENU_IMPORT_VOICE_PACK:

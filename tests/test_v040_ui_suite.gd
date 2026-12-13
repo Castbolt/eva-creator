@@ -1470,8 +1470,11 @@ func _test_addendum_scenario_language(packed: PackedScene) -> void:
 	for i: int in range(opt.item_count):
 		items.append(opt.get_item_text(i))
 	_expect(
-		items == ["RU — Русский", "EN — English"],
-		"§15.3: popup items are autonyms in project order (%s)" % str(items),
+		items.size() == 4 and items[0] == "RU — Русский · исходный"
+		and items[1].begins_with("EN — English")
+		and opt.get_popup().is_item_separator(2) and items[3] == "Управление языками…",
+		"§15.3 / §15.18.4: popup items are autonyms in project order + separator + Manage (%s)"
+		% str(items),
 	)
 	_expect(
 		opt.tooltip_text.begins_with("Язык сценария: English (en)\n"),

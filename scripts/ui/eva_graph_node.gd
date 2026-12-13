@@ -33,6 +33,8 @@ var _node_id_label: Label = null
 ## Full node ID; the label shows it elided with an ellipsis when the header is narrow.
 var _node_id_full: String = ""
 var _voice_icon: TextureRect = null
+var _missing_marker: CenterContainer = null
+var _missing_icon: TextureRect = null
 var _live_tag: PanelContainer = null
 var _mcp_tag: PanelContainer = null
 var _port_labels: Array[Label] = []
@@ -222,7 +224,7 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 	custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title = _format_title(nd)
-	_ensure_titlebar_parts(nd)
+	_ensure_titlebar_parts(nd, project)
 
 	_apply_node_style()
 	_rebuild_slots(nd, project)
@@ -233,7 +235,7 @@ func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	_source_language = project.source_language if project != null else ""
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	title = _format_title(nd)
-	_ensure_titlebar_parts(nd)
+	_ensure_titlebar_parts(nd, project)
 	var desired_slots: int = maxi(1, nd.get_output_port_count())
 	if nd.node_type != _node_type or desired_slots != _last_slot_count:
 		_node_type = nd.node_type
@@ -270,6 +272,10 @@ func get_live_tag() -> PanelContainer:
 
 func get_mcp_tag() -> PanelContainer:
 	return _mcp_tag
+
+
+func get_missing_translation_marker() -> Control:
+	return _missing_marker
 
 
 func get_titlebar_height() -> float:
@@ -383,7 +389,7 @@ func _format_title(nd: NodeDef) -> String:
 	return EvaEditorTheme.get_node_type_label(nd.node_type)
 
 
-func _ensure_titlebar_parts(nd: NodeDef) -> void:
+func _ensure_titlebar_parts(nd: NodeDef, project: StoryProject) -> void:
 	var tb: HBoxContainer = get_titlebar_hbox()
 	if tb != null:
 		tb.add_theme_constant_override("separation", 6)
@@ -392,6 +398,7 @@ func _ensure_titlebar_parts(nd: NodeDef) -> void:
 	_style_title_label()
 	_ensure_node_id_label(nd.id)
 	_ensure_voice_icon()
+	_ensure_missing_marker(nd, project)
 	_ensure_state_tags()
 	_order_titlebar_children()
 	_sync_selected_visual()
@@ -549,6 +556,78 @@ func _ensure_voice_icon() -> void:
 	_voice_icon.visible = _has_voice
 
 
+func _ensure_missing_marker(nd: NodeDef, project: StoryProject) -> void:
+	if _missing_marker == null:
+		_missing_marker = CenterContainer.new()
+		_missing_marker.name = "MissingTranslationMarker"
+		_missing_marker.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_missing_marker.custom_minimum_size = Vector2(
+			float(EvaEditorTheme.NODE_MARKER_BOX),
+			float(EvaEditorTheme.NODE_MARKER_BOX),
+		)
+		_missing_marker.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_missing_marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_missing_marker.mouse_filter = Control.MOUSE_FILTER_STOP
+		_missing_icon = TextureRect.new()
+		_missing_icon.name = "MissingTranslationIcon"
+		_missing_icon.texture = EvaEditorTheme.icon("languages")
+		_missing_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_missing_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_missing_icon.custom_minimum_size = Vector2(
+			float(EvaEditorTheme.ICON_SIZE_NODE_MARKER),
+			float(EvaEditorTheme.ICON_SIZE_NODE_MARKER),
+		)
+		_missing_icon.modulate = EvaEditorTheme.TEXT_WARN
+		_missing_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_missing_marker.add_child(_missing_icon)
+		var tb: HBoxContainer = get_titlebar_hbox()
+		if tb != null:
+			tb.add_child(_missing_marker)
+	var missing: int = _count_missing_node_texts(nd)
+	_missing_marker.visible = missing > 0
+	if missing > 0:
+		var lang_label: String = (
+			project.get_language_label(preview_language)
+			if project != null
+			else EvaLanguage.autonym(preview_language)
+		)
+		_missing_marker.tooltip_text = (
+			tr_n(
+				"Missing %s (%s) translation: %d text",
+				"Missing %s (%s) translation: %d texts",
+				missing,
+			)
+			% [lang_label, preview_language.to_upper(), missing]
+		)
+	else:
+		_missing_marker.tooltip_text = ""
+
+
+func _count_missing_node_texts(nd: NodeDef) -> int:
+	if (
+		preview_language.is_empty() or _source_language.is_empty()
+		or preview_language == _source_language
+	):
+		return 0
+	if nd.node_type == NodeDef.TYPE_SPEECH:
+		if (
+			nd.get_own_text(preview_language).is_empty()
+			and not nd.get_own_text(_source_language).is_empty()
+		):
+			return 1
+		return 0
+	if nd.node_type == NodeDef.TYPE_CHOICE:
+		var count: int = 0
+		for i: int in range(nd.choices.size()):
+			if (
+				nd.get_choice_own_text(i, preview_language).is_empty()
+				and not nd.get_choice_own_text(i, _source_language).is_empty()
+			):
+				count += 1
+		return count
+	return 0
+
+
 func _ensure_state_tags() -> void:
 	var tb: HBoxContainer = get_titlebar_hbox()
 	if tb == null:
@@ -623,6 +702,7 @@ func _order_titlebar_children() -> void:
 		title_lbl,
 		_node_id_label,
 		_voice_icon,
+		_missing_marker,
 		_live_tag,
 		_mcp_tag,
 	]:
