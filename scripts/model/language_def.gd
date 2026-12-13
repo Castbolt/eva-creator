@@ -128,7 +128,10 @@ static func to_text_map(raw: Dictionary) -> Dictionary[String, String]:
 
 
 ## Writes `map` with the project codes first (in project order), then unknown keys unchanged.
-static func ordered_text_map(map: Dictionary[String, String], codes: PackedStringArray) -> Dictionary:
+static func ordered_text_map(
+	map: Dictionary[String, String],
+	codes: PackedStringArray,
+) -> Dictionary:
 	var out: Dictionary = { }
 	for c: String in codes:
 		var text: String = map.get(c, "")

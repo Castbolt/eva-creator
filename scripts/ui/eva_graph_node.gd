@@ -13,8 +13,9 @@ const PORT_SQUARE_SIZE: float = 8.0
 const PORT_RING_SIZE: float = 14.0
 const PORT_STROKE_MAX: float = 2.5
 
-## Scenario language of the previews ("ru" / "en"); set before setup_from_def().
+## Active language of the previews; set before setup_from_def().
 var preview_language: String = StoryProject.DEFAULT_SCENARIO_LANGUAGE
+var _source_language: String = ""
 var node_def_id: String = ""
 var _node_type: String = NodeDef.TYPE_SPEECH
 var _sim_active: bool = false
@@ -214,6 +215,7 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 	node_def_id = nd.id
 	name = graph_name if not graph_name.is_empty() else nd.id
 	_node_type = nd.node_type
+	_source_language = project.source_language if project != null else ""
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	position_offset = nd.position
 	resizable = false
@@ -228,6 +230,7 @@ func setup_from_def(nd: NodeDef, project: StoryProject, graph_name: String = "")
 
 func update_in_place(nd: NodeDef, project: StoryProject) -> bool:
 	node_def_id = nd.id
+	_source_language = project.source_language if project != null else ""
 	_has_voice = nd.node_type == NodeDef.TYPE_SPEECH and nd.has_voice_clips()
 	title = _format_title(nd)
 	_ensure_titlebar_parts(nd)
@@ -824,7 +827,7 @@ func _apply_summary(nd: NodeDef, project: StoryProject) -> void:
 			_speaker_label.text = speaker_header
 			_speaker_label.visible = not speaker_header.is_empty()
 		_summary_label.text = _format_speech_snippet(nd)
-		var fallback: bool = nd.is_text_fallback(preview_language)
+		var fallback: bool = nd.is_text_fallback(preview_language, _source_language)
 		_set_fallback_style(_summary_label, fallback)
 	else:
 		_summary_label.text = _summary_text_cache
@@ -840,13 +843,13 @@ func _apply_port_label(lbl: Label, nd: NodeDef, i: int) -> void:
 		lbl.add_theme_color_override("font_color", EvaEditorTheme.TEXT_MUTED)
 		return
 	if nd.node_type == NodeDef.TYPE_CHOICE:
-		var txt: String = nd.get_choice_text(i, preview_language)
+		var txt: String = nd.get_choice_text(i, preview_language, _source_language)
 		if txt.is_empty():
 			txt = EvaJsonUtil.get_str(nd.choices[i], "id", tr("Option %d") % (i + 1))
 		lbl.text = "%d. %s" % [i + 1, txt]
-		fallback = nd.is_choice_text_fallback(i, preview_language)
+		fallback = nd.is_choice_text_fallback(i, preview_language, _source_language)
 	elif nd.node_type == NodeDef.TYPE_BRANCH and i < nd.branches.size():
-		var raw: String = nd.get_output_port_label(i, preview_language)
+		var raw: String = nd.get_output_port_label(i, preview_language, _source_language)
 		lbl.text = raw if raw != "Branch %d" % (i + 1) else tr("Branch %d") % (i + 1)
 	elif nd.node_type == NodeDef.TYPE_BRANCH:
 		lbl.text = "else"
@@ -878,12 +881,15 @@ func _format_speech_speaker(nd: NodeDef, project: StoryProject) -> String:
 	if project != null:
 		var actor: ActorDef = project.get_actor(nd.actor_id)
 		if actor != null:
-			spk_name = actor.display_name
+			var resolved: Dictionary = project.resolve(actor.display_names, preview_language)
+			var disp: String = EvaJsonUtil.get_str(resolved, "text", "")
+			if not disp.is_empty():
+				spk_name = disp
 	return spk_name if nd.emotion.is_empty() else "%s (%s)" % [spk_name, nd.emotion]
 
 
 func _format_speech_snippet(nd: NodeDef) -> String:
-	var snippet: String = nd.get_text(preview_language).replace("\n", " ")
+	var snippet: String = nd.get_text(preview_language, _source_language).replace("\n", " ")
 	if snippet.length() > SNIPPET_MAX:
 		snippet = snippet.substr(0, SNIPPET_MAX - 1) + "…"
 	if snippet.is_empty():

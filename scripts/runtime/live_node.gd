@@ -17,6 +17,7 @@ class SpeechNode extends EvaLiveNode:
 	var actor_id: String = ""
 	var emotion: String = ""
 	var text_key: String = ""
+	var texts: Dictionary[String, String] = { }
 	var text_ru: String = ""
 	var text_en: String = ""
 	var notes: String = ""

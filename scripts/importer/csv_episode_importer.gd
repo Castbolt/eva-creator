@@ -10,6 +10,17 @@ const ACTOR_PALETTE: PackedStringArray = [
 	"#c27d7d",
 ]
 
+const RESERVED_COLUMNS: PackedStringArray = [
+	"id",
+	"scene",
+	"speaker",
+	"emotion",
+	"condition",
+	"notes",
+	"description",
+	"payload",
+]
+
 
 static func import_from_file(
 	csv_path: String,
@@ -113,9 +124,30 @@ static func _import_from_csv_text_detailed(
 		)
 
 	var header: PackedStringArray = raw_rows[0]
-	var col_idx: Dictionary = { }
+	var col_idx: Dictionary[String, int] = { }
+	var lang_codes: PackedStringArray = PackedStringArray()
+	var lang_col_idx: Dictionary[String, int] = { }
+	var seen_lang_lower: Dictionary[String, bool] = { }
 	for i: int in range(header.size()):
-		col_idx[header[i].strip_edges().to_lower()] = i
+		var raw_col: String = header[i].strip_edges()
+		var low_col: String = raw_col.to_lower()
+		if low_col == "id" and col_idx.has("id"):
+			return _fail_result(
+				_t("Use id-ID for Indonesian: \"id\" is reserved in CSV files."),
+				encoding,
+				delimiter,
+			)
+		if RESERVED_COLUMNS.has(low_col):
+			col_idx[low_col] = i
+			continue
+		var norm_code: String = EvaLanguage.normalize_code(raw_col)
+		if (
+			EvaLanguage.is_valid_code(norm_code) and not seen_lang_lower.has(norm_code.to_lower())
+			and lang_codes.size() < EvaLanguage.MAX_LANGUAGES
+		):
+			seen_lang_lower[norm_code.to_lower()] = true
+			var _al: bool = lang_codes.append(norm_code)
+			lang_col_idx[norm_code] = i
 
 	if not col_idx.has("id"):
 		return _fail_result(
@@ -131,6 +163,12 @@ static func _import_from_csv_text_detailed(
 		var row_id: String = _field(fields, col_idx, "id")
 		if row_id.is_empty():
 			continue
+		var row_texts: Dictionary[String, String] = { }
+		for code: String in lang_codes:
+			var l_idx: int = lang_col_idx[code]
+			var val: String = fields[l_idx].strip_edges() if l_idx >= 0 and l_idx < fields.size() else ""
+			if not val.is_empty():
+				row_texts[code] = val
 		rows.append(
 			{
 				"id": row_id,
@@ -138,8 +176,9 @@ static func _import_from_csv_text_detailed(
 				"speaker": _field(fields, col_idx, "speaker"),
 				"emotion": _field(fields, col_idx, "emotion"),
 				"condition": _field(fields, col_idx, "condition"),
-				"ru": _field(fields, col_idx, "ru"),
-				"en": _field(fields, col_idx, "en"),
+				"description": _field(fields, col_idx, "description"),
+				"payload": _field(fields, col_idx, "payload"),
+				"texts": row_texts,
 				"notes": _field(fields, col_idx, "notes"),
 			}
 		)
@@ -153,14 +192,16 @@ static func _import_from_csv_text_detailed(
 
 	var proj: StoryProject = StoryProject.new()
 	proj.project_name = project_name
+	_populate_languages(proj, lang_codes, rows)
 
 	_populate_actors(proj, rows)
 	_populate_variables(proj, rows)
-	_populate_explicit_commands(proj, rows)
+	_populate_explicit_commands(proj, rows, lang_codes)
 
-	var ep: EpisodeDef = EpisodeDef.create(episode_id, episode_title)
+	var ep: EpisodeDef = EpisodeDef.create(episode_id, episode_title, proj.source_language)
 	proj.episodes.append(ep)
-	_build_episode_graph(proj, ep, rows)
+	_build_episode_graph(proj, ep, rows, lang_codes)
+	proj.bind_languages()
 	EvaGraphLayout.auto_layout_episode(ep)
 	return {
 		"ok": true,
@@ -212,6 +253,36 @@ static func _field(fields: PackedStringArray, col_idx: Dictionary, col_name: Str
 	return fields[idx].strip_edges()
 
 
+static func _populate_languages(
+	proj: StoryProject,
+	lang_codes: PackedStringArray,
+	rows: Array[Dictionary],
+) -> void:
+	var effective_codes: PackedStringArray = lang_codes
+	if effective_codes.is_empty():
+		effective_codes = PackedStringArray(["ru", "en"])
+	proj.languages.clear()
+	for code: String in effective_codes:
+		proj.languages.append(EvaLanguage.create(code, EvaLanguage.autonym(code)))
+
+	var picked_source: String = ""
+	for code: String in effective_codes:
+		for row: Dictionary in rows:
+			var spk: String = EvaJsonUtil.get_str(row, "speaker", "")
+			if spk == "command":
+				continue
+			var texts_map: Dictionary = EvaJsonUtil.get_dict(row, "texts")
+			if not EvaJsonUtil.get_str(texts_map, code, "").is_empty():
+				picked_source = code
+				break
+		if not picked_source.is_empty():
+			break
+	if picked_source.is_empty():
+		picked_source = effective_codes[0]
+	proj.source_language = picked_source
+	proj.editor_scenario_language = picked_source
+
+
 static func _populate_actors(proj: StoryProject, rows: Array[Dictionary]) -> void:
 	var actor_order: Array[String] = []
 	var actor_emotions: Dictionary[String, PackedStringArray] = { }
@@ -230,6 +301,7 @@ static func _populate_actors(proj: StoryProject, rows: Array[Dictionary]) -> voi
 				var _a: bool = emos.append(emo)
 				actor_emotions[spk] = emos
 
+	var name_lang: String = "ru" if proj.has_language("ru") else proj.source_language
 	for idx: int in range(actor_order.size()):
 		var actor_id: String = actor_order[idx]
 		var display_name: String = _default_actor_display_name(actor_id)
@@ -238,7 +310,9 @@ static func _populate_actors(proj: StoryProject, rows: Array[Dictionary]) -> voi
 		var raw_emos: PackedStringArray = actor_emotions[actor_id]
 		for emo_s: String in raw_emos:
 			emos_typed.append(emo_s)
-		proj.actors.append(ActorDef.create(actor_id, display_name, emos_typed, color))
+		var actor: ActorDef = ActorDef.create(actor_id, "", emos_typed, color, proj.source_language)
+		actor.set_display_name(name_lang, display_name)
+		proj.actors.append(actor)
 
 
 static func _default_actor_display_name(actor_id: String) -> String:
@@ -299,7 +373,11 @@ static func _populate_variables(proj: StoryProject, rows: Array[Dictionary]) -> 
 				proj.variables.append(VarDef.create(vid, vtype, def_val))
 
 
-static func _populate_explicit_commands(proj: StoryProject, rows: Array[Dictionary]) -> void:
+static func _populate_explicit_commands(
+	proj: StoryProject,
+	rows: Array[Dictionary],
+	lang_codes: PackedStringArray,
+) -> void:
 	for row: Dictionary in rows:
 		if EvaJsonUtil.get_str(row, "speaker", "") != "command":
 			continue
@@ -308,12 +386,41 @@ static func _populate_explicit_commands(proj: StoryProject, rows: Array[Dictiona
 			cmd_id = EvaJsonUtil.get_str(row, "id", "command")
 		if proj.has_command(cmd_id):
 			continue
-		var desc: String = EvaJsonUtil.get_str(row, "ru", cmd_id)
+		var desc: String = _command_description(row, lang_codes, cmd_id)
 		var mocks: Array[Dictionary] = _parse_mock_specs(
 			EvaJsonUtil.get_str(row, "notes", ""),
 			proj,
 		)
 		proj.commands.append(CommandDef.create(cmd_id, desc, mocks))
+
+
+static func _command_description(
+	row: Dictionary,
+	lang_codes: PackedStringArray,
+	fallback: String,
+) -> String:
+	var desc: String = EvaJsonUtil.get_str(row, "description", "")
+	if not desc.is_empty():
+		return desc
+	var texts_map: Dictionary = EvaJsonUtil.get_dict(row, "texts")
+	if lang_codes.has("ru"):
+		return EvaJsonUtil.get_str(texts_map, "ru", "")
+	if not lang_codes.is_empty():
+		return EvaJsonUtil.get_str(texts_map, lang_codes[0], "")
+	return fallback
+
+
+static func _command_payload(row: Dictionary, lang_codes: PackedStringArray) -> String:
+	var raw_payload: String = EvaJsonUtil.get_str(row, "payload", "")
+	if raw_payload.is_empty():
+		var texts_map: Dictionary = EvaJsonUtil.get_dict(row, "texts")
+		if lang_codes.has("en"):
+			raw_payload = EvaJsonUtil.get_str(texts_map, "en", "{}")
+		elif lang_codes.size() >= 2:
+			raw_payload = EvaJsonUtil.get_str(texts_map, lang_codes[1], "{}")
+		else:
+			raw_payload = "{}"
+	return raw_payload if EvaJsonUtil.is_valid_json_object(raw_payload) else "{}"
 
 
 static func _parse_mock_specs(spec: String, proj: StoryProject) -> Array[Dictionary]:
@@ -352,6 +459,7 @@ static func _build_episode_graph(
 	proj: StoryProject,
 	ep: EpisodeDef,
 	rows: Array[Dictionary],
+	lang_codes: PackedStringArray,
 ) -> void:
 	var n_start: NodeDef = NodeDef.create("start", NodeDef.TYPE_START)
 	ep.nodes.append(n_start)
@@ -378,10 +486,7 @@ static func _build_episode_graph(
 				node_id = ep.generate_node_id(node_id)
 			var cmd_node: NodeDef = NodeDef.create(node_id, NodeDef.TYPE_COMMAND)
 			cmd_node.command_id = cmd_id
-			var raw_payload: String = EvaJsonUtil.get_str(row, "en", "{}")
-			cmd_node.payload_json = (
-				raw_payload if EvaJsonUtil.is_valid_json_object(raw_payload) else "{}"
-			)
+			cmd_node.payload_json = _command_payload(row, lang_codes)
 			cmd_node.wait_for_result = true
 			ep.nodes.append(cmd_node)
 			_connect_frontier(ep, frontier, node_id)
@@ -432,13 +537,15 @@ static func _build_episode_graph(
 			var choice_node: NodeDef = NodeDef.create(choice_node_id, NodeDef.TYPE_CHOICE)
 			for c_idx: int in range(choice_rows.size()):
 				var crow: Dictionary = choice_rows[c_idx]
+				var c_texts: Dictionary[String, String] = EvaLanguage.to_text_map(
+					EvaJsonUtil.get_dict(crow, "texts")
+				)
 				choice_node.choices.append(
-					{
-						"id": EvaJsonUtil.get_str(crow, "id", "opt_%d" % c_idx),
-						"text_ru": EvaJsonUtil.get_str(crow, "ru", ""),
-						"text_en": EvaJsonUtil.get_str(crow, "en", ""),
-						"condition": EvaJsonUtil.get_str(crow, "condition", ""),
-					}
+					NodeDef.make_choice(
+						EvaJsonUtil.get_str(crow, "id", "opt_%d" % c_idx),
+						c_texts,
+						EvaJsonUtil.get_str(crow, "condition", ""),
+					)
 				)
 			ep.nodes.append(choice_node)
 			_connect_frontier(ep, frontier, choice_node_id)
@@ -687,8 +794,7 @@ static func _make_speech_node(ep: EpisodeDef, row: Dictionary) -> NodeDef:
 	var sp: NodeDef = NodeDef.create(nid, NodeDef.TYPE_SPEECH)
 	sp.actor_id = EvaJsonUtil.get_str(row, "speaker", "narrator")
 	sp.emotion = EvaJsonUtil.get_str(row, "emotion", "")
-	sp.text_ru = EvaJsonUtil.get_str(row, "ru", "")
-	sp.text_en = EvaJsonUtil.get_str(row, "en", "")
+	sp.texts = EvaLanguage.to_text_map(EvaJsonUtil.get_dict(row, "texts"))
 	sp.notes = EvaJsonUtil.get_str(row, "notes", "")
 	return sp
 

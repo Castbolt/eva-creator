@@ -153,7 +153,10 @@ func count_empty_line_texts(code: String) -> int:
 	var n: int = 0
 	for ep: EpisodeDef in episodes:
 		for nd: NodeDef in ep.nodes:
-			if nd.node_type == NodeDef.TYPE_SPEECH and nd.get_own_text(code).strip_edges().is_empty():
+			if (
+				nd.node_type == NodeDef.TYPE_SPEECH
+				and nd.get_own_text(code).strip_edges().is_empty()
+			):
 				n += 1
 			elif nd.node_type == NodeDef.TYPE_CHOICE:
 				for i: int in range(nd.choices.size()):
@@ -172,7 +175,9 @@ func apply_languages(new_languages: Array[EvaLanguage], new_source: String) -> v
 		if not keep.has(old_code):
 			remove_language_texts(old_code)
 	languages = new_languages.duplicate()
-	source_language = new_source if keep.has(new_source) else (keep[0] if not keep.is_empty() else "")
+	source_language = new_source if keep.has(new_source) else (
+		keep[0] if not keep.is_empty() else ""
+	)
 	editor_scenario_language = resolve_active_language(editor_scenario_language)
 	bind_languages()
 
@@ -426,6 +431,8 @@ func save_to_file(path: String) -> Error:
 		return FileAccess.get_open_error()
 	var ok: bool = file.store_string(to_json_string())
 	file.close()
+	if ok:
+		migrated_from_v1 = false
 	return OK if ok else ERR_FILE_CANT_WRITE
 
 

@@ -36,12 +36,6 @@ const HELP_DEMO: int = 0
 const HELP_SHORTCUTS: int = 1
 const HELP_ABOUT: int = 2
 
-## Scenario-language picker items: code, msgid of the item label.
-## Scenario languages: [code, autonym]. Popup items read "EN — English", each name in its own
-## language and never translated (spec §15.3).
-const SCENARIO_LANGUAGE_ITEMS: Array[Array] = [["en", "English"], ["ru", "Русский"]]
-## Voice Job locale per scenario language.
-const VOICE_LOCALES: Dictionary[String, String] = { "ru": "ru-RU", "en": "en-US" }
 ## §15.12 focus_on_node zoom modes.
 const FOCUS_KEEP_ZOOM: int = 0
 const FOCUS_ZOOM_IN: int = 1
@@ -453,8 +447,7 @@ func set_scenario_language(code: String) -> void:
 
 
 func get_voice_job_locale() -> String:
-	var lang: String = get_scenario_language()
-	return VOICE_LOCALES[lang] if VOICE_LOCALES.has(lang) else "en-US"
+	return EvaLanguage.voice_locale(get_scenario_language())
 
 
 ## Re-applies every text that is built at runtime (static texts translate by themselves).
@@ -625,7 +618,9 @@ func save_project_to(path: String) -> Error:
 		mark_saved(target)
 		if not _project.last_save_backup_path.is_empty():
 			_set_status(
-				tr("Project upgraded to the multi-language format. The original file is kept as %s.")
+				tr(
+					"Project upgraded to the multi-language format. The original file is kept as %s."
+				)
 				% _project.last_save_backup_path.get_file()
 			)
 		else:
@@ -1854,10 +1849,6 @@ func _build_top_bar(root_vbox: VBoxContainer) -> void:
 	_lang_opt.add_theme_font_size_override("font_size", EvaEditorTheme.FONT_CAPS)
 	_lang_opt.custom_minimum_size = Vector2(0.0, float(EvaEditorTheme.ICON_BTN))
 	_lang_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for i: int in range(SCENARIO_LANGUAGE_ITEMS.size()):
-		var code: String = str(SCENARIO_LANGUAGE_ITEMS[i][0])
-		_lang_opt.add_item("%s — %s" % [code.to_upper(), str(SCENARIO_LANGUAGE_ITEMS[i][1])], i)
-		_lang_opt.set_item_metadata(i, code)
 	var _cl: int = _lang_opt.item_selected.connect(_on_scenario_language_selected)
 	row.add_child(_lang_opt)
 	row.add_child(_make_top_separator())
@@ -2264,15 +2255,26 @@ func _sync_language_picker() -> void:
 	if _lang_opt == null:
 		return
 	var lang: String = get_scenario_language()
-	for i: int in range(_lang_opt.item_count):
-		if str(_lang_opt.get_item_metadata(i)) == lang:
-			_lang_opt.select(i)
-			_lang_opt.tooltip_text = (
-				tr(
-					"Scenario language: %s\nCanvas previews, simulator and Voice Job export. The interface language is in Settings."
-				)
-				% str(SCENARIO_LANGUAGE_ITEMS[i][1])
-			)
+	_lang_opt.clear()
+	var selected_idx: int = -1
+	var selected_label: String = EvaLanguage.autonym(lang)
+	if _project != null and not _project.languages.is_empty():
+		for i: int in range(_project.languages.size()):
+			var entry: EvaLanguage = _project.languages[i]
+			var disp: String = entry.get_display_label()
+			_lang_opt.add_item("%s — %s" % [entry.code.to_upper(), disp], i)
+			_lang_opt.set_item_metadata(i, entry.code)
+			if entry.code == lang:
+				selected_idx = i
+				selected_label = disp
+	if selected_idx >= 0:
+		_lang_opt.select(selected_idx)
+	_lang_opt.tooltip_text = (
+		tr(
+			"Scenario language: %s (%s)\nCanvas previews, simulator and Voice Job export.\nCtrl+L opens this menu · Alt+L switches to the source and back."
+		)
+		% [selected_label, lang]
+	)
 	_lang_opt.text = lang.to_upper()
 	# select() copies the item icon (none) to the button; the select keeps scroll-text (D-05).
 	_lang_opt.icon = EvaEditorTheme.icon_sized("scroll-text", EvaEditorTheme.ICON_SIZE_SMALL)
@@ -2300,7 +2302,7 @@ func _restore_snapshot(snapshot: Dictionary) -> void:
 	var keep_language: String = get_scenario_language()
 	var restored: StoryProject = StoryProject.from_dict(proj_dict)
 	# Undo/Redo restores content only; the scenario language is view state.
-	restored.editor_scenario_language = keep_language
+	restored.editor_scenario_language = restored.resolve_active_language(keep_language)
 	_project = restored
 	var snap_ep: String = EvaJsonUtil.get_str(snapshot, "active_episode_id", "")
 	if not snap_ep.is_empty() and _project.has_episode(snap_ep):

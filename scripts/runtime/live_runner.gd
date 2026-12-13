@@ -31,8 +31,10 @@ func bind_project(project: StoryProject) -> void:
 
 
 func set_language(lang: String) -> void:
-	var low: String = lang.strip_edges().to_lower()
-	_language = "en" if low == "en" else "ru"
+	if _project != null:
+		_language = _project.resolve_active_language(lang)
+	else:
+		_language = StoryProject.normalize_scenario_language(lang)
 	if not _is_finished and not state.current_node_id.is_empty():
 		_emit_current_pause_point()
 
@@ -208,6 +210,7 @@ func _build_episode_node_tree(ep: EpisodeDef) -> Node:
 				sp.actor_id = nd.actor_id
 				sp.emotion = nd.emotion
 				sp.text_key = "%s.%s" % [ep.id, nd.id]
+				sp.texts = nd.texts.duplicate()
 				sp.text_ru = nd.text_ru
 				sp.text_en = nd.text_en
 				sp.notes = nd.notes
@@ -224,6 +227,7 @@ func _build_episode_node_tree(ep: EpisodeDef) -> Node:
 						{
 							"id": opt_id,
 							"text_key": "%s.%s.%s" % [ep.id, nd.id, opt_id],
+							"texts": nd.get_choice_texts(i),
 							"text_ru": nd.get_choice_own_text(i, "ru"),
 							"text_en": nd.get_choice_own_text(i, "en"),
 							"condition": EvaJsonUtil.get_str(opt, "condition", ""),
@@ -384,7 +388,12 @@ func _emit_current_pause_point() -> void:
 
 
 func _emit_speech(sp: EvaLiveNode.SpeechNode) -> void:
-	var txt: String = sp.text_en if (_language == "en" and not sp.text_en.is_empty()) else sp.text_ru
+	var txt: String = ""
+	if _project != null:
+		var resolved: Dictionary = _project.resolve(sp.texts, _language)
+		txt = EvaJsonUtil.get_str(resolved, "text", "")
+	else:
+		txt = sp.text_en if (_language == "en" and not sp.text_en.is_empty()) else sp.text_ru
 	speech_shown.emit(sp.actor_id, sp.emotion, txt, sp.node_id)
 
 
@@ -396,9 +405,15 @@ func _emit_choices(ch: EvaLiveNode.ChoiceNode) -> void:
 		var cond: String = EvaJsonUtil.get_str(opt, "condition", "")
 		if not EvaConditionEval.evaluate(cond, state.vars, state.get_var_types()):
 			continue
-		var txt_ru: String = EvaJsonUtil.get_str(opt, "text_ru", "")
-		var txt_en: String = EvaJsonUtil.get_str(opt, "text_en", "")
-		var txt: String = txt_en if (_language == "en" and not txt_en.is_empty()) else txt_ru
+		var txt: String = ""
+		if _project != null:
+			var opt_texts: Dictionary = EvaJsonUtil.get_dict(opt, "texts")
+			var resolved: Dictionary = _project.resolve(opt_texts, _language)
+			txt = EvaJsonUtil.get_str(resolved, "text", "")
+		else:
+			var txt_ru: String = EvaJsonUtil.get_str(opt, "text_ru", "")
+			var txt_en: String = EvaJsonUtil.get_str(opt, "text_en", "")
+			txt = txt_en if (_language == "en" and not txt_en.is_empty()) else txt_ru
 		var offered_idx: int = offered.size()
 		offered.append(
 			{
