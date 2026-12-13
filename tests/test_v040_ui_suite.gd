@@ -317,12 +317,15 @@ func _test_main_editor(packed: PackedScene) -> void:
 		fd.hide()
 		await process_frame
 
-	# --- AC 11: Fresh settings -> EN UI, EN scenario, no scenario key in settings.cfg ---
+	# --- AC 11: Fresh settings -> EN UI, demo opens in its migrated source (ru), no scenario key in settings.cfg ---
 	_expect(
 		ed.get_ui_language() == "en" and TranslationServer.get_locale().begins_with("en"),
 		"AC 11: fresh UI language is en",
 	)
-	_expect(ed.get_scenario_language() == "en", "AC 11: demo without editor block defaults to en")
+	_expect(
+		ed.get_scenario_language() == "ru",
+		"AC 11: demo without editor block defaults to migrated source (ru)",
+	)
 	_expect(
 		not ed.get_settings().has_key("general", "scenario_language")
 		and not ed.get_settings().has_key("editor", "scenario_language"),
@@ -375,30 +378,33 @@ func _test_main_editor(packed: PackedScene) -> void:
 		% (start_gn.get_summary_text() if start_gn != null else "<null>"),
 	)
 
-	# --- AC 14: Scenario language RU <-> EN (simulator, preview, voice job, dirty, no Undo) ---
+	# --- AC 14: Scenario language RU <-> EN (simulator, preview, voice job, view state, no Undo) ---
 	var hist_before: bool = ed.can_undo()
-	ed.set_scenario_language("ru")
+	ed.set_scenario_language("en")
 	await process_frame
 	var s1_node: EvaGraphNode = ed.get_graph_node("s1_open_01")
-	_expect(ed.get_simulator_panel().get_language() == "ru", "AC 14: simulator language is ru")
+	_expect(ed.get_simulator_panel().get_language() == "en", "AC 14: simulator language is en")
 	_expect(
-		s1_node != null and s1_node.get_summary_text().contains("Вечерний туман"),
-		"AC 14: s1_open_01 preview shows RU text",
+		s1_node != null and s1_node.get_summary_text().contains("Evening mist"),
+		"AC 14: s1_open_01 preview shows EN text",
 	)
-	_expect(ed.get_voice_job_locale() == "ru-RU", "AC 14: Voice Job locale is ru-RU")
+	_expect(ed.get_voice_job_locale() == "en-US", "AC 14: Voice Job locale is en-US")
 	_expect(
 		ed.get_ui_language() == "en",
 		"AC 14: UI language unchanged after scenario language change",
 	)
-	_expect(ed.is_dirty(), "AC 14: changing scenario language marks project dirty")
+	_expect(
+		not ed.is_dirty(),
+		"AC 14: changing scenario language is view state (does not mark project dirty)",
+	)
 	_expect(ed.can_undo() == hist_before, "AC 14: changing scenario language adds no history entry")
-	ed.set_scenario_language("en")
+	ed.set_scenario_language("ru")
 	await process_frame
 	s1_node = ed.get_graph_node("s1_open_01")
 	_expect(
-		s1_node != null and s1_node.get_summary_text().contains("Evening mist")
-		and ed.get_voice_job_locale() == "en-US",
-		"AC 14: switching back to en updates preview & Voice Job locale",
+		s1_node != null and s1_node.get_summary_text().contains("Вечерний туман")
+		and ed.get_voice_job_locale() == "ru-RU",
+		"AC 14: switching back to ru updates preview & Voice Job locale",
 	)
 
 	# --- AC 14a: Per-project scenario language storage + Undo preserves language ---
@@ -411,8 +417,8 @@ func _test_main_editor(packed: PackedScene) -> void:
 	var ed_blk_a: Dictionary = EvaJsonUtil.get_dict(dict_a, "editor")
 	_expect(
 		EvaJsonUtil.get_str(ed_blk_a, "scenario_language", "") == "ru"
-		and EvaJsonUtil.get_int(dict_a, "schema_version", 0) == 1,
-		"AC 14a: saved A JSON has editor.scenario_language=ru and schema_version=1",
+		and EvaJsonUtil.get_int(dict_a, "schema_version", 0) == StoryProject.SCHEMA_VERSION,
+		"AC 14a: saved A JSON has editor.scenario_language=ru and schema_version=2",
 	)
 	ed.set_scenario_language("en")
 	_expect(ed.save_project_to(path_b) == OK, "AC 14a: saved project B (en)")
@@ -424,7 +430,7 @@ func _test_main_editor(packed: PackedScene) -> void:
 		ed.open_project_file(path_b) and ed.get_scenario_language() == "en",
 		"AC 14a: opening B restores en",
 	)
-	# File without editor block opens as en
+	# File without editor block opens in its source language (ru for demo)
 	var path_no_blk: String = _tmp_root.path_join("legacy.story.json")
 	var legacy_dict: Dictionary = dict_a.duplicate(true)
 	var _erased: bool = legacy_dict.erase("editor")
@@ -432,8 +438,8 @@ func _test_main_editor(packed: PackedScene) -> void:
 	var _lw: bool = lf.store_string(JSON.stringify(legacy_dict, "  ", true))
 	lf.close()
 	_expect(
-		ed.open_project_file(path_no_blk) and ed.get_scenario_language() == "en",
-		"AC 14a: legacy file without editor block opens as en",
+		ed.open_project_file(path_no_blk) and ed.get_scenario_language() == "ru",
+		"AC 14a: file without editor block opens in source language (ru)",
 	)
 	# New project defaults to en
 	ed.set_scenario_language("ru")
@@ -861,8 +867,11 @@ func _scan_cyrillic_ui(node: Node, offenders: Array[String]) -> void:
 	if node is ItemList:
 		# Left browser lists contain scenario content (titles, actors, etc.).
 		return
-	if node is OptionButton and node.name == "UiLanguageOption":
-		# Native language name "Русский" is intentionally Cyrillic.
+	if (
+		node is OptionButton
+		and (node.name == "UiLanguageOption" or node.name == "ScenarioLanguageOption")
+	):
+		# Native language autonyms (e.g. "Русский") are intentionally project/native data (§15.18.1).
 		return
 	if node is LineEdit or node is TextEdit:
 		# Scenario data text is excluded, but check UI placeholder_text if translated.
@@ -1461,11 +1470,11 @@ func _test_addendum_scenario_language(packed: PackedScene) -> void:
 	for i: int in range(opt.item_count):
 		items.append(opt.get_item_text(i))
 	_expect(
-		items == ["EN — English", "RU — Русский"],
-		"§15.3: popup items are autonyms (%s)" % str(items),
+		items == ["RU — Русский", "EN — English"],
+		"§15.3: popup items are autonyms in project order (%s)" % str(items),
 	)
 	_expect(
-		opt.tooltip_text.begins_with("Язык сценария: English\n"),
+		opt.tooltip_text.begins_with("Язык сценария: English (en)\n"),
 		"§15.3: RU tooltip names the scenario language (got '%s')" % opt.tooltip_text.left(40),
 	)
 	ed.set_ui_language("en")

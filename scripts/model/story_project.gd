@@ -175,8 +175,10 @@ func apply_languages(new_languages: Array[EvaLanguage], new_source: String) -> v
 		if not keep.has(old_code):
 			remove_language_texts(old_code)
 	languages = new_languages.duplicate()
-	source_language = new_source if keep.has(new_source) else (
-		keep[0] if not keep.is_empty() else ""
+	source_language = (
+		new_source
+		if keep.has(new_source)
+		else (keep[0] if not keep.is_empty() else "")
 	)
 	editor_scenario_language = resolve_active_language(editor_scenario_language)
 	bind_languages()

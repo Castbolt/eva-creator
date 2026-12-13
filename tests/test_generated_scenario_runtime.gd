@@ -5,17 +5,21 @@ const EXPORT_BASE: String = "user://eva_test_export"
 const EXPORT_SCENARIO_DIR: String = "user://eva_test_export/scenario"
 const EDGE_EXPORT_BASE: String = "user://eva_edge_export"
 const EDGE_SCENARIO_DIR: String = "user://eva_edge_export/scenario"
+const L10N_EXPORT_BASE: String = "user://eva_l10n_export"
+const L10N_SCENARIO_DIR: String = "user://eva_l10n_export/scenario"
 
 var _passed: int = 0
 var _failures: Array[String] = []
 var _phase: int = 0
 var _runner_node: Node = null
 var _edge_runner_node: Node = null
+var _l10n_runner_node: Node = null
 
 
 func _initialize() -> void:
 	_run_integration_test()
 	_run_edge_cases_runtime_test()
+	_run_multilanguage_runtime_test()
 
 
 func _process(_delta: float) -> bool:
@@ -26,11 +30,15 @@ func _process(_delta: float) -> bool:
 		if _edge_runner_node != null:
 			_edge_runner_node.queue_free()
 			_edge_runner_node = null
+		if _l10n_runner_node != null:
+			_l10n_runner_node.queue_free()
+			_l10n_runner_node = null
 		_phase = 1
 		return false
 	if _phase == 1:
 		_remove_dir_recursive(ProjectSettings.globalize_path(EXPORT_BASE))
 		_remove_dir_recursive(ProjectSettings.globalize_path(EDGE_EXPORT_BASE))
+		_remove_dir_recursive(ProjectSettings.globalize_path(L10N_EXPORT_BASE))
 		if _failures.is_empty():
 			print("GENERATED RUNTIME TEST PASSED: %d checks OK, 0 failures." % _passed)
 			quit(0)
@@ -507,6 +515,121 @@ func _load_gdscript(path: String) -> GDScript:
 	if res is GDScript:
 		return res as GDScript
 	return null
+
+
+func _run_multilanguage_runtime_test() -> void:
+	# §15.18.14 Test #9: [de, ru, en] with source ru -> header key,ru,en,de,notes; runtime loads by header
+	var proj: StoryProject = StoryProject.create_starter("TriLang", "ru")
+	proj.apply_languages(
+		[
+			EvaLanguage.create("de", "Deutsch"),
+			EvaLanguage.create("ru", "Русский"),
+			EvaLanguage.create("en", "English"),
+		],
+		"ru",
+	)
+	proj.get_actor("narrator").display_names = {
+		"ru": "Рассказчик",
+		"en": "Narrator",
+		"de": "Erzähler",
+	}
+	var ep: EpisodeDef = proj.episodes[0]
+	ep.titles = { "ru": "Глава 1", "en": "Chapter 1", "de": "Kapitel 1" }
+	var intro: NodeDef = ep.get_node_by_id("intro_01")
+	intro.texts = { "ru": "Привет, мир.", "en": "Hello, world.", "de": "Hallo, Welt." }
+	var fb_node: NodeDef = NodeDef.create("fb_02", NodeDef.TYPE_SPEECH)
+	fb_node.actor_id = "narrator"
+	fb_node.texts = { "ru": "Только русский.", "en": "English text." }
+	ep.nodes.append(fb_node)
+	var _c1: bool = ep.add_connection("intro_01", 0, "fb_02", 0)
+	var _c2: bool = ep.add_connection("fb_02", 0, "end_01", 0)
+	proj.bind_languages()
+
+	_remove_dir_recursive(ProjectSettings.globalize_path(L10N_EXPORT_BASE))
+	var exp_res: Dictionary = ScenarioExporter.export_to_dir(proj, L10N_SCENARIO_DIR)
+	_expect(
+		EvaJsonUtil.get_bool(exp_res, "ok", false),
+		"L10n #9: exported [de, ru, en] scenario cleanly",
+	)
+	if not EvaJsonUtil.get_bool(exp_res, "ok", false):
+		return
+
+	var csv_text: String = FileAccess.get_file_as_string(L10N_SCENARIO_DIR + "/l10n/strings.csv")
+	var csv_lines: PackedStringArray = csv_text.split("\n")
+	_expect(
+		not csv_lines.is_empty() and csv_lines[0] == "key,ru,en,de,notes",
+		"L10n #9: strings.csv header for [de, ru, en] is key,ru,en,de,notes (got '%s')"
+		% (csv_lines[0] if not csv_lines.is_empty() else ""),
+	)
+	_expect(
+		csv_text.contains("actor.narrator,Рассказчик,Narrator,Erzähler,")
+		and csv_text.contains("episode.episode_01,Глава 1,Chapter 1,Kapitel 1,"),
+		"L10n #9: strings.csv contains actor.* and episode.* rows",
+	)
+
+	var manifest: Dictionary = EvaJsonUtil.parse_dict(
+		FileAccess.get_file_as_string(L10N_SCENARIO_DIR + "/manifest.json")
+	)
+	_expect(
+		EvaJsonUtil.get_str_array(manifest, "languages") == ["de", "ru", "en"]
+		and EvaJsonUtil.get_str(manifest, "source_language", "") == "ru",
+		"L10n #9: manifest.json records languages=[de, ru, en] and source_language=ru",
+	)
+
+	var contract_script: GDScript = _load_gdscript(
+		L10N_SCENARIO_DIR + "/contract/scenario_contract.gd"
+	)
+	var runner_script: GDScript = _load_gdscript(L10N_SCENARIO_DIR + "/runtime/scenario_runner.gd")
+	_expect(
+		contract_script != null and runner_script != null,
+		"L10n #9: multi-language contract and runner compile cleanly",
+	)
+	if contract_script == null or runner_script == null:
+		return
+
+	var c_langs_raw: Variant = contract_script.get("LANGUAGES")
+	var c_langs: PackedStringArray = (
+		c_langs_raw if c_langs_raw is PackedStringArray else PackedStringArray()
+	)
+	var c_src: String = str(contract_script.get("SOURCE_LANGUAGE"))
+	_expect(
+		c_langs == PackedStringArray(["de", "ru", "en"]) and c_src == "ru",
+		"L10n #9: ScenarioContract exports LANGUAGES and SOURCE_LANGUAGE",
+	)
+
+	var runner_raw: Variant = runner_script.new()
+	var runner: Node = runner_raw if runner_raw is Node else null
+	_expect(runner != null, "L10n #9: runner instantiates as Node")
+	if runner == null:
+		return
+	_l10n_runner_node = runner
+	root.add_child(runner)
+
+	var shown_texts: Array[String] = []
+	var _cs: int = runner.connect(
+		"speech_shown",
+		func(_a: String, _e: String, text: String, _lid: String) -> void:
+			shown_texts.append(text),
+	)
+	var _loaded_csv: bool = runner.call("load_strings_csv", L10N_SCENARIO_DIR + "/l10n/strings.csv")
+	runner.call("set_language", "de")
+	var _st: bool = runner.call("start", "episode_01")
+	_expect(
+		str(runner.call("get_language")) == "de"
+		and not shown_texts.is_empty() and shown_texts[0] == "Hallo, Welt.",
+		"L10n #9: set_language('de') resolves DE line from strings.csv by header",
+	)
+	runner.call("advance")
+	_expect(
+		shown_texts.size() >= 2 and shown_texts[1] == "Только русский.",
+		"L10n #9: missing DE line falls back to RU source text (got '%s')"
+		% (shown_texts[1] if shown_texts.size() >= 2 else ""),
+	)
+	runner.call("set_language", "xx")
+	_expect(
+		str(runner.call("get_language")) == "ru",
+		"L10n #9: unknown language falls back to SOURCE_LANGUAGE (ru)",
+	)
 
 
 func _remove_dir_recursive(abs_dir: String) -> void:

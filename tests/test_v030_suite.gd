@@ -1279,6 +1279,145 @@ func _verify_tween_race_case_c_and_cross_episode() -> void:
 		and _editor.get_graph_node("cross_sp") != null,
 		"P1-02: cross-episode add_node switches to ep_cross and renders cross_sp",
 	)
+	_test_mcp_l10n_contract()
+
+
+func _test_mcp_l10n_contract() -> void:
+	# §15.18.14 Test #11: MCP texts, legacy aliases, display_names, titles, summary, unknown lang error
+	var proj: StoryProject = _editor.get_project()
+	proj.apply_languages(
+		[
+			EvaLanguage.create("ru", "Русский"),
+			EvaLanguage.create("en", "English"),
+			EvaLanguage.create("de", "Deutsch"),
+		],
+		"ru",
+	)
+	var sum_res: Dictionary = _mcp_call(_mcp_test_port, 301, "get_project_summary", { })
+	var sum_sc: Dictionary = EvaJsonUtil.get_dict(sum_res, "structuredContent")
+	_expect(
+		not EvaJsonUtil.get_bool(sum_res, "isError", true)
+		and EvaJsonUtil.get_str(sum_sc, "source_language", "") == "ru"
+		and EvaJsonUtil.get_dict_array(sum_sc, "languages").size() == 3,
+		"L10n #11: get_project_summary returns languages and source_language",
+	)
+
+	var act_res: Dictionary = _mcp_call(
+		_mcp_test_port,
+		302,
+		"upsert_actor",
+		{ "id": "l10n_actor", "display_names": { "ru": "Актёр", "de": "Schauspieler" } },
+	)
+	var act_obj: ActorDef = proj.get_actor("l10n_actor")
+	var act_de: String = EvaJsonUtil.get_str(act_obj.display_names, "de", "") if act_obj != null else ""
+	_expect(
+		not EvaJsonUtil.get_bool(act_res, "isError", true) and act_obj != null
+		and act_de == "Schauspieler" and act_obj.display_name == "Актёр",
+		"L10n #11: upsert_actor accepts display_names and preserves source mirror",
+	)
+
+	var ep_res: Dictionary = _mcp_call(
+		_mcp_test_port,
+		303,
+		"create_episode",
+		{
+			"id": "ep_l10n_mcp",
+			"titles": { "ru": "Глава", "de": "Kapitel" },
+			"with_start": true,
+			"switch_to": true,
+		},
+	)
+	var ep_l10n: EpisodeDef = proj.get_episode("ep_l10n_mcp")
+	var ep_de: String = EvaJsonUtil.get_str(ep_l10n.titles, "de", "") if ep_l10n != null else ""
+	_expect(
+		not EvaJsonUtil.get_bool(ep_res, "isError", true) and ep_l10n != null
+		and ep_de == "Kapitel" and ep_l10n.title == "Глава",
+		"L10n #11: create_episode accepts titles map",
+	)
+
+	var add_sp: Dictionary = _mcp_call(
+		_mcp_test_port,
+		304,
+		"add_node",
+		{
+			"episode_id": "ep_l10n_mcp",
+			"id": "sp_l10n",
+			"node_type": "SPEECH",
+			"actor_id": "l10n_actor",
+			"texts": { "ru": "Привет" },
+		},
+	)
+	_expect(
+		not EvaJsonUtil.get_bool(add_sp, "isError", true),
+		"L10n #11: add_node with texts succeeds",
+	)
+
+	var upd_en: Dictionary = _mcp_call(
+		_mcp_test_port,
+		305,
+		"update_node",
+		{ "episode_id": "ep_l10n_mcp", "node_id": "sp_l10n", "text_en": "Hello alias" },
+	)
+	var sp_nd: NodeDef = ep_l10n.get_node_by_id("sp_l10n") if ep_l10n != null else null
+	_expect(
+		not EvaJsonUtil.get_bool(upd_en, "isError", true)
+		and sp_nd != null and sp_nd.get_own_text("en") == "Hello alias",
+		"L10n #11: update_node with text_en sets texts.en",
+	)
+
+	var upd_de: Dictionary = _mcp_call(
+		_mcp_test_port,
+		306,
+		"update_node",
+		{ "episode_id": "ep_l10n_mcp", "node_id": "sp_l10n", "texts": { "de": "x" } },
+	)
+	_expect(
+		not EvaJsonUtil.get_bool(upd_de, "isError", true) and sp_nd != null
+		and sp_nd.get_own_text("de") == "x" and sp_nd.get_own_text("en") == "Hello alias",
+		"L10n #11: update_node with texts:{de:'x'} sets texts.de without erasing texts.en",
+	)
+
+	var graph_res: Dictionary = _mcp_call(
+		_mcp_test_port,
+		307,
+		"get_graph",
+		{ "episode_id": "ep_l10n_mcp" },
+	)
+	var graph_nodes: Array[Dictionary] = EvaJsonUtil.get_dict_array(
+		EvaJsonUtil.get_dict(graph_res, "structuredContent"),
+		"nodes",
+	)
+	var found_sp_texts: bool = false
+	for gn_d: Dictionary in graph_nodes:
+		if EvaJsonUtil.get_str(gn_d, "id", "") == "sp_l10n":
+			var tmap: Dictionary = EvaJsonUtil.get_dict(gn_d, "texts")
+			found_sp_texts = (
+				EvaJsonUtil.get_str(tmap, "de", "") == "x"
+				and EvaJsonUtil.get_str(gn_d, "text_en", "") == "Hello alias"
+			)
+	_expect(found_sp_texts, "L10n #11: get_graph returns texts plus ru/en legacy mirror")
+
+	# Remove ru from project -> update_node with text_ru must return exact error
+	proj.apply_languages(
+		[EvaLanguage.create("de", "Deutsch"), EvaLanguage.create("en", "English")],
+		"de",
+	)
+	var err_ru: Dictionary = _mcp_call(
+		_mcp_test_port,
+		308,
+		"update_node",
+		{ "episode_id": "ep_l10n_mcp", "node_id": "sp_l10n", "text_ru": "Запрещено" },
+	)
+	var err_msg: String = EvaJsonUtil.get_str(
+		EvaJsonUtil.get_dict(err_ru, "structuredContent"),
+		"error",
+		"",
+	)
+	_expect(
+		EvaJsonUtil.get_bool(err_ru, "isError", false)
+		and err_msg == "Language 'ru' is not in the project.",
+		"L10n #11: text_ru on project without ru returns exact error (got '%s')" % err_msg,
+	)
 
 
 func _all_visual_positions_match_model(ep: EpisodeDef) -> bool:

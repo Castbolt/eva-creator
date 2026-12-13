@@ -18,6 +18,10 @@ func _initialize() -> void:
 	_test_csv_bom_handling()
 	_test_deterministic_export()
 	_test_export_stale_cleanup_and_empty_choice_id()
+	_test_l10n_migration_and_model()
+	_test_l10n_csv_multi_language()
+	_test_l10n_voice_job()
+	_test_l10n_validator()
 
 	if _failures.is_empty():
 		print("UNIT SUITE PASSED: %d checks OK, 0 failures." % _passed)
@@ -568,6 +572,425 @@ func _test_export_stale_cleanup_and_empty_choice_id() -> void:
 		"M-10: stale ep_episode_02.gd deleted on re-export",
 	)
 	_remove_dir_recursive(ProjectSettings.globalize_path("user://eva_unit_stale"))
+
+
+func _test_l10n_migration_and_model() -> void:
+	# Test #1: samples/demo_story.story.json (0.3 format) migrates cleanly
+	var raw_demo: Dictionary = EvaJsonUtil.parse_dict(FileAccess.get_file_as_string(DEMO_JSON_PATH))
+	var demo: StoryProject = StoryProject.load_from_file(DEMO_JSON_PATH)
+	_expect(demo != null, "L10n #1: demo_story.story.json loads")
+	if demo == null:
+		return
+	_expect(
+		demo.get_language_codes() == PackedStringArray(["ru", "en"])
+		and demo.source_language == "ru" and demo.migrated_from_v1,
+		"L10n #1: demo migrates to [ru, en] with source_language=ru",
+	)
+	var raw_eps: Array[Dictionary] = EvaJsonUtil.get_dict_array(raw_demo, "episodes")
+	var raw_nodes: Array[Dictionary] = EvaJsonUtil.get_dict_array(raw_eps[0], "nodes")
+	var all_speech_match: bool = true
+	for raw_nd: Dictionary in raw_nodes:
+		if EvaJsonUtil.get_str(raw_nd, "node_type", "") != NodeDef.TYPE_SPEECH:
+			continue
+		var nid: String = EvaJsonUtil.get_str(raw_nd, "id", "")
+		var nd: NodeDef = demo.episodes[0].get_node_by_id(nid)
+		if (
+			nd == null or nd.get_own_text("ru") != EvaJsonUtil.get_str(raw_nd, "text_ru", "")
+			or nd.get_own_text("en") != EvaJsonUtil.get_str(raw_nd, "text_en", "")
+		):
+			all_speech_match = false
+			break
+	_expect(all_speech_match, "L10n #1: every SPEECH texts.ru/en matches raw 0.3 JSON")
+	var guest: ActorDef = demo.get_actor("guest")
+	_expect(
+		guest != null and guest.display_names == { "ru": "Гость" },
+		"L10n #1: guest.display_names == {ru: Гость}",
+	)
+
+	# Test #2: synthetic 0.3 project with empty text_ru and non-empty text_en -> source=en
+	var en_only_v1: Dictionary = {
+		"schema_version": 1,
+		"project_name": "EN Only",
+		"actors": [{ "id": "a1", "display_name": "Alice", "emotions": [], "color": "#7aa2c4" }],
+		"variables": [],
+		"commands": [],
+		"episodes": [
+			{
+				"id": "ep1",
+				"title": "Chapter 1",
+				"nodes": [
+					{
+						"id": "n1",
+						"node_type": "SPEECH",
+						"actor_id": "a1",
+						"text_ru": "",
+						"text_en": "Hello!",
+					}
+				],
+				"connections": [],
+			}
+		],
+	}
+	var en_proj: StoryProject = StoryProject.from_dict(en_only_v1)
+	_expect(
+		en_proj.source_language == "en" and not en_proj.languages.is_empty()
+		and en_proj.languages[0].code == "en"
+		and en_proj.get_actor("a1").display_names == { "en": "Alice" }
+		and en_proj.episodes[0].titles == { "en": "Chapter 1" },
+		"L10n #2: EN-only 0.3 project picks source_language=en and puts en first",
+	)
+
+	# Test #3: round trip 0.3 -> to_dict -> from_dict -> to_dict identical
+	var d1: Dictionary = demo.to_dict()
+	var demo2: StoryProject = StoryProject.from_dict(d1)
+	var d2: Dictionary = demo2.to_dict()
+	_expect(
+		JSON.stringify(d1, "  ", true) == JSON.stringify(d2, "  ", true)
+		and not demo2.migrated_from_v1,
+		"L10n #3: round trip 0.3 -> to_dict -> from_dict -> to_dict is identical",
+	)
+
+	# Read precedence & unknown keys preservation
+	var prec_raw: Dictionary = {
+		"schema_version": 2,
+		"project_name": "Prec",
+		"languages": [{ "code": "de", "label": "Deutsch" }],
+		"source_language": "de",
+		"actors": [],
+		"variables": [],
+		"commands": [],
+		"episodes": [
+			{
+				"id": "ep1",
+				"titles": { "de": "Kapitel 1", "xx": "KeepMe" },
+				"nodes": [
+					{
+						"id": "n_empty_wins",
+						"node_type": "SPEECH",
+						"texts": { },
+						"text_ru": "ShouldBeIgnored",
+					},
+					{
+						"id": "n_unknown",
+						"node_type": "SPEECH",
+						"texts": { "de": "Hallo", "zz": "Preserved" },
+					},
+				],
+				"connections": [],
+			}
+		],
+	}
+	var prec_proj: StoryProject = StoryProject.from_dict(prec_raw)
+	_expect(
+		prec_proj.episodes[0].get_node_by_id("n_empty_wins").texts.is_empty(),
+		"L10n: explicit empty texts={} wins over legacy text_ru",
+	)
+	var prec_out: Dictionary = prec_proj.to_dict()
+	var prec_ep: Dictionary = EvaJsonUtil.get_dict_array(prec_out, "episodes")[0]
+	var prec_nodes: Array[Dictionary] = EvaJsonUtil.get_dict_array(prec_ep, "nodes")
+	var unk_texts: Dictionary = EvaJsonUtil.get_dict(prec_nodes[1], "texts")
+	_expect(
+		EvaJsonUtil.get_str(unk_texts, "zz", "") == "Preserved"
+		and EvaJsonUtil.get_str(EvaJsonUtil.get_dict(prec_ep, "titles"), "xx", "") == "KeepMe",
+		"L10n: unknown language keys are preserved on round trip",
+	)
+
+	# Test #4: Mirror rules for [ru, en, de] vs [de, fr]
+	var tri: StoryProject = StoryProject.create_starter("Tri", "ru")
+	tri.languages.append(EvaLanguage.create("de", "Deutsch"))
+	tri.bind_languages()
+	var tri_dict: Dictionary = tri.to_dict()
+	var tri_actor: Dictionary = EvaJsonUtil.get_dict_array(tri_dict, "actors")[0]
+	var tri_nodes: Array[Dictionary] = EvaJsonUtil.get_dict_array(
+		EvaJsonUtil.get_dict_array(tri_dict, "episodes")[0],
+		"nodes",
+	)
+	var tri_sp: Dictionary = tri_nodes[1]
+	_expect(
+		tri_sp.has("text_ru") and tri_sp.has("text_en")
+		and EvaJsonUtil.get_str(tri_actor, "display_name", "") == "Рассказчик",
+		"L10n #4: [ru, en, de] writes text_ru/text_en mirror and display_name==source",
+	)
+	var df_proj: StoryProject = StoryProject.create_starter("DEFR", "en")
+	df_proj.apply_languages(
+		[EvaLanguage.create("de", "Deutsch"), EvaLanguage.create("fr", "Français")],
+		"de",
+	)
+	df_proj.episodes[0].get_node_by_id("intro_01").set_text("de", "Hallo")
+	var df_dict: Dictionary = df_proj.to_dict()
+	var df_sp: Dictionary = EvaJsonUtil.get_dict_array(
+		EvaJsonUtil.get_dict_array(df_dict, "episodes")[0],
+		"nodes",
+	)[1]
+	_expect(
+		not df_sp.has("text_ru") and not df_sp.has("text_en"),
+		"L10n #4: [de, fr] writes no text_ru/text_en legacy mirror keys",
+	)
+
+	# Test #5: schema_version=2 file without languages (re-saved by 0.3.x) re-migrates
+	var resaved_v2: Dictionary = raw_demo.duplicate(true)
+	resaved_v2["schema_version"] = 2
+	var _er_l: bool = resaved_v2.erase("languages")
+	var remig: StoryProject = StoryProject.from_dict(resaved_v2)
+	_expect(
+		remig.migrated_from_v1 and remig.get_language_codes() == PackedStringArray(["ru", "en"])
+		and remig.source_language == "ru"
+		and not remig.episodes[0].get_node_by_id("s1_open_01").get_own_text("en").is_empty(),
+		"L10n #5: schema_version=2 without languages re-migrates and keeps RU/EN",
+	)
+
+	# Test #6: First save creates <file>.v1.bak byte-identical; second save does not overwrite
+	var bak_dir: String = ProjectSettings.globalize_path("user://eva_unit_l10n_bak")
+	_remove_dir_recursive(bak_dir)
+	var _mk: Error = DirAccess.make_dir_recursive_absolute(bak_dir)
+	var target_path: String = bak_dir.path_join("migrated.story.json")
+	var orig_bytes: PackedByteArray = FileAccess.get_file_as_bytes(
+		ProjectSettings.globalize_path(DEMO_JSON_PATH)
+	)
+	var f_orig: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
+	var _w1: bool = f_orig.store_buffer(orig_bytes)
+	f_orig.close()
+	var loaded_v1: StoryProject = StoryProject.load_from_file(target_path)
+	var save1: Error = loaded_v1.save_to_file(target_path)
+	var bak_path: String = target_path + ".v1.bak"
+	var bak_bytes_1: PackedByteArray = FileAccess.get_file_as_bytes(bak_path)
+	_expect(
+		save1 == OK and FileAccess.file_exists(bak_path) and bak_bytes_1 == orig_bytes
+		and loaded_v1.last_save_backup_path == bak_path,
+		"L10n #6: first save of migrated file creates byte-identical .v1.bak",
+	)
+	loaded_v1.project_name = "Modified Second Save"
+	var save2: Error = loaded_v1.save_to_file(target_path)
+	var bak_bytes_2: PackedByteArray = FileAccess.get_file_as_bytes(bak_path)
+	_expect(
+		save2 == OK and bak_bytes_2 == orig_bytes and loaded_v1.last_save_backup_path.is_empty(),
+		"L10n #6: second save does not overwrite .v1.bak",
+	)
+	_remove_dir_recursive(bak_dir)
+
+	# Test #7: EvaLanguage.normalize_code, is_valid_code, autonym, voice_locale
+	_expect(
+		EvaLanguage.normalize_code("pt_br") == "pt-BR"
+		and EvaLanguage.normalize_code("ZH-hans") == "zh-Hans"
+		and EvaLanguage.normalize_code("es-419") == "es-419",
+		"L10n #7: normalize_code handles pt_br, ZH-hans, es-419",
+	)
+	_expect(
+		not EvaLanguage.is_valid_code("german") and EvaLanguage.is_valid_code("id")
+		and EvaLanguage.is_valid_code("pt-BR") and EvaLanguage.is_valid_code("zh-Hans"),
+		"L10n #7: is_valid_code rejects german and accepts id, pt-BR, zh-Hans",
+	)
+	_expect(
+		EvaLanguage.voice_locale("de") == "de-DE" and EvaLanguage.voice_locale("pt-BR") == "pt-BR"
+		and EvaLanguage.voice_locale("ru") == "ru-RU"
+		and EvaLanguage.voice_locale("en") == "en-US" and EvaLanguage.autonym("de") == "Deutsch",
+		"L10n #7: voice_locale and autonym match spec",
+	)
+
+
+func _test_l10n_csv_multi_language() -> void:
+	# Test #8: multi-language CSV with ru, en, de
+	var tri_csv: String = (
+		"id,speaker,ru,en,de,notes\n" + "s1,narrator,Привет,Hello,Hallo,Note 1\n"
+		+ "c1,choice,Да,Yes,Ja,\n" + "c2,choice,Нет,No,,\n"
+	)
+	var tri_proj: StoryProject = CsvEpisodeImporter.import_from_csv_text(tri_csv, "TriCSV")
+	_expect(tri_proj != null, "L10n #8: 3-language CSV imports cleanly")
+	if tri_proj != null:
+		_expect(
+			tri_proj.get_language_codes() == PackedStringArray(["ru", "en", "de"])
+			and tri_proj.source_language == "ru",
+			"L10n #8: ru,en,de CSV produces 3 languages with source ru",
+		)
+		var sp1: NodeDef = tri_proj.episodes[0].get_node_by_id("s1")
+		_expect(
+			sp1 != null and sp1.get_own_text("de") == "Hallo" and sp1.get_own_text("en") == "Hello",
+			"L10n #8: SPEECH texts populated for all 3 languages",
+		)
+
+	# Command row with explicit description and payload columns
+	var cmd_csv: String = (
+		"id,speaker,emotion,de,fr,description,payload,notes\n"
+		+ "cmd1,command,ping,Hallo,Bonjour,Ping server,\"{\"\"ms\"\":50}\",OK:ok=true\n"
+		+ "s1,narrator,,Hallo,Bonjour,,,\n"
+	)
+	var cmd_proj: StoryProject = CsvEpisodeImporter.import_from_csv_text(cmd_csv, "CmdCSV")
+	_expect(cmd_proj != null, "L10n #8: CSV with description/payload columns imports")
+	if cmd_proj != null:
+		var cdef: CommandDef = cmd_proj.get_command("ping")
+		var cnd: NodeDef = cmd_proj.episodes[0].get_node_by_id("cmd1")
+		_expect(
+			cdef != null and cdef.description == "Ping server" and cnd != null
+			and cnd.payload_json == "{\"ms\":50}" and cmd_proj.source_language == "de"
+			and cmd_proj.get_actor("narrator").display_names.has("de"),
+			"L10n #8: command description/payload columns and non-RU actor default work",
+		)
+
+	# Indonesian bare `id` collision produces clear error
+	var id_csv: String = "id,speaker,id,en\ns1,narrator,Halo,Hello\n"
+	var id_res: Dictionary = CsvEpisodeImporter.import_from_csv_bytes_detailed(
+		id_csv.to_utf8_buffer()
+	)
+	_expect(
+		not EvaJsonUtil.get_bool(id_res, "ok", true)
+		and EvaJsonUtil.get_str(id_res, "error", "").contains("id-ID"),
+		"L10n #8: duplicate 'id' column returns id-ID Indonesian hint",
+	)
+
+
+func _test_l10n_voice_job() -> void:
+	# Test #10: active de with 2 of 10 lines missing -> fallback count, locale=de-DE, unchanged JSON keys
+	var p: StoryProject = StoryProject.create_starter("VoiceDE", "ru")
+	p.languages.append(EvaLanguage.create("de", "Deutsch"))
+	p.editor_scenario_language = "de"
+	p.get_actor("narrator").set_display_name("de", "Erzähler")
+	p.episodes[0].set_title("de", "Kapitel 1")
+	p.episodes[0].nodes.clear()
+	p.episodes[0].connections.clear()
+	p.episodes[0].nodes.append(NodeDef.create("start", NodeDef.TYPE_START))
+	var prev_id: String = "start"
+	for i: int in range(10):
+		var nd: NodeDef = NodeDef.create("line_%02d" % i, NodeDef.TYPE_SPEECH)
+		nd.actor_id = "narrator"
+		nd.set_text("ru", "Реплика %d" % i)
+		if i < 8:
+			nd.set_text("de", "Zeile %d" % i)
+		p.episodes[0].nodes.append(nd)
+		var _c: bool = p.episodes[0].add_connection(prev_id, 0, nd.id, 0)
+		prev_id = nd.id
+	p.episodes[0].nodes.append(NodeDef.create("end_01", NodeDef.TYPE_END))
+	var _ce: bool = p.episodes[0].add_connection(prev_id, 0, "end_01", 0)
+	p.bind_languages()
+
+	var counts: Vector2i = EvaVoiceJobExporter.count_fallback_lines(p, { "language": "de" })
+	_expect(
+		counts == Vector2i(2, 10),
+		"L10n #10: count_fallback_lines reports 2 of 10 missing for de (got %s)" % str(counts),
+	)
+	var built: Dictionary = EvaVoiceJobExporter.build_voice_job(p, { "language": "de" })
+	_expect(EvaJsonUtil.get_bool(built, "ok", false), "L10n #10: build_voice_job succeeds for de")
+	var job: Dictionary = EvaJsonUtil.get_dict(built, "job")
+	_expect(
+		EvaJsonUtil.get_str(job, "locale", "") == "de-DE"
+		and EvaJsonUtil.get_int(built, "fallback_count", -1) == 2,
+		"L10n #10: locale == de-DE and fallback_count == 2",
+	)
+	var assets: Array[Dictionary] = EvaJsonUtil.get_dict_array(job, "assets")
+	_expect(
+		assets.size() == 10 and EvaJsonUtil.get_str(assets[0], "text", "") == "Zeile 0"
+		and EvaJsonUtil.get_str(assets[8], "text", "") == "Реплика 8"
+		and EvaJsonUtil.get_str(assets[9], "text", "") == "Реплика 9"
+		and EvaJsonUtil.get_str(assets[0], "description", "").begins_with("Kapitel 1 / Erzähler"),
+		"L10n #10: translated lines use DE, 2 missing lines carry RU source, description uses DE",
+	)
+	# JSON keys equal 0.3 contract set (no new keys)
+	var expected_top_keys: Array[String] = [
+		"assets",
+		"audio_format",
+		"job_id",
+		"locale",
+		"project_id",
+		"revision",
+		"schema_version",
+		"title",
+	]
+	var actual_top_keys: Array[String] = []
+	for k: Variant in job.keys():
+		actual_top_keys.append(str(k))
+	actual_top_keys.sort()
+	_expect(
+		actual_top_keys == expected_top_keys,
+		"L10n #10: voice_job.json top-level keys match 0.3 contract exactly",
+	)
+
+
+func _test_l10n_validator() -> void:
+	# §15.18.8: source=de, active=fr, inactive=en
+	var p: StoryProject = StoryProject.create_starter("ValL10n", "en")
+	p.apply_languages(
+		[
+			EvaLanguage.create("de", "Deutsch"),
+			EvaLanguage.create("fr", "Français"),
+			EvaLanguage.create("en", "English"),
+		],
+		"de",
+	)
+	p.editor_scenario_language = "fr"
+	var ep: EpisodeDef = p.episodes[0]
+	ep.set_title("de", "Kapitel 1")
+	p.get_actor("narrator").set_display_name("de", "Erzähler")
+	var intro: NodeDef = ep.get_node_by_id("intro_01")
+	intro.set_text("de", "Hallo")
+	intro.set_text("fr", "")
+
+	var empty_sp: NodeDef = NodeDef.create("empty_de", NodeDef.TYPE_SPEECH)
+	empty_sp.actor_id = "narrator"
+	empty_sp.set_text("fr", "Texte FR sans DE")
+	empty_sp.set_text("en", "X".repeat(205))
+	ep.nodes.append(empty_sp)
+
+	var ch: NodeDef = NodeDef.create("ch_l10n", NodeDef.TYPE_CHOICE)
+	ch.choices.append(NodeDef.make_choice("o1", { "de": "Ja", "fr": "Oui" }))
+	ch.choices.append(NodeDef.make_choice("o2", { "de": "Nein" }))
+	ch.choices.append(NodeDef.make_choice("o3", { "fr": "Sans source" }))
+	ep.nodes.append(ch)
+	var _c1: bool = ep.add_connection("intro_01", 0, "empty_de", 0)
+	var _c2: bool = ep.add_connection("empty_de", 0, "ch_l10n", 0)
+	var _c3: bool = ep.add_connection("ch_l10n", 0, "end_01", 0)
+	var _c4: bool = ep.add_connection("ch_l10n", 1, "end_01", 0)
+	var _c5: bool = ep.add_connection("ch_l10n", 2, "end_01", 0)
+
+	var issues: Array[Dictionary] = EvaGraphValidator.validate_project(p)
+	_expect(
+		_has_issue_code(issues, "EMPTY_SPEECH_TEXT", "error"),
+		"L10n validator: EMPTY_SPEECH_TEXT checks source language (de)",
+	)
+	_expect(
+		_has_issue_code(issues, "EMPTY_CHOICE_TEXT", "error"),
+		"L10n validator: EMPTY_CHOICE_TEXT checks source language (de)",
+	)
+	_expect(
+		_has_issue_code(issues, "SPEECH_TOO_LONG", "warning"),
+		"L10n validator: SPEECH_TOO_LONG checks every language (en)",
+	)
+	var missing_node_intro: bool = false
+	var missing_node_choice: bool = false
+	var missing_actor: bool = false
+	var missing_ep: bool = false
+	var incomplete_en: bool = false
+	for iss: Dictionary in issues:
+		var code: String = EvaJsonUtil.get_str(iss, "code", "")
+		var nid: String = EvaJsonUtil.get_str(iss, "node_id", "")
+		var lang: String = EvaJsonUtil.get_str(iss, "language", "")
+		if code == "MISSING_TRANSLATION" and nid == "intro_01" and lang == "fr":
+			missing_node_intro = true
+		elif code == "MISSING_TRANSLATION" and nid == "ch_l10n" and lang == "fr":
+			missing_node_choice = true
+		elif (
+			code == "MISSING_TRANSLATION" and EvaJsonUtil.get_str(iss, "actor_id", "") == "narrator"
+		):
+			missing_actor = true
+		elif (
+			code == "MISSING_TRANSLATION" and nid.is_empty()
+			and EvaJsonUtil.get_str(iss, "episode_id", "") == ep.id
+		):
+			missing_ep = true
+		elif code == "TRANSLATION_INCOMPLETE" and lang == "en":
+			incomplete_en = true
+	_expect(
+		missing_node_intro and missing_node_choice and missing_actor and missing_ep,
+		"L10n validator: MISSING_TRANSLATION emitted for SPEECH, CHOICE, actor, and episode in active fr",
+	)
+	_expect(
+		incomplete_en,
+		"L10n validator: TRANSLATION_INCOMPLETE summary emitted for inactive non-source en",
+	)
+	var counts_map: Dictionary[String, Vector2i] = EvaGraphValidator.count_missing_by_language(p)
+	_expect(
+		counts_map.has("de") and counts_map["de"].x == 0 and counts_map.has("fr")
+		and counts_map["fr"].x > 0 and counts_map.has("en") and counts_map["en"].x > 0,
+		"L10n validator: count_missing_by_language returns counts per language",
+	)
 
 
 func _remove_dir_recursive(abs_dir: String) -> void:
