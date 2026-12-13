@@ -77,8 +77,16 @@ func _run_integration_test() -> void:
 		"Manifest: generator == eva-creator",
 	)
 	_expect(
-		EvaJsonUtil.get_int(manifest, "schema_version", 0) == 1,
-		"Manifest: schema_version == 1",
+		EvaJsonUtil.get_int(manifest, "schema_version", 0) == StoryProject.SCHEMA_VERSION,
+		"Manifest: schema_version == %d" % StoryProject.SCHEMA_VERSION,
+	)
+	_expect(
+		EvaJsonUtil.get_str_array(manifest, "languages") == ["ru", "en"],
+		"Manifest: languages == [ru, en]",
+	)
+	_expect(
+		EvaJsonUtil.get_str(manifest, "source_language", "") == "ru",
+		"Manifest: source_language == ru",
 	)
 
 	# Verify strings.csv.import has importer="keep"
